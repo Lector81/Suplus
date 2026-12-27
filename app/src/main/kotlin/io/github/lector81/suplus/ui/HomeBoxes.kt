@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,6 +105,7 @@ import kotlin.math.roundToInt
 
 private const val GAP = 16
 private const val PAD = 16
+internal const val TOP = 14
 
 /** Pozycja menu na liscie. */
 internal class Entry(val icon: ImageVector, val text: String, val action: () -> Unit)
@@ -313,10 +315,10 @@ internal fun HomeBoxes(ui: UiState, env: TileEnv, editor: HomeEditor) = BoxWithC
         val high = with(density) { view.toPx() }
         if (bottom > scroll.value + high) scroll.animateScrollTo((bottom - high + 20).toInt()) else if (top < scroll.value) scroll.animateScrollTo(top.toInt())
     }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = TOP.dp)) {   // miejsce na gorna kropke boksu
         val rows = Boxes.rows(shown) + if (editor.editing) 3 else 0
         Box(
-            Modifier.fillMaxWidth().height(maxOf(view, (rows * Boxes.PITCH + 8).dp)).onGloballyPositioned { grid = it }
+            Modifier.fillMaxWidth().height(maxOf(view - TOP.dp, (rows * Boxes.PITCH + 8).dp)).onGloballyPositioned { grid = it }
                 .pointerInput(unit) {
                     fun cellAt(o: Offset) = (o.x.toDp().value / unit).toInt().coerceIn(0, Boxes.COLUMNS - 1) to (o.y.toDp().value / Boxes.PITCH).toInt()
                     detectTapGestures(
@@ -501,7 +503,7 @@ internal fun MenuBox(at: Offset?, list: List<Entry>, close: () -> Unit) = Shade(
             (if (at == null) Modifier else Modifier.layout { m, c ->
                 val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
                 layout(c.maxWidth, c.maxHeight) { p.place(at.x.toInt().coerceIn(0, maxOf(0, c.maxWidth - p.width - 16)), (at.y.toInt() + 8).coerceIn(0, maxOf(0, c.maxHeight - p.height - 16))) }
-            }).width(340.dp).background(Color(0xFF223039), RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF3A4953), RoundedCornerShape(18.dp)).keepTaps().padding(10.dp),
+            }).width(390.dp).background(Color(0xFF223039), RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF3A4953), RoundedCornerShape(18.dp)).keepTaps().padding(10.dp),
         ) {
             for (e in list) {
                 val shape = RoundedCornerShape(12.dp)
@@ -567,7 +569,9 @@ private fun PickBox(ui: UiState, b: HomeBox, set: (List<BoxItem>) -> Unit, close
             Btn(close, Modifier.size(140.dp, 52.dp), "Gotowe", bg = C.Acc, fg = C.OnAcc)
         }
         SearchField(query, "") { query = it }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val scroll = rememberLazyListState()
+        LaunchedEffect(query, b.items.isEmpty()) { scroll.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (query.isBlank() && b.items.isNotEmpty()) {
                 item(key = "w") { Txt("W BOKSIE · ${b.items.size}", T.s16, C.Mut) }
                 itemsIndexed(b.items, key = { _, i -> "w$i" }) { n, i ->

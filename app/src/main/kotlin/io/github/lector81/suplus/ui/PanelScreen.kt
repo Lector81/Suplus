@@ -213,7 +213,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                 actions.listen()
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height((if (tab == Tab.HOME) 18 - TOP else 18).dp))
                         key(tab, room, page) {
                             if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.selected = 0; home.editing = true }) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, actions)

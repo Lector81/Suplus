@@ -1022,7 +1022,7 @@ class EkranyTest {
         assertEquals(mapOf("r2" to "mug"), ui.settings.sideIcons)
         side("Kuchnia").performTouchInput { longClick() }
         rule.onNodeWithText("Zmień kolejność").performClick()
-        side("Kuchnia").performTouchInput { down(center); repeat(11) { moveBy(Offset(0f, -10f)) } }
+        side("Kuchnia").performTouchInput { down(center); repeat(11) { moveBy(Offset(0f, -17f)) } }
         shot("pasek-4")
         rule.onRoot().performTouchInput { up() }
         assertEquals(true, ui.settings.sideOrder.indexOf("r2") < ui.settings.sideOrder.indexOf("r1"))
