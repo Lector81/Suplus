@@ -918,7 +918,7 @@ class EkranyTest {
         shot("beta-06")
         rule.onNodeWithContentDescription("wyżej: Kino domowe").performClick()
         assertEquals(listOf("s3", "c33", "c8"), saved.named("WIECZÓR").items.map { it.toString() })
-        rule.onNodeWithText("Gotowe").performClick()
+        rule.onAllNodesWithText("Gotowe").onLast().performClick()
         shot("beta-07")
         // dolny bok o dwa wiersze nizej
         rule.onNodeWithContentDescription("dolny bok: WIECZÓR").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 21f)) } }
