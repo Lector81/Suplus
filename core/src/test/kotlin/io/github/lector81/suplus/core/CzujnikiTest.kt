@@ -47,6 +47,15 @@ class CzujnikiTest {
     }
 
     @Test
+    fun wyzwalaczAkcjiJestUkryty() {
+        channel(1, 700, 1, 0)
+        channel(2, 60, 1, 0)
+        val all = viewsOf(s.channels, emptySet())
+        for (tab in Tab.entries) assertTrue(channelsFor(tab, all, emptyList(), emptySet()).none { it.id == 1 }, "$tab")
+        assertEquals(listOf(2), channelsFor(Tab.SENSORS, all, emptyList(), emptySet()).map { it.id })
+    }
+
+    @Test
     fun licznikPrzypisanyDoGniazdka() {
         channel(1, 130, 1, 1)
         channel(2, 310, 1, 0)

@@ -276,7 +276,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             d.int                                            // urzadzenie
             val locationId = d.int
             val type = d.int
-            val func = d.int
+            val func = d.int.let { if (it == P.FUNC_ACTION_TRIGGER) 0 else it }   // wyzwalacz akcji nie ma stanu ani sterowania: ukryty jak kanal bez funkcji
             repeat(2) { d.int }                              // ikony
             d.int                                            // producent, produkt
             if (e) { d.int; d.long } else d.int              // suma konfiguracji, flagi

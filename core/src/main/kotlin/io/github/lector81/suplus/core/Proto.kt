@@ -74,6 +74,7 @@ object P {
     const val RELATION_METER = 3
     const val RELATION_MAIN_THERMOMETER = 4
     const val TYPE_RELAY = 2900
+    const val FUNC_ACTION_TRIGGER = 700
     const val SUBV_SENSOR = 1
 }
 
