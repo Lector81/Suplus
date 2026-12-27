@@ -478,7 +478,7 @@ internal fun HomeDialogs(ui: UiState, env: TileEnv, editor: HomeEditor) {
         val list = if (b == null) listOf(add) + (if (boxes.isNotEmpty() && !editor.editing) listOf(Entry(Icons.Resize, "Zmień układ") { editor.selected = 0; editor.editing = true }) else emptyList()) else listOfNotNull(
             Entry(Icons.Pen, "Zmień nazwę") { editor.rename = b.id },
             Entry(Icons.Resize, "Zmień wielkość i miejsce") { editor.selected = b.id; editor.editing = true },
-            Entry(Icons.Sliders, "Dodaj lub usuń kanały") { editor.pick = b.id },
+            Entry(Icons.Sliders, "Kanały i kolejność") { editor.pick = b.id },
             (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, boxes, b, !big, groups)) } }
                 .takeIf { shownItems(ui, b, groups).any { it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
             add,

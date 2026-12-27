@@ -58,10 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.lector81.suplus.R
-import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Room
 import io.github.lector81.suplus.core.Tab
-import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.roomIcon
 import io.github.lector81.suplus.core.sideOrdered
 import kotlinx.coroutines.delay
@@ -106,7 +104,7 @@ internal fun SideBar(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, ed
                     .clickable(role = Role.Tab, onClickLabel = "ustawienia") { onTab(Tab.PANEL, 0) }.semantics { contentDescription = "Ustawienia" },
             )
             Spacer(Modifier.height(10.dp))
-            SideTab(Icons.Home, Tab.HOME.title, null, tab == Tab.HOME, high, Modifier.ring(shape).clip(shape).clickable(role = Role.Tab) { onTab(Tab.HOME, 0) })
+            SideTab(Icons.Home, Tab.HOME.title, tab == Tab.HOME, high, Modifier.ring(shape).clip(shape).clickable(role = Role.Tab) { onTab(Tab.HOME, 0) })
             Box(Modifier.padding(vertical = 5.dp).size(60.dp, 2.dp).background(C.Btn))
             SideList(ui, tab, room, items, high, gap, editor, actions, onTab, Modifier.weight(1f))
         }
@@ -156,7 +154,7 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
                     if (ui.settings.layoutLock) actions.say("Układ jest zablokowany. Odblokujesz go w ustawieniach: Ekran i dźwięk.") else menu()
                 }) { onTab(x.tab, x.room?.id ?: 0) }
                 SideTab(
-                    x.icon(ui.settings.sideIcons), x.name, x.room?.let { r -> ui.channels.firstOrNull { it.room?.id == r.id && it.temp != null }?.temp },
+                    x.icon(ui.settings.sideIcons), x.name,
                     !editor.sorting && tab == x.tab && (x.room == null || x.room.id == room), high,
                     Modifier.align(Alignment.TopCenter).zIndex(if (lift) 1f else 0f).offset(y = if (lift) with(LocalDensity.current) { at.toDp() } else y).onGloballyPositioned { place = it }
                         .then(if (lift) Modifier.shadow(10.dp, shape) else Modifier).ring(shape).clip(shape)
@@ -169,17 +167,15 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
     }
 }
 
+/** Tylko ikona i nazwa: odczyty celowo nie pojawiaja sie na pasku. */
 @Composable
-private fun SideTab(icon: ImageVector, name: String, temp: Double?, on: Boolean, high: Int, modifier: Modifier, drag: Boolean = false) {
+private fun SideTab(icon: ImageVector, name: String, on: Boolean, high: Int, modifier: Modifier, drag: Boolean = false) {
     val c = if (on || drag) C.Fg else C.TabOff
     Column(
         modifier.size(84.dp, high.dp).then(if (on) Modifier.background(C.Tile) else Modifier).padding(horizontal = 2.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, Modifier.height(if (temp == null) 24.dp else 20.dp).widthIn(max = 32.dp), tint = c)
-            if (temp != null) Txt(fmt("%.1f°", temp), T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), if (on) C.Blue else C.TabOff, lines = 1)
-        }
+        Icon(icon, null, Modifier.height(24.dp).widthIn(max = 32.dp), tint = c)
         Txt(name, T.s16.copy(fontSize = 14.sp, lineHeight = 16.sp), c, lines = 2, align = TextAlign.Center)
     }
 }

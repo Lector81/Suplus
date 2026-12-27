@@ -1034,6 +1034,7 @@ class EkranyTest {
     fun lewyPasek() {
         open(more.copy(settings = state.settings.copy(byLocation = true, logoSeen = false)))
         shot("pasek-1")
+        rule.onAllNodesWithText("19,6°").assertCountEquals(1)                    // tylko termostat: na pasku nie ma odczytow
         rule.onNodeWithText("Ustawienia są pod logo").performClick()
         rule.onNodeWithText("Ustawienia są pod logo").assertDoesNotExist()
         val side = { n: String -> rule.onAllNodesWithText(n).onFirst() }
