@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import io.github.lector81.suplus.CitySearch
 import io.github.lector81.suplus.SpeechStatus
 import io.github.lector81.suplus.UpdateState
+import io.github.lector81.suplus.core.BoxItem
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.ItemKind
+import io.github.lector81.suplus.core.sectionOf
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.Signals
@@ -80,7 +83,7 @@ private val DIM = listOf(0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600)
 fun dimText(sec: Int): String = if (sec == 0) "nigdy" else if (sec < 60) "$sec s" else if (sec % 60 == 0) "${sec / 60} min" else "${sec / 60} min ${sec % 60} s"
 
 @Composable
-fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, ask: (Question) -> Unit) {
+fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, onArrange: () -> Unit, ask: (Question) -> Unit) {
     var page by rememberSaveable { mutableStateOf(start) }
     Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -94,7 +97,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (page) {
                 Page.STATUS -> StatusPage(ui, actions)
-                Page.DISPLAY -> DisplayPage(ui, actions, onPick)
+                Page.DISPLAY -> DisplayPage(ui, actions, onPick, onArrange, ask)
                 Page.WARNING -> WarningPage(ui, actions)
                 Page.VOICE -> VoicePage(ui, actions)
                 Page.ACCOUNT -> AccountPage(ui, actions, ask)
@@ -181,8 +184,18 @@ private fun StatusPage(ui: UiState, actions: Actions) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit) {
+private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArrange: () -> Unit, ask: (Question) -> Unit) {
     val s = ui.settings
+    Card("UKŁAD EKRANU GŁÓWNEGO I PASKA") {
+        Switch("Zablokuj układ", s.layoutLock, "Przytrzymanie ikon i boksów niczego nie zmieni, np. gdy panel wisi na ścianie.") { v -> actions.change { it.copy(layoutLock = v) } }
+        Line("Boksy na ekranie głównym", if (s.boxes == null) "Układają się same z wybranych kanałów. Własny układ zaczniesz, przytrzymując tytuł boksu albo puste miejsce." else "Własny układ.") {
+            if (s.boxes != null) Btn({ ask(Question("Przywrócić układ domyślny?", "Boksy na ekranie głównym ułożą się od nowa. Własnego układu nie da się odzyskać.", "Przywróć") { actions.change { it.copy(boxes = null) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślne boksy")
+            if (!s.layoutLock) Btn(onArrange, Modifier.height(48.dp), "Zmień układ", style = T.s16)
+        }
+        Line("Lewy pasek", if (s.sideOrder.isEmpty() && s.sideIcons.isEmpty()) "Ikonę i kolejność zmienisz, przytrzymując zakładkę." else "Własne ikony lub kolejność.") {
+            if (s.sideOrder.isNotEmpty() || s.sideIcons.isNotEmpty()) Btn({ ask(Question("Przywrócić lewy pasek?", "Wrócą domyślne ikony i kolejność.", "Przywróć") { actions.change { it.copy(sideOrder = emptyList(), sideIcons = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślny pasek")
+        }
+    }
     Card("KANAŁY NA EKRANIE") {
         Choice(
             "Grupuj kanały", if (s.byLocation) "Zakładki to lokalizacje z SUPLA Cloud. Tam zmienisz ich nazwy i przypisanie kanałów." else "Zakładki to rodzaje urządzeń: Bramy, Rolety, Klimat, Światło...",
@@ -413,7 +426,7 @@ fun AccountForm(ui: UiState, actions: Actions) {
 }
 
 @Composable
-private fun fieldColors(back: Color = Color.Transparent) = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors(back: Color = Color.Transparent) = OutlinedTextFieldDefaults.colors(
     focusedTextColor = C.Fg, unfocusedTextColor = C.Fg, cursorColor = C.Acc, focusedBorderColor = C.Acc, unfocusedBorderColor = C.Btn,
     focusedContainerColor = back, unfocusedContainerColor = back,
 )
@@ -537,7 +550,9 @@ private fun ChannelsPage(ui: UiState, actions: Actions) {
     SearchField(query, if (searching) "$hits z $total" else "") { query = it }
     LazyColumn(Modifier.fillMaxWidth().weight(1f), scroll, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (!searching) item {
-            Card("EKRAN GŁÓWNY") {
+            if (s.boxes != null) Card("EKRAN GŁÓWNY") {
+                Txt("Masz własny układ boksów. Przycisk „Ekran główny” niżej dopisuje kanał do boksu z jego rodzajem albo go zabiera. Kolejność zmienisz w boksie: przytrzymaj jego tytuł.", T.s16, C.Mut)
+            } else Card("EKRAN GŁÓWNY") {
                 if (s.favourites.isEmpty()) Txt("Panel sam wybiera kanały. Aby ustawić własną kolejność, zaznacz niżej „Ekran główny” przy wybranych kanałach.", T.s16, C.Mut)
                 for ((i, id) in s.favourites.withIndex()) Line(byId[id]?.name ?: "Kanał $id (niewidoczny)") {
                     fun swap(d: Int) = actions.change { c ->
@@ -559,11 +574,10 @@ private fun ChannelsPage(ui: UiState, actions: Actions) {
             val scene = title == "SCENY"
             item(key = title) { Txt(title, T.s16, C.Mut, Modifier.padding(start = 16.dp, top = 8.dp), lines = 1) }
             items(list, key = { "$title${it.first}" }) { (id, name) ->
-                val on = id in (if (scene) s.homeScenes else s.homeGroups)
-                fun flip(l: List<Int>) = if (id in l) l - id else l + id
+                val item = BoxItem(if (scene) ItemKind.SCENE else ItemKind.GROUP, id)
                 Row(Modifier.fillMaxWidth().background(C.Card, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Txt(name, T.s20, modifier = Modifier.weight(1f), lines = 1)
-                    Option("Ekran główny", on) { actions.change { if (scene) it.copy(homeScenes = flip(it.homeScenes)) else it.copy(homeGroups = flip(it.homeGroups)) } }
+                    Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, title) } }
                 }
             }
         }
@@ -582,7 +596,7 @@ private fun ChannelsPage(ui: UiState, actions: Actions) {
 
 /** Lupka: lista zaweza sie w trakcie pisania. */
 @Composable
-private fun SearchField(query: String, count: String, change: (String) -> Unit) = OutlinedTextField(
+internal fun SearchField(query: String, count: String, change: (String) -> Unit) = OutlinedTextField(
     query, change, Modifier.fillMaxWidth(), textStyle = T.s20, singleLine = true,
     placeholder = { Txt("Szukaj kanału, sceny lub grupy", T.s20, C.Mut, lines = 1) },
     leadingIcon = { Icon(Icons.Search, null, Modifier.size(22.dp), tint = if (query.isEmpty()) C.Mut else C.Fg) },
@@ -613,9 +627,8 @@ private fun ChannelOptions(v: ChannelView, ui: UiState, actions: Actions, up: Bo
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             fun flip(set: Set<Int>) = if (v.id in set) set - v.id else set + v.id
-            Option("Ekran główny", v.id in s.favourites) {
-                actions.change { it.copy(favourites = if (v.id in it.favourites) it.favourites - v.id else it.favourites + v.id) }
-            }
+            val item = BoxItem(ItemKind.CHANNEL, v.id)
+            Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
             Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
             if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
             if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }

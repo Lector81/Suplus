@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
 private const val GAP = 16
-private val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
+internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
 class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Actions, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false)
@@ -125,22 +125,30 @@ private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: Ti
             for (chunk in list.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (v in chunk) key(v.id) {
                     Box(Modifier.weight(1f)) {
-                        when (s) {
-                            Section.GATE -> GateTile(v, cell >= 300, settings.gateConfirm, actions, env.ask)
-                            Section.HVAC -> HvacTile(v, cell - 28, actions) { env.mode(v.id) }
-                            Section.SHUTTER -> if (window) ShutterTile(v, actions) else ShutterRow(v, actions)
-                            Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
-                            Section.METER -> MeterTile(v)
-                            Section.MEDIA -> MediaTile(v, env.now)
-                            Section.TEMP -> TempTile(v, env.now)
-                            Section.SENSOR -> SensorRow(v, cell >= 300, env.now)
-                        }
+                        ChannelCell(v, s, cell, big, window, env)
                     }
                 }
                 repeat(columns - chunk.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
+}
+
+/** Kafelek kanalu w sekcji albo boksie; [cell] = szerokosc komorki. */
+@Composable
+internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, window: Boolean, env: TileEnv) {
+    val settings = env.settings
+    val actions = env.actions
+        when (s) {
+            Section.GATE -> GateTile(v, cell >= 300, settings.gateConfirm, actions, env.ask)
+            Section.HVAC -> HvacTile(v, cell - 28, actions) { env.mode(v.id) }
+            Section.SHUTTER -> if (window) ShutterTile(v, actions) else if (cell < 420) ShutterSmall(v, actions) else ShutterRow(v, actions)
+            Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
+            Section.METER -> MeterTile(v)
+            Section.MEDIA -> MediaTile(v, env.now)
+            Section.TEMP -> TempTile(v, env.now)
+            Section.SENSOR -> SensorRow(v, cell >= 300, env.now)
+        }
 }
 
 @Composable
@@ -260,6 +268,19 @@ private fun ShutterRow(v: ChannelView, actions: Actions) {
         Txt(if (!v.online) "offline" else shown?.let { "$it%" } ?: "--", T.s16, C.Mut, Modifier.width(if (v.online) 48.dp else 64.dp), lines = 1, align = TextAlign.End)
         ShutterButtons(v, actions)
     }
+}
+
+/** Roleta w waskim boksie: nazwa nad przyciskami. */
+@Composable
+private fun ShutterSmall(v: ChannelView, actions: Actions) = Column(
+    Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+        BatteryIcon(v.battery)
+        Txt(if (!v.online) "offline" else v.level?.let { "$it%" } ?: "--", T.s16, C.Mut, lines = 1)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { ShutterButtons(v, actions, 64) }
 }
 
 /** Swiatlo, wlacznik albo zawor: maly wiersz lub duzy kafelek. */

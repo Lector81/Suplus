@@ -41,6 +41,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performTextReplacement
+import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.BoxItem
+import io.github.lector81.suplus.core.HomeBox
+import io.github.lector81.suplus.core.ItemKind
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -166,7 +171,7 @@ class EkranyTest {
     }
     private val state = UiState(
         settings = Settings(
-            server = "svr5.supla.org", email = "jan@example.com", setupDone = true, outdoor = 17, city = "Poznań", warn = setOf(1, 9),
+            server = "svr5.supla.org", email = "jan@example.com", setupDone = true, logoSeen = true, outdoor = 17, city = "Poznań", warn = setOf(1, 9),
             favourites = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
         ),
         link = LinkStatus(Link.OK), channels = views, now = LocalDateTime.of(2026, 12, 21, 18, 42), version = "0.1.0", weather = Weather(-1.2, 3, true),
@@ -870,5 +875,170 @@ class EkranyTest {
         assertEquals(emptyList<String>(), sent)
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(listOf("TEMP 3 230"), sent)
+    }
+
+    // ---- 0.6.0: boksy i lewy pasek ----
+    private fun List<HomeBox>.named(t: String) = first { it.title == t }
+    private fun place(b: HomeBox) = listOf(b.x, b.y, b.w, b.h)
+    private var ui by mutableStateOf(state)
+    private val saved get() = ui.settings.boxes!!
+    private val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
+    private fun open(from: UiState, tab: Tab = Tab.HOME, page: Page = Page.STATUS) { ui = from; rule.setContent { PanelScreen(ui, live, tab, page) } }
+    private fun hold(x: Float, y: Float) = rule.onRoot().performTouchInput { longClick(Offset(x, y)) }
+
+    /** Kazdy krok jest klatka animacji pokazujacej uklad. */
+    @Test
+    fun boksOdPoczatkuDoKonca() {
+        open(more)
+        shot("beta-01")
+        rule.onNodeWithText("CZUJNIKI").performTouchInput { longClick() }
+        rule.onNodeWithText("Zmień nazwę").assertIsDisplayed()
+        shot("beta-02")
+        rule.onNodeWithText("Usuń boks").performClick()
+        rule.onNodeWithText("Usuń").performClick()
+        assertEquals(listOf("BRAMY", "TERMOSTATY", "ROLETY", "ŚWIATŁO"), saved.map { it.title })
+        rule.onNodeWithText("CZUJNIKI").assertDoesNotExist()
+        hold(820f, 500f)                                                         // wolne miejsce po usunietym boksie
+        shot("beta-03")
+        rule.onNodeWithText("Dodaj boks").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("WIECZÓR")
+        shot("beta-04")
+        rule.onNodeWithText("Zapisz").performClick()
+        assertEquals(listOf(2, 3, 1, 3), place(saved.named("WIECZÓR")))
+        shot("beta-05")
+        rule.onNodeWithText("Dodaj kanały").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("sto")
+        rule.onNodeWithContentDescription("dodaj: Stół").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("kino")
+        rule.onNodeWithContentDescription("dodaj: Kino domowe").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("gabinet")
+        rule.onNodeWithContentDescription("dodaj: Gabinet").performClick()
+        rule.onNodeWithContentDescription("wyczyść").performClick()
+        rule.onNodeWithText("W BOKSIE · 3").assertIsDisplayed()
+        shot("beta-06")
+        rule.onNodeWithContentDescription("wyżej: Kino domowe").performClick()
+        assertEquals(listOf("s3", "c33", "c8"), saved.named("WIECZÓR").items.map { it.toString() })
+        rule.onNodeWithText("Gotowe").performClick()
+        shot("beta-07")
+        // dolny bok o dwa wiersze nizej
+        rule.onNodeWithContentDescription("dolny bok: WIECZÓR").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 21f)) } }
+        shot("beta-08")
+        rule.onRoot().performTouchInput { up() }
+        assertEquals(listOf(2, 3, 1, 5), place(saved.named("WIECZÓR")))
+        // przeciagniecie na sasiada zamienia boksy miejscami
+        rule.onNodeWithContentDescription("przesuń boks: WIECZÓR").performTouchInput { down(center); repeat(10) { moveBy(Offset(30f, 0f)) } }
+        shot("beta-09")
+        assertEquals(2, saved.named("WIECZÓR").x)                                // zapis dopiero po puszczeniu
+        rule.onRoot().performTouchInput { up() }
+        assertEquals(3, saved.named("WIECZÓR").x)
+        assertEquals(2, saved.named("ŚWIATŁO").x)
+        assertEquals(emptyList<String>(), sent)                                  // ukladanie niczego nie wlacza
+        rule.onNodeWithText("Gotowe").performClick()
+        shot("beta-10")
+        rule.onNodeWithText("Stół").performClick()
+        rule.onNodeWithContentDescription("uruchom: Kino domowe").performClick()
+        assertEquals(listOf("HOLD 33 0", "scena 3 true"), sent)
+        assertEquals(saved, Boxes.read(Boxes.write(saved)))
+    }
+
+    @Test
+    fun boksPrzyciskamiIPowrotDoDomyslnego() {
+        open(state, Tab.PANEL, Page.DISPLAY)
+        shot("panel-uklad")
+        rule.onNodeWithText("Przywróć domyślny").assertDoesNotExist()
+        rule.onNodeWithText("Zmień układ").performClick()
+        rule.onNodeWithContentDescription("przesuń boks: BRAMY").performClick()
+        rule.onNodeWithContentDescription("szerszy").performClick()
+        assertEquals(listOf(0, 0, 3, 3), place(saved.named("BRAMY")))
+        rule.onNodeWithContentDescription("w prawo").performClick()
+        assertEquals(1, saved.named("BRAMY").x)
+        rule.onNodeWithContentDescription("w dół").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        rule.onNodeWithText("Ekran i dźwięk").performClick()
+        rule.onNodeWithText("Przywróć domyślny").performClick()
+        rule.onNodeWithText("Przywróć").performClick()
+        assertEquals(null, ui.settings.boxes)
+    }
+
+    @Test
+    fun boksPilotem() {
+        ui = state
+        rule.setContent { CompositionLocalProvider(LocalInputModeManager provides Keys) { PanelScreen(ui, live) } }
+        rule.onNodeWithText("BRAMY").requestFocus()
+        press(listOf(Key.DirectionCenter))
+        rule.onNodeWithText("Zmień nazwę").assertIsDisplayed()
+        press(listOf(Key.DirectionDown, Key.DirectionCenter))
+        rule.onNodeWithContentDescription("szerszy").requestFocus()
+        press(listOf(Key.DirectionCenter))
+        assertEquals(3, saved.named("BRAMY").w)
+        shot("pilot-boks")
+    }
+
+    @Test
+    fun malyBoksPokazujeReszte() {
+        val c = { ids: IntRange -> ids.map { BoxItem(ItemKind.CHANNEL, it) } }
+        open(state.copy(settings = state.settings.copy(boxes = listOf(
+            HomeBox(1, "RÓŻNE", 0, 0, 1, 4, c(3..9)), HomeBox(2, "SALON", 1, 0, 2, 4, c(14..19)), HomeBox(3, "PUSTY", 3, 0, 1, 2), HomeBox(4, "WSZYSTKO", 0, 4, 4, 4, c(1..20)),
+        ))))
+        shot("ekran-boksy-mieszane")
+        rule.onAllNodesWithText("jeszcze", substring = true).onFirst().performClick()
+        shot("okno-calego-boksu")
+        rule.onNodeWithText("Zamknij").performClick()
+        rule.onNodeWithText("Dodaj kanały").assertIsDisplayed()
+    }
+
+    @Test
+    fun blokadaUkladu() {
+        open(state.copy(settings = state.settings.copy(layoutLock = true)))
+        rule.onNodeWithText("BRAMY").performTouchInput { longClick() }
+        rule.onNodeWithText("Zmień nazwę").assertDoesNotExist()
+        rule.onNodeWithText("Klimat").performTouchInput { longClick() }
+        rule.onNodeWithText("Zmień ikonę").assertDoesNotExist()
+    }
+
+    @Test
+    fun ekranGlownyZUstawienKanalow() {
+        val own = Settings(boxes = listOf(HomeBox(1, "BRAMY", 0, 0, 2, 3)))
+        val item = BoxItem(ItemKind.CHANNEL, 2)
+        val on = own.flipHome(item, "BRAMY")
+        assertEquals(listOf(item), on.boxes!!.single().items)
+        assertEquals(own, on.flipHome(item, "BRAMY"))
+        assertEquals(listOf(2), Settings().flipHome(item, "BRAMY").favourites)
+    }
+
+    @Test
+    fun lewyPasek() {
+        open(more.copy(settings = state.settings.copy(byLocation = true, logoSeen = false)))
+        shot("pasek-1")
+        rule.onNodeWithText("Ustawienia są pod logo").performClick()
+        rule.onNodeWithText("Ustawienia są pod logo").assertDoesNotExist()
+        val side = { n: String -> rule.onAllNodesWithText(n).onFirst() }
+        side("Kuchnia").performTouchInput { longClick() }
+        shot("pasek-2")
+        rule.onNodeWithText("Zmień ikonę").performClick()
+        shot("pasek-3")
+        rule.onNodeWithContentDescription("ikona mug").performClick()
+        assertEquals(mapOf("r2" to "mug"), ui.settings.sideIcons)
+        side("Kuchnia").performTouchInput { longClick() }
+        rule.onNodeWithText("Zmień kolejność").performClick()
+        side("Kuchnia").performTouchInput { down(center); repeat(11) { moveBy(Offset(0f, -10f)) } }
+        shot("pasek-4")
+        rule.onRoot().performTouchInput { up() }
+        assertEquals(true, ui.settings.sideOrder.indexOf("r2") < ui.settings.sideOrder.indexOf("r1"))
+        rule.onNodeWithText("Gotowe").performClick()
+        shot("pasek-5")
+        rule.onNodeWithText("Dom").performClick()                                // przypiety
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        rule.onNodeWithText("STAN PANELU").assertIsDisplayed()
+        shot("pasek-6")
+    }
+
+    @Test
+    fun wersjeProbne() {
+        val text = """[{"tag_name":"v0.6.0","prerelease":false,"assets":[{"name":"Suplus-beta.apk","browser_download_url":"z"}]},
+            {"tag_name":"v0.6.0-beta2","prerelease":true,"assets":[{"name":"Suplus-beta.apk","browser_download_url":"b2"}]},{"tag_name":"v0.6.0-beta1","prerelease":true,"assets":[{"name":"Suplus.apk","browser_download_url":"x"}]}]"""
+        assertEquals(listOf("0.6.0-beta2" to "b2"), betas(text, "Suplus-beta.apk"))
+        assertEquals(true, io.github.lector81.suplus.core.compareVersions("0.6.0-beta2", "0.6.0-beta1") > 0)
     }
 }

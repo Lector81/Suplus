@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- inne tlo ikony, zeby odroznic wersje probna -->
+    <color name="ikona">#7A4300</color>
+</resources>

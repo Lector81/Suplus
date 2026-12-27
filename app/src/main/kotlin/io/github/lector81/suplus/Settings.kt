@@ -3,7 +3,11 @@ package io.github.lector81.suplus
 import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
+import io.github.lector81.suplus.core.BoxItem
+import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.HomeBox
+import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.DEFAULT_NOTICES
 import io.github.lector81.suplus.core.Limit
 import io.github.lector81.suplus.core.NoticeType
@@ -25,6 +29,11 @@ data class Settings(
     val favourites: List<Int> = emptyList(),                 // ekran glowny w kolejnosci; pusta lista = wybor automatyczny
     val homeScenes: List<Int> = emptyList(),                 // sceny i grupy na ekranie glownym
     val homeGroups: List<Int> = emptyList(),
+    val boxes: List<HomeBox>? = null,                        // wlasny uklad ekranu glownego; null = boksy ukladaja sie same
+    val sideOrder: List<String> = emptyList(),               // kolejnosc lewego paska (bez Domu)
+    val sideIcons: Map<String, String> = emptyMap(),         // wlasne ikony lewego paska
+    val layoutLock: Boolean = false,                         // przytrzymanie niczego nie zmienia
+    val logoSeen: Boolean = false,                           // uzytkownik wie, ze ustawienia sa pod logo
     val order: List<Int> = emptyList(),                      // kolejnosc w zakladkach; pusta lista = z serwera
     val hidden: Set<Int> = emptySet(),
     val hideOffline: Int = -1,                               // ukrywaj kanaly offline od tylu godzin; 0 = od razu, -1 = nigdy
@@ -87,6 +96,25 @@ data class Settings(
         notifyTypes = if (on) notifyTypes + t else notifyTypes - t,
         notifyFlip = notifyFlip - channels.filter { noticeType(it.func) == t }.map { it.id }.toSet(),
     )
+
+    /** Czy pozycja jest wybrana na ekran glowny. */
+    fun onHome(i: BoxItem): Boolean = if (boxes != null) Boxes.has(boxes, i) else i.id in when (i.kind) {
+        ItemKind.CHANNEL -> favourites
+        ItemKind.SCENE -> homeScenes
+        ItemKind.GROUP -> homeGroups
+    }
+
+    /** Dodaje do ekranu glownego albo zabiera; [title] = nazwa boksu, do ktorego trafi we wlasnym ukladzie. */
+    fun flipHome(i: BoxItem, title: String): Settings {
+        if (boxes != null) return copy(boxes = if (onHome(i)) Boxes.take(boxes, i) else Boxes.give(boxes, i, title))
+        fun flip(l: List<Int>) = if (i.id in l) l - i.id else l + i.id
+        return when (i.kind) {
+            ItemKind.CHANNEL -> copy(favourites = flip(favourites))
+            ItemKind.SCENE -> copy(homeScenes = flip(homeScenes))
+            ItemKind.GROUP -> copy(homeGroups = flip(homeGroups))
+        }
+    }
+
     val configured get() = server.isNotEmpty() && email.isNotEmpty()
 }
 
@@ -115,6 +143,11 @@ class SettingsStore(context: Context) : PinStore {
             putString("fsc", s.homeScenes.joinToString(","))
             putString("fgr", s.homeGroups.joinToString(","))
             putInt("back", s.homeAfter)
+            if (s.boxes == null) remove("boxes") else putString("boxes", Boxes.write(s.boxes))
+            putString("sord", s.sideOrder.joinToString(","))
+            putString("sico", s.sideIcons.entries.joinToString(",") { (k, v) -> "$k=$v" })
+            putBoolean("lock", s.layoutLock)
+            putBoolean("logo", s.logoSeen)
             putString("order", s.order.joinToString(","))
             putString("hid", s.hidden.joinToString(","))
             putInt("hoff", s.hideOffline)
@@ -214,6 +247,11 @@ class SettingsStore(context: Context) : PinStore {
             homeScenes = ids("fsc"),
             homeGroups = ids("fgr"),
             homeAfter = prefs.getInt("back", d.homeAfter).coerceIn(0, 60),
+            boxes = prefs.getString("boxes", null)?.let { Boxes.read(it) },
+            sideOrder = (prefs.getString("sord", "") ?: "").split(',').filter { it.isNotEmpty() },
+            sideIcons = (prefs.getString("sico", "") ?: "").split(',').mapNotNull { r -> r.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
+            layoutLock = prefs.getBoolean("lock", false),
+            logoSeen = prefs.getBoolean("logo", false),
             order = ids("order"),
             hidden = ids("hid").toSet(),
             hideOffline = prefs.getInt("hoff", d.hideOffline).coerceIn(-1, 8760),

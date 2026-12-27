@@ -47,29 +47,13 @@ private fun <I> Tiles(title: String, list: List<I>, id: (I) -> Int, columns: Int
 @Composable
 private fun Scroll(content: @Composable () -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { content() }
 
-/** Wybrane sceny i grupy na gorze ekranu glownego. Zwraca false, gdy nic nie wybrano. */
 @Composable
-internal fun HomeExtras(ui: UiState, actions: Actions, ask: (Question) -> Unit): Boolean {
-    val scenes = ui.settings.homeScenes.mapNotNull { id -> ui.scenes.firstOrNull { it.id == id } }
-    val groups = groupsOf(ui).let { all -> ui.settings.homeGroups.mapNotNull { id -> all.firstOrNull { it.id == id } } }
-    if (scenes.isNotEmpty()) {
-        Tiles("SCENY", scenes, Scene::id, 4) { SceneRow(it, secondsLeft(it, ui), actions) }
-        Spacer(Modifier.height(16.dp))
-    }
-    if (groups.isNotEmpty()) {
-        Tiles("GRUPY", groups, GroupView::id) { GroupTile(it, actions, ask) }
-        Spacer(Modifier.height(16.dp))
-    }
-    return scenes.isNotEmpty() || groups.isNotEmpty()
-}
-
-@Composable
-private fun groupsOf(ui: UiState): List<GroupView> = remember(ui.groups, ui.channels) {
+internal fun groupsOf(ui: UiState): List<GroupView> = remember(ui.groups, ui.channels) {
     val byId = ui.channels.associateBy { it.id }
     ui.groups.map { groupView(it, byId) }
 }
 
-private fun secondsLeft(s: Scene, ui: UiState): Long =
+internal fun secondsLeft(s: Scene, ui: UiState): Long =
     ((s.until - ui.now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 999) / 1000).coerceAtLeast(0)
 
 private fun leftText(left: Long) = if (left < 60) "$left s" else "${(left + 59) / 60} min"
@@ -91,7 +75,7 @@ internal fun ScenesPage(ui: UiState, actions: Actions) {
 
 /** Mala scena na ekran glowny. */
 @Composable
-private fun SceneRow(s: Scene, left: Long, actions: Actions) {
+internal fun SceneRow(s: Scene, left: Long, actions: Actions) {
     val runs = left > 0
     Row(
         Modifier.fillMaxWidth().height(64.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 8.dp),
@@ -124,13 +108,13 @@ internal fun GroupsPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) 
 }
 
 @Composable
-private fun GroupTile(g: GroupView, actions: Actions, ask: (Question) -> Unit) = TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
+internal fun GroupTile(g: GroupView, actions: Actions, ask: (Question) -> Unit, narrow: Boolean = false) = TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
     Head({ Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)
     val many = g.members.size.let { if (it == 0) "" else "\nW grupie: " + g.members.take(6).joinToString(", ") { v -> v.name } + if (it > 6) " i ${it - 6} kolejnych." else "." }
     fun send(op: Op, sure: Int = 0) = actions.group(op, g.id, sure)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp)) {
         @Composable
-        fun B(text: String, click: () -> Unit) = Btn(click, Modifier.weight(1f).height(52.dp), text, style = T.s16, enabled = g.online, pad = PaddingValues(horizontal = 4.dp))
+        fun B(text: String, click: () -> Unit) = Btn(click, Modifier.weight(1f).height(52.dp), text, style = if (narrow) T.s16.copy(fontSize = T.s16.fontSize * 0.85f) else T.s16, enabled = g.online, pad = PaddingValues(horizontal = if (narrow) 2.dp else 4.dp))
         when (g.kind) {
             // cala grupa bram naraz: zawsze z pytaniem, niezaleznie od ustawienia dla pojedynczej bramy
             Kind.GATE -> B("Impuls") { ask(Question("Impuls: ${g.name}", "Wysłać impuls do wszystkich bram w tej grupie?$many", "Wyślij") { send(Op.HOLD) }) }

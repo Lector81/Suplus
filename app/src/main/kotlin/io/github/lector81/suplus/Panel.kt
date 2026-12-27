@@ -258,7 +258,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         identity = {
             val s = store.value
             if (!s.configured) null
-            else Identity(s.server, s.email, store.password, store.guid, store.authKey, "Suplus " + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
+            else Identity(s.server, s.email, store.password, store.guid, store.authKey, (if (BuildConfig.BETA) "Suplus beta " else "Suplus ") + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
         },
         inverted = { it in store.value.inverted },
         listener = this,

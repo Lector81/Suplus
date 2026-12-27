@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
@@ -152,11 +153,6 @@ class Question(val title: String, val text: String, val yes: String = "Tak", val
 internal val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
 internal val MONTHS = listOf("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
 
-private val ICONS = mapOf(
-    Tab.HOME to { Icons.Home }, Tab.GATES to { Icons.Garage }, Tab.SHUTTERS to { Icons.Blind }, Tab.CLIMATE to { Icons.Thermo },
-    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers }, Tab.PANEL to { Icons.Gear },
-)
-
 @Composable
 fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
@@ -168,13 +164,15 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
     val openBell = { bell = ui.settings.noticesSeen; actions.readNotices() }
     var picking by remember { mutableStateOf(false) }         // wybor termometru do gornego paska
     var question by remember { mutableStateOf<Question?>(null) }
+    val home = remember { HomeEditor() }
+    val side = remember { SideEditor() }
 
     // Uklad jest zaprojektowany na 1280 jednostek szerokosci (jak ekran SupLans) i skaluje sie do kazdego tabletu
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
         CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f))) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val byRoom = ui.settings.byLocation
                 val scenes = ui.scenes.isNotEmpty()
@@ -184,6 +182,9 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 }
                 val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
                 if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
+                val items = sideItems(tabs, rooms, ui.settings.sideOrder)
+                val env = TileEnv(ui.settings, ui.now, actions, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME)
+                LaunchedEffect(tab, ui.settings.layoutLock) { if (tab != Tab.HOME || ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
                 LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter) {
@@ -194,9 +195,14 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 }
                 if (!ui.settings.setupDone && ui.link.link != Link.OK) SetupScreen(ui, actions)
                 else Row(Modifier.fillMaxSize()) {
-                    SideBar(tab, tabs, rooms, room, ui.channels) { t, r -> tab = t; room = r; page = Page.STATUS }
+                    SideBar(ui, tab, room, items, side, actions) { t, r ->
+                        side.sorting = false
+                        if (t == Tab.PANEL && !ui.settings.logoSeen) actions.change { it.copy(logoSeen = true) }
+                        tab = t; room = r; page = Page.STATUS
+                    }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-                        Header(ui, { tab = Tab.PANEL }, openBell) {
+                        if (home.editing && tab == Tab.HOME) EditBar(ui, actions, home)
+                        else Header(ui, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
                                 "Sterowanie głosem",
@@ -209,9 +215,10 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                         }
                         Spacer(Modifier.height(18.dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }) { question = it }
+                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.selected = 0; home.editing = true }) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, actions)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, actions) { question = it }
+                            else if (tab == Tab.HOME) HomeBoxes(ui, env, home)
                             else BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val width = maxWidth.value.toInt()
                                 val list = remember(ui.channels, ui.settings.favourites, hidden, ui.settings.order) {
@@ -219,18 +226,18 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                     if (tab == Tab.ROOM) channelsIn(room, all, hidden) else channelsFor(tab, all, ui.settings.favourites, hidden)
                                 }
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                                    val extra = tab == Tab.HOME && HomeExtras(ui, actions) { question = it }
-                                    if (list.isEmpty() && extra) Unit
-                                    else if (list.isEmpty()) Txt(
+                                    if (list.isEmpty()) Txt(
                                         if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...",
                                         T.s24, C.Mut, Modifier.padding(20.dp),
                                     )
-                                    else Sections(list, tab == Tab.HOME || tab == Tab.ROOM, width, TileEnv(ui.settings, ui.now, actions, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME))
+                                    else Sections(list, tab == Tab.ROOM, width, env)
                                 }
                             }
                         }
                     }
                 }
+                SideDialogs(ui, items, tab, side, actions)
+                if (tab == Tab.HOME) HomeDialogs(ui, env, home)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
                 bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
@@ -250,49 +257,6 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
             if (ui.asleep && ui.settings.saver > 0 && ui.warnings.isEmpty()) Saver(ui)
             if (ui.blackout) Box(Modifier.fillMaxSize().background(Color.Black))
         }
-    }
-}
-
-@Composable
-private fun SideBar(tab: Tab, visible: Set<Tab>, rooms: List<Room>, room: Int, channels: List<ChannelView>, onTab: (Tab, Int) -> Unit) {
-    val high = if (visible.size + rooms.size > 10) 58 else if (visible.size + rooms.size > 8) 64 else 72              // komplet zakladek miesci sie bez przewijania
-    Row(Modifier.width(96.dp).fillMaxHeight().background(C.Side)) {
-        Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.logo), null, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
-            Spacer(Modifier.height(20.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (high < 64) 4.dp else if (high < 72) 6.dp else 8.dp)) {
-                for (t in Tab.entries) if (t != Tab.PANEL && t in visible) TabButton(t, t == tab, high) { onTab(t, 0) }
-                for (r in rooms) RoomButton(r, tab == Tab.ROOM && r.id == room, high, channels) { onTab(Tab.ROOM, r.id) }
-            }
-            TabButton(Tab.PANEL, tab == Tab.PANEL, high) { onTab(Tab.PANEL, 0) }
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFF222C33)))
-    }
-}
-
-@Composable
-private fun TabButton(t: Tab, on: Boolean, high: Int, onClick: () -> Unit) {
-    val c = if (on) C.Fg else C.TabOff
-    Column(
-        Modifier.size(84.dp, high.dp).ring(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(if (on) C.Tile else C.Side).clickable(role = Role.Tab, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(ICONS.getValue(t)(), null, Modifier.height(24.dp).widthIn(max = 32.dp), tint = c)
-        Txt(t.title, T.s16.copy(fontSize = 15.sp), c, lines = 1)
-    }
-}
-
-/** Zakladka lokalizacji: nazwa i temperatura, jesli jest tam termometr. */
-@Composable
-private fun RoomButton(r: Room, on: Boolean, high: Int, channels: List<ChannelView>, onClick: () -> Unit) {
-    val temp = channels.firstOrNull { it.room?.id == r.id && it.temp != null }?.temp
-    Column(
-        Modifier.size(84.dp, high.dp).ring(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(if (on) C.Tile else C.Side)
-            .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Txt(r.name, T.s16.copy(fontSize = 15.sp, lineHeight = 18.sp), if (on) C.Fg else C.TabOff, lines = if (temp == null) 3 else 2, align = TextAlign.Center)
-        if (temp != null) Txt(fmt("%.1f°", temp), T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), if (on) C.Blue else C.TabOff, lines = 1)
     }
 }
 
@@ -340,14 +304,14 @@ private fun Toast(message: Pair<Int, String>) {
 /** Przyciemnione tlo pod oknem. Pilot nie wychodzi poza okno, a Wstecz je zamyka. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun Shade(onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun Shade(onClick: () -> Unit, light: Boolean = false, content: @Composable () -> Unit) {
     val inside = remember { FocusRequester() }
     val click by rememberUpdatedState(onClick)
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     BackHandler(onBack = onClick)
     LaunchedEffect(keys) { if (keys) runCatching { inside.requestFocus() } }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).pointerInput(Unit) { detectTapGestures { click() } },
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (light) 0.35f else 0.8f)).pointerInput(Unit) { detectTapGestures { click() } }.then(if (light) Modifier else Modifier.imePadding()),
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.focusRequester(inside).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) { content() } }
 }

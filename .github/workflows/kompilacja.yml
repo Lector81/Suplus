@@ -7,7 +7,7 @@
 name: Kompilacja
 on:
   push:
-    branches: [main, "proba/**"]      # galezie proba/... : same testy, bez wydania
+    branches: [main, beta, "proba/**"]   # proba/... : same testy, bez wydania; beta: wydanie probne (Pre-release)
   pull_request:
   workflow_dispatch:
 permissions:
@@ -89,6 +89,8 @@ jobs:
         run: |
           ./gradlew --console=plain :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk wynik/Suplus.apk
+          ./gradlew --console=plain :app:assembleBeta
+          cp app/build/outputs/apk/beta/app-beta.apk wynik/Suplus-beta.apk
           rm -f "$RUNNER_TEMP/k.p12"
       - uses: actions/upload-artifact@v4
         with:
@@ -157,3 +159,26 @@ jobs:
           narzedzia/opis_wydania.sh "$V" > "$RUNNER_TEMP/opis.md" || { echo "::error::Brak opisu wersji $V w ZMIANY.md"; exit 1; }
           # w wydaniu jest tylko podpisana wersja; Suplus-test.apk zostaje w Actions
           gh release create "v$V" wynik/Suplus.apk --target "$GITHUB_SHA" --title "Suplus $V" --notes-file "$RUNNER_TEMP/opis.md"
+
+  # Osobna aplikacja "Suplus beta". Pre-release nie jest "latest", wiec zwykly Suplus go nie widzi.
+  beta:
+    needs: [buduj, aktualizacja]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/beta' && needs.buduj.outputs.staly == 'tak'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Suplus
+          path: wynik
+      - name: Wydanie probne, jesli tego numeru jeszcze nie ma
+        run: |
+          V=$(sed -n 's/^val wersja = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)-beta$(sed -n 's/^val beta = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          echo "$V" | grep -qE '^[0-9.]+-beta[0-9]+$' || { echo "::error::Nie znaleziono numeru wersji"; exit 1; }
+          if gh release view "v$V" >/dev/null 2>&1; then echo "Wydanie v$V juz jest."; exit 0; fi
+          narzedzia/opis_wydania.sh "$V" > "$RUNNER_TEMP/opis.md" || { echo "::error::Brak opisu wersji $V w ZMIANY.md"; exit 1; }
+          gh release create "v$V" wynik/Suplus-beta.apk --target "$GITHUB_SHA" --title "Suplus beta $V" --notes-file "$RUNNER_TEMP/opis.md" --prerelease --latest=false

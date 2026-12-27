@@ -1,5 +1,17 @@
 # Co się zmieniło
 
+## 0.6.0-beta1
+Wersja próbna nowego układu ekranu. To **osobna aplikacja „Suplus beta”**: stoi obok zwykłego Suplusa, ma własne ustawienia i własne aktualizacje.
+W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączenia włącz rejestrację, a potem przypisz jej identyfikator dostępu.
+
+- **Boksy na ekranie głównym.** Przytrzymaj puste miejsce, aby dodać boks, albo tytuł boksu, aby otworzyć jego menu. Boks ma własną nazwę, można go przeciągnąć i rozciągnąć.
+- **W jednym boksie różne rzeczy:** dowolne kanały, sceny i grupy. Gdy wszystko się nie mieści, przycisk „jeszcze 3” pokazuje resztę.
+- **Lewy pasek:** Dom jest zawsze na górze, reszta się przewija. Przytrzymanie zakładki zmienia jej ikonę (54 do wyboru) albo kolejność. Pomieszczenia dostają ikonę według nazwy.
+- **Ustawienia są pod logo**, bez trybika na dole.
+- **Blokada układu i powrót do domyślnego** w ustawieniach, na stronie Ekran i dźwięk.
+- Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
+- Na razie boksy są tylko na ekranie głównym.
+
 ## 0.5.6
 - Poprawione natężenie prądu z liczników MEW-01: było 10 razy za duże, np. 33 A zamiast 3,3 A.
 
