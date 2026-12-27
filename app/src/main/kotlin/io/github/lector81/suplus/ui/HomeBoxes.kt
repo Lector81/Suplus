@@ -174,15 +174,15 @@ private fun resized(ui: UiState, all: List<HomeBox>, box: HomeBox, big: Boolean,
     val inner = b.w * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
     val lines = linesOf(shownItems(ui, b, groups), inner, ui.settings, true, big)
     val high = lines.withIndex().sumOf { (i, l) ->
-        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, true, big = big), inner) } ?: if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
+        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, true, own = big), inner) } ?: if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
     }
     return Boxes.put(all, b.copy(h = maxOf(b.h, Boxes.rowsFor(high))))
 }
 
 /** Ile kolumn i jakie odstepy maja kafelki w boksie o tej szerokosci. */
-private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, big: Boolean? = null) {
+private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, own: Boolean? = null) {
     val window = section == Section.SHUTTER && s.shutterWindow && (s.shutterHome || !main)
-    val big = (big ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
+    val big = (own ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
     val columns = when {
         section == null -> (inner / if (group) 300 else 250).coerceIn(1, 4)
         big -> (inner / 200).coerceIn(1, 6)
@@ -226,7 +226,7 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, big: Bool
         for (x in line.items) key(x.item) {
             Box(Modifier.weight(1f)) {
                 val v = x.channel
-                if (v != null) Look(env.settings, x.section, inner, env.main, big = big).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
+                if (v != null) Look(env.settings, x.section, inner, env.main, own = big).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
                 x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions) }
                 x.group?.let { GroupTile(it, env.actions, env.ask, narrow = cell < 300) }
             }
