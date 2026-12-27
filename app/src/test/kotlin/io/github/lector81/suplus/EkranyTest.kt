@@ -58,6 +58,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lector81.suplus.core.Away
+import io.github.lector81.suplus.core.Assigned
 import io.github.lector81.suplus.core.Battery
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
@@ -259,6 +260,51 @@ class EkranyTest {
         show(tab = Tab.SENSORS)
         for (t in listOf("37 W", "1922 W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
     }
+
+    // ---- przypisane kanaly ----
+    private val linked = raw.map { c ->
+        when (c.id) {
+            3 -> c.copy(links = listOf(Assigned(30, 4), Assigned(21, 22), Assigned(50, 21), Assigned(51, 5), Assigned(9, 0)))
+            21 -> c.copy(value = 1, parentId = 3)
+            4 -> c.copy(masterId = 3, links = listOf(Assigned(31, 4), Assigned(52, 22), Assigned(28, 0)))
+            6 -> c.copy(links = listOf(Assigned(9, 1)))
+            34 -> c.copy(links = listOf(Assigned(10, 0)))
+            10 -> c.copy(value = 1, parentId = 34)
+            else -> c
+        }
+    } + listOf(
+        SuplaChannel(50, 970, true, value = 0, caption = "Piec gazowy", parentId = 3),
+        SuplaChannel(51, 40, true, value = 27.5.toRawBits(), caption = "Podłoga – salon", parentId = 3),
+        SuplaChannel(52, 960, false, caption = "Pompa górna", parentId = 4),
+        SuplaChannel(53, 980, true, value = 13, caption = "Zbiornik deszczówki", links = listOf(Assigned(54, 0))),
+        SuplaChannel(54, 990, true, value = 1, caption = "Niski poziom", parentId = 53),
+    )
+    private val linkedUi = state.copy(channels = viewsOf(linked, emptySet()))
+
+    @Test
+    fun przypisaneTermostat() {
+        show(linkedUi, Tab.CLIMATE)
+        rule.onNodeWithText("podrzędny: Salon").assertIsDisplayed()
+        // cztery podpisy to juz dwie linie: zostaja ikony i temperatura; dwa krotkie sie mieszcza
+        rule.onNodeWithText("Okno otwarte").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Okno – kuchnia: otwarte").assertExists()
+        rule.onNodeWithText("27,5°").assertIsDisplayed()
+        rule.onNodeWithText("Okno").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Piec gazowy: nie pracuje").assertExists()
+        rule.onNodeWithContentDescription("Pompa górna: offline").assertExists()
+        shot("ekran-przypisane-klimat")
+        rule.onNodeWithText("27,5°").performClick()
+        rule.onNodeWithText("Termometr główny").assertIsDisplayed()
+        shot("okno-przypisane")
+        rule.onNodeWithText("Zamknij").performClick()
+        rule.onNodeWithText("Termometr główny").assertDoesNotExist()
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test fun przypisaneGlowny() { show(linkedUi); shot("ekran-przypisane-glowny") }
+    @Test fun przypisaneRolety() { show(linkedUi, Tab.SHUTTERS); rule.onNodeWithContentDescription("Okno – kuchnia: otwarte").performClick(); rule.onNodeWithText("Czujnik otwarcia").assertIsDisplayed(); assertEquals(emptyList<String>(), sent) }
+    @Test fun przypisaneZawor() { show(linkedUi, Tab.OTHER); rule.onNodeWithText("Zalanie – łazienka").assertIsDisplayed(); shot("ekran-przypisane-zawor") }
+    @Test fun przypisaneZbiornik() { show(linkedUi, Tab.SENSORS); rule.onNodeWithText("Zbiornik deszczówki").assertExists(); shot("ekran-przypisane-zbiornik") }
 
     @Test
     fun mocGniazdka() {

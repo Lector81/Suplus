@@ -47,6 +47,28 @@ class CzujnikiTest {
     }
 
     @Test
+    fun przypisaneKanaly() {
+        for ((id, func, value) in listOf(Triple(4, 420, 0x0200L), Triple(1, 420, 0x0200L), Triple(2, 960, 1L), Triple(3, 230, 1L), Triple(5, 500, 0L), Triple(6, 1000, 1L))) channel(id, func, 1, value)
+        fun relations(vararg r: Triple<Int, Int, Int>) = get(P.RELATION_PACK, data(8 + 11 * r.size) {
+            putInt(r.size); putInt(0)
+            for ((i, x) in r.withIndex()) { put(((if (i == 0) 2 else 0) or (if (i == r.size - 1) 1 else 0)).toByte()); putInt(x.first); putInt(x.second); putShort(x.third.toShort()) }
+        })
+        relations(Triple(2, 1, 22), Triple(3, 1, 0), Triple(4, 1, 20), Triple(6, 5, 0), Triple(3, 1, 0))
+        fun views() = viewsOf(s.channels, emptySet())
+        val v = views().associateBy { it.id }
+        assertEquals(listOf(PartRole.PUMP to "Pracuje", PartRole.SENSOR to "Zamknięte"), v.getValue(1).parts.map { it.role to it.state })
+        assertEquals(listOf(true, false), v.getValue(1).parts.map { it.active })
+        assertEquals(true, v.getValue(5).parts.single().let { it.flood && it.active })
+        assertEquals(false to "K", v.getValue(4).child to v.getValue(4).master)                 // podrzedny zostaje osobnym kafelkiem
+        assertEquals(listOf(1, 4), channelsFor(Tab.CLIMATE, views(), emptyList(), emptySet()).map { it.id })   // zaraz za glownym
+        channel(2, 960, 0, 0)
+        assertEquals(listOf(false, false, "Offline"), views().first { it.id == 1 }.parts.first().let { listOf(it.online, it.active, it.state) })
+        relations(Triple(4, 1, 20), Triple(1, 4, 20))                                           // bledne powiazanie w obie strony nikogo nie gubi
+        assertEquals(6, views().size)
+        assertTrue(views().all { it.parts.isEmpty() && !it.child })
+    }
+
+    @Test
     fun wyzwalaczAkcjiJestUkryty() {
         channel(1, 700, 1, 0)
         channel(2, 60, 1, 0)

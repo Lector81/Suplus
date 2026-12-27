@@ -22,6 +22,13 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.8
+- **Kanały przypisane do termostatu na jego kafelku:** pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Szara ikona to spoczynek, kolorowa praca lub otwarte okno, a pomarańczowy wykrzyknik brak łączności.
+- **Termostat podrzędny** ma własny kafelek zaraz za głównym.
+- **Czujniki przypisane** do rolety, okna dachowego, zaworu i zbiornika widać jako ikonę przy ich nazwie. Zawór pokazuje, który czujnik wykrył zalanie.
+- **Okienko ze szczegółami:** dotknij ikon albo nazwy, aby zobaczyć pełne nazwy, stany i baterie.
+- **Wyzwalacze akcji** nie zaśmiecają już czujników i listy kanałów.
+
 ## 0.5.7
 - **Rozjaśnianie ekranu bez dotyku:** przygaszony ekran może rozjaśnić czujnik ruchu lub otwarcia z SUPLA albo ruch przed przednią kamerą tabletu
   (Panel → Ekran i dźwięk → Rozjaśnianie bez dotyku). Autor: [Goral64](https://github.com/Goral64), dziękujemy!

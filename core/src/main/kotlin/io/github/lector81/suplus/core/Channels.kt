@@ -24,6 +24,10 @@ data class SuplaChannel(
     val parentId: Int = 0,
     /** Wlacznik: ID przypisanego licznika. Sam licznik zostaje osobnym kanalem. */
     val meterId: Int = 0,
+    /** Kanaly przypisane do tego. */
+    val links: List<Assigned> = emptyList(),
+    /** Termostat podrzedny: ID glownego. Ma wlasna temperature i przyciski, wiec zostaje osobnym kafelkiem. */
+    val masterId: Int = 0,
     /** Zawor na zwyklym przekazniku (typ kanalu, a nie funkcja): value jest juz przeliczone na znaczenie prawdziwego zaworu. */
     val relayValve: Boolean = false,
     val battery: Battery? = null,
@@ -473,6 +477,9 @@ data class ChannelView(
     val light: Light? = null,
     val valve: ValveAlert = ValveAlert.NONE,
     val room: Room? = null,
+    val parts: List<Part> = emptyList(),
+    /** Nazwa termostatu glownego, gdy ten jest podrzedny. */
+    val master: String? = null,
 )
 
 data class Old(val at: Long, val state: String, val temp: Double?, val hum: Double?)
@@ -509,7 +516,7 @@ fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Rea
     val byId = list.associateBy { it.id }
     val sensors = list.filter { it.parentId != 0 && it.battery != null }.groupBy { it.parentId }
         .mapValues { (_, l) -> l.mapNotNull { it.battery }.minBy { if (it.low) -1 else it.level ?: 100 } }
-    return list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] } }
+    return withParts(list, list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] } })
 }
 
 /** Moc do pokazania: "7,4 W", "1250 W", "12,3 kW". */

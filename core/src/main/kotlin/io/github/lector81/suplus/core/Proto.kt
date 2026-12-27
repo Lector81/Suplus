@@ -72,6 +72,9 @@ object P {
     const val SUBJECT_GROUP = 2
     const val SUBJECT_SCENE = 3
     const val RELATION_METER = 3
+    const val RELATION_MASTER = 20
+    const val RELATION_SOURCE = 21
+    const val RELATION_PUMP = 22
     const val RELATION_MAIN_THERMOMETER = 4
     const val TYPE_RELAY = 2900
     const val FUNC_ACTION_TRIGGER = 700

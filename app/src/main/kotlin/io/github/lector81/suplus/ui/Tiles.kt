@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,7 +63,7 @@ private const val GAP = 16
 internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
-class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Actions, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false)
+class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Actions, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val details: (Int) -> Unit = {})
 
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
@@ -140,14 +141,14 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
     val settings = env.settings
     val actions = env.actions
         when (s) {
-            Section.GATE -> GateTile(v, cell >= 300, settings.gateConfirm, actions, env.ask)
-            Section.HVAC -> HvacTile(v, cell - 28, actions) { env.mode(v.id) }
-            Section.SHUTTER -> if (window) ShutterTile(v, actions) else if (cell < 420) ShutterSmall(v, actions) else ShutterRow(v, actions)
+            Section.GATE -> GateTile(v, cell >= 300, settings.gateConfirm, actions, env.ask, env.details)
+            Section.HVAC -> HvacTile(v, cell - 28, actions, env.details) { env.mode(v.id) }
+            Section.SHUTTER -> if (window) ShutterTile(v, actions, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
             Section.METER -> MeterTile(v)
             Section.MEDIA -> MediaTile(v, env.now)
             Section.TEMP -> TempTile(v, env.now)
-            Section.SENSOR -> SensorRow(v, cell >= 300, env.now)
+            Section.SENSOR -> SensorRow(v, cell >= 300, env.now, env.details)
         }
 }
 
@@ -166,10 +167,10 @@ private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) = Box(Modifie
 private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
 
 @Composable
-private fun GateTile(v: ChannelView, roomy: Boolean, confirm: Boolean, actions: Actions, ask: (Question) -> Unit) = TileBox(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null) {
+private fun GateTile(v: ChannelView, roomy: Boolean, confirm: Boolean, actions: Actions, ask: (Question) -> Unit, details: (Int) -> Unit = {}) = TileBox(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (roomy) Box(Modifier.padding(top = 2.dp)) { KindIcon(v, if (v.online) colorOf(v.tone) else C.Mut) }
-        Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 2)
+        Txt(v.name, T.s20, modifier = Modifier.weight(1f).opens(v, details), lines = 2)
         if (v.battery != null) Box(Modifier.padding(top = 7.dp)) { BatteryIcon(v.battery) }
         val short = if (v.gate == Gate.PARTIAL) (if (v.func == 90) "uchylone" else "uchylona") else stateOf(v).lowercase()
         Chip(short, colorOf(v.tone))
@@ -199,7 +200,7 @@ private fun GateTile(v: ChannelView, roomy: Boolean, confirm: Boolean, actions: 
 }
 
 @Composable
-private fun HvacTile(v: ChannelView, width: Int, actions: Actions, onMode: () -> Unit) = TileBox(workColor(v.work)) {
+private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int) -> Unit = {}, onMode: () -> Unit) = TileBox(workColor(v.work)) {
     // zmiany z przyciskow zbieramy przez chwile i wysylamy raz; na ekranie widac je od razu
     var wanted by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(wanted) {
@@ -216,9 +217,12 @@ private fun HvacTile(v: ChannelView, width: Int, actions: Actions, onMode: () ->
 
     val tight = width < 250                                  // cztery termostaty obok bram na ekranie glownym
     val color = workColor(v.work)
-    Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WorkIcon(v.work)
-        Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 1)
+        Column(Modifier.weight(1f).opens(v, details)) {
+            Txt(v.name, T.s20, lines = 1)
+            if (v.master != null) Txt("${if (tight) "podrz." else "podrzędny:"} ${v.master}", T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), C.Mut, lines = 1)
+        }
         if (!tight) BatteryIcon(v.battery)
         val mode = when (v.mode) {
             HvacMode.OFF -> "Włącz"
@@ -249,17 +253,19 @@ private fun HvacTile(v: ChannelView, width: Int, actions: Actions, onMode: () ->
         }
         Btn({ step(5) }, Modifier.size(button.dp), "+", label = "cieplej", style = T.s24, shape = CircleShape, enabled = active, pad = PaddingValues(0.dp))
     }
+    PartLine(v, width, details)
 }
 
 @Composable
-private fun ShutterRow(v: ChannelView, actions: Actions) {
+private fun ShutterRow(v: ChannelView, actions: Actions, details: (Int) -> Unit = {}) {
     val p = rememberPosition(v.level)
     val shown = p.shown
     Row(
         Modifier.fillMaxWidth().height(60.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.width(170.dp), lines = 1)
+        Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.width(if (v.parts.isEmpty()) 170.dp else 136.dp).opens(v, details), lines = 1)
+        PartIcons(v, details)
         BatteryIcon(v.battery)
         Bar(shown, Modifier.weight(1f), v.name, v.online, onMove = { p.drag = it }) {
             p.target = it
@@ -272,11 +278,12 @@ private fun ShutterRow(v: ChannelView, actions: Actions) {
 
 /** Roleta w waskim boksie: nazwa nad przyciskami. */
 @Composable
-private fun ShutterSmall(v: ChannelView, actions: Actions) = Column(
+private fun ShutterSmall(v: ChannelView, actions: Actions, details: (Int) -> Unit = {}) = Column(
     Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+        PartIcons(v, details)
         BatteryIcon(v.battery)
         Txt(if (!v.online) "offline" else v.level?.let { "$it%" } ?: "--", T.s16, C.Mut, lines = 1)
     }
@@ -320,6 +327,7 @@ private fun SwitchTile(v: ChannelView, big: Boolean, tight: Boolean, env: TileEn
             else env.ask(Question("Otworzyć: ${v.name}?", warning, "Otwórz") { env.actions.send(Op.A, v.id, 1) })
         }
     val name = if (v.online) C.Fg else C.Mut
+    val flood = v.parts.filter { it.flood && it.active }.joinToString { it.name }
     val lampButton: @Composable () -> Unit = {
         if (open != null) Btn(open, Modifier.size(36.dp), icon = Icons.Sliders, iconSize = 18, label = "ustaw światło: ${v.name}", bg = glow ?: C.Btn, fg = if (glow != null && glow.luminance() > 0.35f) C.Bg else C.Fg, shape = CircleShape, pad = PaddingValues(0.dp))
     }
@@ -331,12 +339,17 @@ private fun SwitchTile(v: ChannelView, big: Boolean, tight: Boolean, env: TileEn
         }
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(text, if (alert) T.s20 else T.s24, color ?: C.Mut, Modifier.weight(1f), lines = 1)
+            PartIcons(v, env.details)
             lampButton()
         }
     }
     else Row(base.height(50.dp).padding(start = 12.dp, end = if (open != null) 7.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         KindIcon(v, color ?: C.Mut)
-        Txt(v.name, T.s16, name, Modifier.weight(1f), lines = 1)
+        Column(Modifier.weight(1f)) {
+            Txt(v.name, T.s16, name, lines = 1)
+            if (flood.isNotEmpty()) Txt(if (flood.contains("zalan", ignoreCase = true)) flood else "Zalanie: $flood", T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), C.Red, lines = 1)
+        }
+        PartIcons(v, env.details)
         BatteryIcon(v.battery)
         Txt(text, T.s16, color ?: name, lines = 1)
         lampButton()
@@ -347,7 +360,7 @@ fun measureText(v: ChannelView): String =
     listOfNotNull(v.temp?.let { fmt("%.1f °C", it) }, v.hum?.let { fmt("%.0f%%", it) }).joinToString(" · ")
 
 @Composable
-private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime) {
+private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime, details: (Int) -> Unit = {}) {
     val measure = measureText(v)
     val old = v.old
     val power = v.meter?.power
@@ -358,7 +371,8 @@ private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime) {
     Column {
         Row(Modifier.fillMaxWidth().height(43.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (roomy) KindIcon(v, if (v.online && v.tone != Tone.GREY) colorOf(v.tone) else C.Mut, 18)
-            Txt(v.name, T.s16, modifier = Modifier.weight(1f), lines = 1)
+            Txt(v.name, T.s16, modifier = Modifier.weight(1f).opens(v, details), lines = 1)
+            PartIcons(v, details)
             BatteryIcon(v.battery)
             if (old != null) two(old.state, seenText(old, now), C.Mut)
             else if (power != null) two(powerText(power), v.state, C.Fg)

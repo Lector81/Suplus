@@ -304,6 +304,8 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 thermoId = old?.thermoId ?: 0,
                 parentId = old?.parentId ?: 0,
                 meterId = old?.meterId ?: 0,
+                links = old?.links ?: emptyList(),
+                masterId = old?.masterId ?: 0,
                 relayValve = relayValve,
                 locationId = locationId,
             )
@@ -450,7 +452,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val child = d.int
             val parent = d.int
             val type = d.short.toInt()
-            if (relationsFromStart || eol and 2 != 0) map.keys.toList().forEach { map[it] = map.getValue(it).copy(thermoId = 0, parentId = 0, meterId = 0) }
+            if (relationsFromStart || eol and 2 != 0) map.keys.toList().forEach { map[it] = map.getValue(it).copy(thermoId = 0, parentId = 0, meterId = 0, links = emptyList(), masterId = 0) }
             relationsFromStart = eol and 1 != 0
             changes++
             if (child == 0 || parent == 0 || child == parent) return@repeat
@@ -460,8 +462,14 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 map[parent] = p.copy(meterId = child)
                 return@repeat
             }
-            if (type == P.RELATION_MAIN_THERMOMETER) map[parent] = p.copy(thermoId = child)
-            val c = map[child] ?: return@repeat
+            val c = map[child]
+            if (type == P.RELATION_MASTER) {
+                if (c != null) map[child] = c.copy(masterId = parent)
+                return@repeat
+            }
+            val link = Assigned(child, type)
+            map[parent] = p.copy(thermoId = if (type == P.RELATION_MAIN_THERMOMETER) child else p.thermoId, links = if (link in p.links) p.links else p.links + link)
+            if (c == null) return@repeat
             if (p.func != 0 && p.parentId != child && c.parentId == 0) map[child] = c.copy(parentId = parent)
         }
     }
