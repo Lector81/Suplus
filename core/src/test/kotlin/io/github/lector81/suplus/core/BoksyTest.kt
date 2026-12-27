@@ -63,8 +63,9 @@ class BoksyTest {
 
     @Test
     fun zapis() {
-        val all = start + HomeBox(9, "", 0, 8, 4, 2, listOf(BoxItem(ItemKind.SCENE, 3), BoxItem(ItemKind.GROUP, 7)))
+        val all = start + HomeBox(9, "", 0, 8, 4, 2, listOf(BoxItem(ItemKind.SCENE, 3), BoxItem(ItemKind.GROUP, 7)), big = true)
         assertEquals(all, Boxes.read(Boxes.write(all)))
+        assertEquals(listOf(true, false, null), Boxes.read(Boxes.write(listOf(start[0].copy(big = true), start[1].copy(big = false), start[2]))).map { it.big })
         assertEquals(emptyList(), Boxes.read(""))
         assertEquals(emptyList(), Boxes.read("a|b\n1|2|3"))
         check(Boxes.read("1|0|0|2|3|A|c1,x9,c1\n2|1|1|2|3|B|\n2|0|0|1|2|C|"))

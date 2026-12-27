@@ -988,6 +988,29 @@ class EkranyTest {
         rule.onNodeWithText("Dodaj kanały").assertIsDisplayed()
     }
 
+    /** Lector: wielkosc kafelkow osobno dla kazdego boksu. */
+    @Test
+    fun duzeKafelkiWJednymBoksie() {
+        open(state.copy(settings = state.settings.copy(favourites = listOf(1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 16, 19, 20, 21))))
+        rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
+        rule.onNodeWithText("Duże kafelki").assertDoesNotExist()                 // nie ma tu swiatel ani wlacznikow
+        rule.onNodeWithText("Zmień nazwę").performClick()
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.onNodeWithText("ŚWIATŁO").performTouchInput { longClick() }
+        shot("menu-duze-kafelki")
+        rule.onNodeWithText("Duże kafelki").performClick()
+        shot("boks-duze-kafelki")
+        assertEquals(true, saved.named("ŚWIATŁO").big)
+        assertEquals(null, saved.named("WŁĄCZNIKI").big)
+        assertEquals(false, ui.settings.bigTiles)
+        rule.onAllNodesWithText("jeszcze", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Ogród").performClick()
+        assertEquals(listOf("HOLD 15 0"), sent)
+        rule.onNodeWithText("ŚWIATŁO").performTouchInput { longClick() }
+        rule.onNodeWithText("Małe kafelki").performClick()
+        assertEquals(false, saved.named("ŚWIATŁO").big)
+    }
+
     @Test
     fun blokadaUkladu() {
         open(state.copy(settings = state.settings.copy(layoutLock = true)))

@@ -152,22 +152,37 @@ internal fun boxesOf(ui: UiState): List<HomeBox> {
         }
         val inner = (share * Boxes.COLUMNS).toInt() * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
         val look = Look(s, x, inner, true)
-        val one = when {
-            x == Section.GATE -> if (list.any { it.kind == Kind.GATE && it.gate == Gate.UNKNOWN }) 168 else 138
-            x == Section.HVAC -> 136
-            x == Section.SHUTTER -> if (look.window) 276 else 60
-            x == Section.SENSOR -> 44
-            else -> if (look.big) 104 else 50
-        }
+        val one = list.maxOf { tallOf(it, look, inner) }
         needs += Boxes.Need(x.ordinal + 1, x.title, share, tall(list.size, look.columns, one, look.gap), list.map { BoxItem(ItemKind.CHANNEL, it.id) })
     }
     return Boxes.pack(needs)
 }
 
+/** Przyblizona wysokosc kafelka, do dobrania wysokosci boksu. */
+private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.section) {
+    Section.GATE -> if (v.kind == Kind.GATE && v.gate == Gate.UNKNOWN) 168 else 138
+    Section.HVAC -> 136
+    Section.SHUTTER -> if (look.window) 276 else if (inner / look.columns < 420) 92 else 60
+    Section.SENSOR -> 44
+    else -> if (look.big) 104 else 50
+}
+
+/** Zmienia wielkosc kafelkow w boksie. Boks rosnie, gdy duze by sie nie zmiescily. */
+private fun resized(ui: UiState, all: List<HomeBox>, box: HomeBox, big: Boolean, groups: List<GroupView>): List<HomeBox> {
+    val b = box.copy(big = big)
+    if (!big) return all.map { if (it.id == b.id) b else it }
+    val inner = b.w * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
+    val lines = linesOf(shownItems(ui, b, groups), inner, ui.settings, true, big)
+    val high = lines.withIndex().sumOf { (i, l) ->
+        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, true, big = big), inner) } ?: if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
+    }
+    return Boxes.put(all, b.copy(h = maxOf(b.h, Boxes.rowsFor(high))))
+}
+
 /** Ile kolumn i jakie odstepy maja kafelki w boksie o tej szerokosci. */
-private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false) {
+private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, big: Boolean? = null) {
     val window = section == Section.SHUTTER && s.shutterWindow && (s.shutterHome || !main)
-    val big = s.bigTiles && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
+    val big = (big ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
     val columns = when {
         section == null -> (inner / if (group) 300 else 250).coerceIn(1, 4)
         big -> (inner / 200).coerceIn(1, 6)
@@ -189,13 +204,13 @@ private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>): List
 private class Line(val items: List<Shown>, val columns: Int, val gap: Int)
 
 /** Sasiednie pozycje o tej samej liczbie kolumn staja obok siebie, nawet gdy to rozne urzadzenia. */
-private fun linesOf(list: List<Shown>, inner: Int, env: TileEnv): List<Line> {
+private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, big: Boolean?): List<Line> {
     val out = ArrayList<Line>()
     var run = ArrayList<Shown>()
     var last: Look? = null
     fun flush() { last?.let { l -> run.chunked(l.columns).forEach { out += Line(it, l.columns, l.gap) } }; run = ArrayList() }
     for (x in list) {
-        val l = Look(env.settings, x.section, inner, env.main, x.group != null)
+        val l = Look(s, x.section, inner, main, x.group != null, big)
         if (last != null && (last!!.columns != l.columns || (last!!.gap == 0) != (l.gap == 0))) flush()
         last = l
         run += x
@@ -205,13 +220,13 @@ private fun linesOf(list: List<Shown>, inner: Int, env: TileEnv): List<Line> {
 }
 
 @Composable
-private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv) {
+private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, big: Boolean?) {
     val cell = (inner - (line.columns - 1) * 12) / line.columns
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (x in line.items) key(x.item) {
             Box(Modifier.weight(1f)) {
                 val v = x.channel
-                if (v != null) Look(env.settings, x.section, inner, env.main).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
+                if (v != null) Look(env.settings, x.section, inner, env.main, big = big).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
                 x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions) }
                 x.group?.let { GroupTile(it, env.actions, env.ask, narrow = cell < 300) }
             }
@@ -222,12 +237,12 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv) {
 
 /** Uklada tyle wierszy, ile miesci boks; zamiast reszty jest przycisk „jeszcze N”. */
 @Composable
-private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, onMore: () -> Unit) = SubcomposeLayout(Modifier.fillMaxSize()) { c ->
+private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, big: Boolean?, onMore: () -> Unit) = SubcomposeLayout(Modifier.fillMaxSize()) { c ->
     val loose = c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
     val placed = ArrayList<Pair<Int, Placeable>>()
     var y = 0
     for ((i, l) in lines.withIndex()) {
-        val p = subcompose(i) { LineRow(l, inner, ui, env) }.map { it.measure(loose) }
+        val p = subcompose(i) { LineRow(l, inner, ui, env, big) }.map { it.measure(loose) }
         val h = p.maxOfOrNull { it.height } ?: 0
         val top = if (i == 0) 0 else y + maxOf(l.gap, lines[i - 1].gap).dp.roundToPx()
         if (top + h > c.maxHeight + 6.dp.roundToPx()) break
@@ -273,7 +288,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, en
         }
         Spacer(Modifier.height(10.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (list.isNotEmpty()) FitLines(linesOf(list, inner, env), inner, ui, env) { editor.full = b.id }
+            if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b.big), inner, ui, env, b.big) { editor.full = b.id }
             else if (b.items.isNotEmpty()) Txt(if (ui.link.link == Link.OK) "Kanały z tego boksu są ukryte albo zniknęły z konta." else "Czekam na połączenie...", T.s16, C.Mut)
         }
     }
@@ -456,13 +471,16 @@ internal fun HomeDialogs(ui: UiState, env: TileEnv, editor: HomeEditor) {
     val actions = env.actions
     fun save(list: List<HomeBox>) = actions.change { it.copy(boxes = list) }
     fun box(id: Int?) = boxes.firstOrNull { it.id == id }
+    val groups = groupsOf(ui)
     editor.menu?.let { (at, id) ->
         val b = box(id)
         val add = Entry(Icons.Plus, "Dodaj boks") { if (b != null) editor.cell = b.x to b.bottom; newBox(ui, actions, editor) }
-        val list = if (b == null) listOf(add) + (if (boxes.isNotEmpty() && !editor.editing) listOf(Entry(Icons.Resize, "Zmień układ") { editor.selected = 0; editor.editing = true }) else emptyList()) else listOf(
+        val list = if (b == null) listOf(add) + (if (boxes.isNotEmpty() && !editor.editing) listOf(Entry(Icons.Resize, "Zmień układ") { editor.selected = 0; editor.editing = true }) else emptyList()) else listOfNotNull(
             Entry(Icons.Pen, "Zmień nazwę") { editor.rename = b.id },
             Entry(Icons.Resize, "Zmień wielkość i miejsce") { editor.selected = b.id; editor.editing = true },
             Entry(Icons.Sliders, "Dodaj lub usuń kanały") { editor.pick = b.id },
+            (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, boxes, b, !big, groups)) } }
+                .takeIf { shownItems(ui, b, groups).any { it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
             add,
             Entry(Icons.Trash, "Usuń boks") {
                 env.ask(Question("Usunąć boks ${b.title}?", "Znika tylko z ekranu głównego. Kanały zostają w swoich zakładkach.", "Usuń") { save(Boxes.remove(boxes, b.id)) })
@@ -487,7 +505,7 @@ internal fun HomeDialogs(ui: UiState, env: TileEnv, editor: HomeEditor) {
             Column(Modifier.width(880.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Txt(b.title.ifEmpty { "Boks" }, T.s24, lines = 1)
                 Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
-                    for ((i, l) in linesOf(list, 824, env).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env) }
+                    for ((i, l) in linesOf(list, 824, env.settings, env.main, b.big).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b.big) }
                 }
                 Btn({ editor.full = null }, Modifier.fillMaxWidth().height(52.dp), "Zamknij", style = T.s20)
             }

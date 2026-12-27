@@ -201,7 +201,7 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
             "Grupuj kanały", if (s.byLocation) "Zakładki to lokalizacje z SUPLA Cloud. Tam zmienisz ich nazwy i przypisanie kanałów." else "Zakładki to rodzaje urządzeń: Bramy, Rolety, Klimat, Światło...",
             "Według typu", "Według lokalizacji", s.byLocation,
         ) { v -> actions.change { it.copy(byLocation = v) } }
-        Choice("Światła, włączniki i zawory", "Małe kafelki mieszczą więcej, duże łatwiej trafić palcem.", "Małe", "Duże", s.bigTiles) { v -> actions.change { it.copy(bigTiles = v) } }
+        Choice("Światła, włączniki i zawory", "Małe kafelki mieszczą więcej, duże łatwiej trafić palcem. Boks na ekranie głównym może mieć własny wybór: przytrzymaj jego tytuł.", "Małe", "Duże", s.bigTiles) { v -> actions.change { it.copy(bigTiles = v) } }
     }
     WeatherCard(ui, actions, onPick)
     OfflineCard(ui, actions)

@@ -6,6 +6,7 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 
 - **Boksy na ekranie głównym.** Przytrzymaj puste miejsce, aby dodać boks, albo tytuł boksu, aby otworzyć jego menu. Boks ma własną nazwę, można go przeciągnąć i rozciągnąć.
 - **W jednym boksie różne rzeczy:** dowolne kanały, sceny i grupy. Gdy wszystko się nie mieści, przycisk „jeszcze 3” pokazuje resztę.
+- **Duże albo małe kafelki** świateł, włączników i zaworów wybierasz osobno dla każdego boksu, w jego menu.
 - **Lewy pasek:** Dom jest zawsze na górze, reszta się przewija. Przytrzymanie zakładki zmienia jej ikonę (54 do wyboru) albo kolejność. Pomieszczenia dostają ikonę według nazwy.
 - **Ustawienia są pod logo**, bez trybika na dole.
 - **Blokada układu i powrót do domyślnego** w ustawieniach, na stronie Ekran i dźwięk.
