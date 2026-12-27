@@ -22,6 +22,10 @@ data class SuplaChannel(
     val thermoId: Int = 0,
     /** Kanal przypisany w SUPLA do innego (czujnik bramy, termometr termostatu): ID tamtego. */
     val parentId: Int = 0,
+    /** Wlacznik: ID przypisanego licznika. Sam licznik zostaje osobnym kanalem. */
+    val meterId: Int = 0,
+    /** Zawor na zwyklym przekazniku (typ kanalu, a nie funkcja): value jest juz przeliczone na znaczenie prawdziwego zaworu. */
+    val relayValve: Boolean = false,
     val battery: Battery? = null,
     /** Kanaly pomiarowe i liczniki: jednostka i liczba miejsc po przecinku z SUPLA Cloud. */
     val units: Units? = null,
@@ -477,6 +481,7 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
     val kind = kindOf(c.func)
     val (text, tone) = stateText(c, invert)
     val measured = if (kind == Kind.HVAC && c.thermoId != 0) find(c.thermoId) ?: c else c
+    val meter = c.meter ?: if (c.meterId == 0) null else find(c.meterId)?.takeIf { it.online }?.meter
     return ChannelView(
         id = c.id, func = c.func, kind = kind,
         name = c.caption.ifBlank { funcName(c.func) },
@@ -488,7 +493,7 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         set = setpoint(c), mode = if (kind == Kind.HVAC) hvacMode(c) else HvacMode.OFF,
         work = if (kind == Kind.HVAC) hvacWork(c) else HvacWork.OFF,
         battery = c.battery ?: measured.battery ?: sensorBattery,
-        meter = if (c.online) c.meter else null,
+        meter = if (c.online) meter else null,
         light = lightOf(c),
         valve = valveAlert(c),
         room = if (c.locationId == 0) null else Room(c.locationId, c.location.ifBlank { "Lokalizacja ${c.locationId}" }),

@@ -10,6 +10,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import io.github.lector81.suplus.core.Link
+import io.github.lector81.suplus.core.LinkStatus
+import io.github.lector81.suplus.core.SuplaChannel
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -62,6 +67,36 @@ class StartTest {
         rule.mainClock.advanceTimeBy(4_000_000)
         rule.waitForIdle()
         assertTrue(brightness < 0)
+    }
+
+    /** Trwajacy ruch odklada przygaszenie, ale nie dluzej niz pol godziny. */
+    @Test
+    fun ruchPodtrzymuje() {
+        val panel = (rule.activity.application as SuplusApp).panel
+        fun motion(on: Boolean) = rule.runOnUiThread {
+            panel.onStatus(LinkStatus(Link.OK))
+            panel.onChannels(listOf(SuplaChannel(1, 1010, true, value = if (on) 1 else 0)))
+        }
+        fun pass(sec: Long) {
+            rule.runOnUiThread { ShadowSystemClock.advanceBy(Duration.ofSeconds(sec)) }
+            rule.mainClock.advanceTimeBy(sec * 1000)
+            rule.waitForIdle()
+        }
+        rule.runOnUiThread { panel.store.update { it.copy(setupDone = true, dimSec = 15, dimLevel = 10, checkUpdates = false, wakeBy = setOf(1)) } }
+        motion(false)
+        motion(true)
+        rule.waitForIdle()
+        repeat(6) { pass(16) }
+        assertTrue("ruch trwa", brightness < 0)
+        motion(false)
+        pass(16)
+        pass(16)
+        assertEquals("ruch ustal", 0.1f, brightness, 0.001f)
+        motion(true)
+        rule.waitForIdle()
+        assertTrue("nowy ruch rozjasnia", brightness < 0)
+        repeat(140) { pass(15) }                                                 // ponad pol godziny
+        assertEquals("zaciety czujnik", 0.1f, brightness, 0.001f)
     }
 
     @Test

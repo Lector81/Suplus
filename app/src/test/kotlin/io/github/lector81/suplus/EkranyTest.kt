@@ -166,6 +166,7 @@ class EkranyTest {
         override fun allowAutostart() = Unit
         override fun listen() { sent += "listen" }
         override fun enableWakeWord() { sent += "wake" }
+        override fun enableCamera() { sent += "kamera" }
         override fun closeVoice() { sent += "close" }
         override fun runVoice(commands: List<VoiceCommand>) { commands.forEach { sent += "${it.op} ${it.id} ${it.param}" } }
     }
@@ -259,6 +260,17 @@ class EkranyTest {
         for (t in listOf("37 W", "1922 W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
     }
 
+    @Test
+    fun mocGniazdka() {
+        val list = raw.map { if (it.id == 19) it.copy(meterId = 36) else if (it.id == 20) it.copy(meterId = 37) else it }
+        show(state.copy(channels = viewsOf(list, emptySet())), Tab.POWER)
+        rule.onNodeWithText("Wł. 37 W").assertIsDisplayed()
+        rule.onNodeWithText("1922 W", substring = true).assertDoesNotExist()        // wylaczone gniazdko nie pokazuje mocy
+        shot("ekran-moc-gniazdka")
+    }
+
+    @Test fun ostatnieZamkniecie() { show(state.copy(lastExit = "za mało pamięci, 27.12 21:40"), Tab.PANEL); rule.onNodeWithText("Ostatnie zamknięcie: za mało pamięci, 27.12 21:40").assertExists() }
+
     @Test fun podpowiedzOdwroconego() { show(set { copy(inverted = setOf(1), favourites = emptyList()) }, Tab.PANEL, Page.CHANNELS); rule.onNodeWithText("Sprawdź, czy ten czujnik", substring = true).assertExists() }
 
     // ---- kanaly offline ----
@@ -311,6 +323,31 @@ class EkranyTest {
         rule.onNodeWithText("Offline co najmniej od 13.12, dlatego ukryty").assertExists()
     }
 
+    @Test
+    fun rozjasnianieCzujnikiem() {
+        var changed = state.settings
+        val own = object : Actions by actions { override fun change(f: (Settings) -> Settings) { changed = f(changed) } }
+        rule.setContent { PanelScreen(state, own, Tab.PANEL, Page.CHANNELS) }
+        rule.onNode(hasSetTextAction()).performTextInput("ruch")
+        rule.onNodeWithText("Rozjaśniaj ekran").performClick()
+        assertEquals(setOf(11), changed.wakeBy)
+    }
+
+    @Test
+    fun rozjasnianieKamera() {
+        var ui by mutableStateOf(state.copy(hasCamera = true))
+        rule.setContent { PanelScreen(ui, actions, Tab.PANEL, Page.DISPLAY) }
+        rule.onNodeWithText("Duża").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Kamera tabletu").performScrollTo().performClick()
+        assertEquals(listOf("kamera"), sent)                                     // najpierw zgoda Androida
+        ui = set { copy(camera = true, wakeBy = setOf(11)) }.copy(hasCamera = true)
+        rule.onNodeWithText("Duża").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Ekran rozjaśnia: Ruch – garaż.", substring = true).assertExists()
+        shot("panel-rozjasnianie")
+        ui = state
+        rule.onNodeWithText("Kamera tabletu").assertDoesNotExist()
+    }
+
     // ---- pilot ----
     private object Keys : InputModeManager {
         override val inputMode = InputMode.Keyboard
@@ -343,6 +380,19 @@ class EkranyTest {
         shot("pilot-roleta")
         press(listOf(Key.DirectionCenter))
         assertEquals(listOf("SET 6 45"), sent)
+    }
+
+    @Test
+    fun pilotPotwierdzaPolecenieGlosowe() {
+        val text = "otwórz bramę wjazdową"
+        var ui by mutableStateOf(state.copy(voice = VoiceState.Listening()))
+        rule.setContent { CompositionLocalProvider(LocalInputModeManager provides Keys) { PanelScreen(ui, actions) } }
+        rule.onNodeWithText("Anuluj").assertIsFocused()
+        ui = ui.copy(voice = VoiceState.Reply(text, VoiceParser(views).parse(text)))
+        rule.waitForIdle()
+        rule.onNodeWithText("Anuluj").assertIsFocused()
+        press(listOf(Key.DirectionRight, Key.DirectionCenter))
+        assertEquals(listOf("A 1 0"), sent)
     }
 
     @Test

@@ -1,5 +1,14 @@
 # Co się zmieniło
 
+## 0.6.0-beta2
+Ta beta dostaje wszystko z wersji 0.5.7. Układ boksów i ustawienia z beta1 zostają.
+
+- **Liczniki przypisane do gniazdek i świateł** są znowu widoczne, także do wyboru w boksach, a włączone gniazdko lub światło pokazuje pobieraną moc.
+- **Rozjaśnianie ekranu bez dotyku** czujnikiem z SUPLA albo ruchem przed kamerą tabletu. Autor: [Goral64](https://github.com/Goral64), dziękujemy!
+- **Nowe uprawnienie do kamery:** kamera jest domyślnie wyłączona, a obraz nie jest zapisywany ani wysyłany.
+- **Zawór na zwykłym przekaźniku** pokazuje właściwy stan i reaguje na polecenia.
+- **Pilot w telewizorze** potwierdza pytania po poleceniu głosowym, a „OK Supla” wyłącza się samo, jeśli zamyka aplikację.
+
 ## 0.6.0-beta1
 Wersja próbna nowego układu ekranu. To **osobna aplikacja „Suplus beta”**: stoi obok zwykłego Suplusa, ma własne ustawienia i własne aktualizacje.
 W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączenia włącz rejestrację, a potem przypisz jej identyfikator dostępu.
@@ -12,6 +21,15 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - **Blokada układu i powrót do domyślnego** w ustawieniach, na stronie Ekran i dźwięk.
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
+
+## 0.5.7
+- **Rozjaśnianie ekranu bez dotyku:** przygaszony ekran może rozjaśnić czujnik ruchu lub otwarcia z SUPLA albo ruch przed przednią kamerą tabletu
+  (Panel → Ekran i dźwięk → Rozjaśnianie bez dotyku). Autor: [Goral64](https://github.com/Goral64), dziękujemy!
+- **Nowe uprawnienie do kamery:** kamera jest domyślnie wyłączona, a Android zapyta o zgodę dopiero po jej włączeniu. Obraz nie jest zapisywany ani wysyłany.
+- **Liczniki przypisane do gniazdek i świateł** są znowu widoczne, a włączone gniazdko lub światło pokazuje pobieraną moc.
+- **Zawór na zwykłym przekaźniku** pokazuje właściwy stan i reaguje na polecenia.
+- **Pilot w telewizorze:** po poleceniu głosowym można nim potwierdzić pytanie.
+- **„OK Supla”:** jeśli aplikacja zamknie się zaraz po włączeniu nasłuchu, przy następnym otwarciu sama go wyłączy. Powód ostatniego zamknięcia jest w Panel → Stan (Android 11 i nowsze).
 
 ## 0.5.6
 - Poprawione natężenie prądu z liczników MEW-01: było 10 razy za duże, np. 33 A zamiast 3,3 A.

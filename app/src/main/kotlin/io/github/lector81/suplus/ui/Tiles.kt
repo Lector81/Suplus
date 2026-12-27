@@ -292,11 +292,13 @@ private fun SwitchTile(v: ChannelView, big: Boolean, tight: Boolean, env: TileEn
     val alert = v.valve != ValveAlert.NONE
     val light = v.light
     val level = v.level
+    val power = if (on && v.kind == Kind.SWITCH) v.meter?.power?.let { powerText(it) } else null   // z przypisanego licznika
     val text = when {
         !v.online -> "offline"
         alert -> v.valve.text
         v.kind == Kind.VALVE -> v.state
         on && level != null && level > 0 -> if (tight && !big) "$level%" else "Wł. $level%"
+        power != null -> if (big || !tight) "Wł. $power" else power
         else -> if (on) "Wł." else "Wył."
     }
     val (color, back) = when {

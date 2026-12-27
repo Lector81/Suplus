@@ -37,6 +37,7 @@ import io.github.lector81.suplus.core.TlsConnector
 import io.github.lector81.suplus.core.VoiceCommand
 import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.VoiceReply
+import io.github.lector81.suplus.core.WakeUp
 import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
@@ -93,6 +94,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         viewsOf(list, inv, old)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    private val wakeUp = WakeUp()
     private val offline = Offline(Offline.load(store.offline))
     private val awayState = MutableStateFlow(offline.all)
     val away: StateFlow<Map<Int, Away>> get() = awayState
@@ -164,13 +166,15 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     )
 
     private val wakeWord = WakeWord(
-        app.assets,
+        app.assets, Guard(app),
         onHeard = { wake.value++; listen() },
         onError = { store.update { s -> s.copy(wakeWord = false) }; say(it) },
     )
     /** Glos panelu. Gdy mowi, nie slucha hasla, zeby sam siebie nie wywolal. */
     val speech = Speech(app, scope) { updateWakeWord() }
     private var front = false
+    /** Ostatnie zamkniecie aplikacji, do pokazania w Stanie. */
+    val lastExit: String = exitText(app)
     val listeningForWakeWord get() = wakeWord.running
 
     /** Panel jest na wierzchu albo zaslonilo go cos innego, np. rozmowa z domofonu: wtedy od razu oddaje mikrofon. */
@@ -178,6 +182,28 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         front = on
         if (!on && voiceStateFlow.value is VoiceState.Listening) closeVoice()
         updateWakeWord()
+        updateEye()
+    }
+
+    private val eye = Eye(app) { scope.launch { if (watching) wake.value++ } }
+    private var watching = false
+
+    /** Czujnik ruchu nadal cos widzi, wiec nie pora przygaszac. */
+    val moving get() = link.value.link == Link.OK && wakeUp.moving
+
+    /** Ekran jest przygaszony albo zaraz przygasnie: pora wypatrywac ruchu. */
+    fun watch(on: Boolean) {
+        watching = on
+        updateEye()
+    }
+
+    fun dimmed() = eye.settle()
+
+    /** Kamera dziala tylko wtedy, gdy jest potrzebna, a panel jest na wierzchu. */
+    private fun updateEye() {
+        val s = settings.value
+        val allowed = app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (front && watching && s.camera && allowed) eye.start(s.cameraLevel) else eye.stop()
     }
 
     /** Wlacza nasluch hasla, gdy panel jest na ekranie i mikrofon jest wolny, a w innych chwilach go wylacza. */
@@ -271,6 +297,11 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private var soundAt = 0L
 
     init {
+        // aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu
+        if (Guard(app).failed() && settings.value.wakeWord) {
+            store.update { it.copy(wakeWord = false) }
+            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Głos.")
+        }
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = client.retryNow()
         })
@@ -438,7 +469,10 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             awayState.value = offline.all
         }
         raw.value = channels
-        scope.launch { announce(notices.feed(channels, settings.value.inverted, rules(), System.currentTimeMillis())) }
+        scope.launch {
+            if (wakeUp.feed(channels, settings.value.inverted, settings.value.wakeBy)) wake.value++
+            announce(notices.feed(channels, settings.value.inverted, rules(), System.currentTimeMillis()))
+        }
     }
 
     private fun keepReadings() {

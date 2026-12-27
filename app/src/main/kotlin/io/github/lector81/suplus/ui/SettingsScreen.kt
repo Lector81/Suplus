@@ -66,6 +66,7 @@ import io.github.lector81.suplus.core.canInvert
 import io.github.lector81.suplus.core.canNotify
 import io.github.lector81.suplus.core.hasLimit
 import io.github.lector81.suplus.core.isMeasure
+import io.github.lector81.suplus.core.canWake
 import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.funcName
@@ -159,6 +160,7 @@ private fun StatusPage(ui: UiState, actions: Actions) {
         Txt("Serwer: ${ui.settings.server.ifEmpty { "nie ustawiono" }}", T.s20)
         Txt("Kanały: ${ui.channels.size}", T.s20)
         Txt("Wersja: ${ui.version}", T.s20)
+        if (ui.lastExit.isNotEmpty()) Txt("Ostatnie zamknięcie: ${ui.lastExit}", T.s20)
     }
     Card("AKTUALIZACJA") {
         val u = ui.update
@@ -227,6 +229,7 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
         Txt(need ?: "Włącza się po czasie przygaszenia, z jasnością ustawioną wyżej.", T.s16, if (need != null) C.Orange else C.Mut)
         Switch("Nie wyłączaj ekranu", s.keepOn, "Po wyłączeniu tej opcji ekran gaśnie według ustawień tabletu.") { v -> actions.change { it.copy(keepOn = v) } }
     }
+    if (s.dimSec > 0) WakeCard(ui, actions)
     Card("JASNOŚĆ") {
         Switch("Jasność jak w ustawieniach tabletu", s.systemBrightness) { v -> actions.change { it.copy(systemBrightness = v) } }
         if (!s.systemBrightness) Percent("Jasność", s.brightness, min = 5) { v -> actions.change { it.copy(brightness = v) } }
@@ -262,6 +265,31 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
         if (s.soundOn) Percent("Głośność", s.volume, hint = "Względem głośności alarmów w tablecie.") { v ->
             actions.change { it.copy(volume = v) }
             actions.testSound()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WakeCard(ui: UiState, actions: Actions) = Card("ROZJAŚNIANIE BEZ DOTYKU") {
+    val s = ui.settings
+    val chosen = ui.channels.filter { it.id in s.wakeBy }
+    Txt("Czujnik z SUPLA", T.s20)
+    Txt(
+        if (chosen.isEmpty()) "Przygaszony ekran może rozjaśnić czujnik ruchu albo otwarcia. Zaznacz przy nim „Rozjaśniaj ekran” na stronie Kanały." else "Ekran rozjaśnia: ${chosen.joinToString { it.name }}. Zmienisz to na stronie Kanały.",
+        T.s16, C.Mut,
+    )
+    if (ui.hasCamera) {
+        Switch("Kamera tabletu", s.camera, "Ruch przed tabletem rozjaśnia ekran i odkłada przygaszenie. Nie działa po ciemku i zużywa więcej prądu.") { v ->
+            if (v) actions.enableCamera() else actions.change { it.copy(camera = false) }
+        }
+        if (s.camera) {
+            Txt("Czułość kamery", T.s20)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((i, n) in listOf("Mała", "Średnia", "Duża").withIndex()) Option(n, s.cameraLevel == i) { actions.change { it.copy(cameraLevel = i) } }
+            }
+            Txt("Kamera działa tylko przy przygaszonym ekranie i 10 s przed przygaszeniem. Obraz nie jest zapisywany ani wysyłany.", T.s16, C.Mut)
+            if (!s.keepOn) Txt("Włącz wyżej „Nie wyłączaj ekranu”. Gdy Android wyłączy ekran, kamera nie działa.", T.s16, C.Orange)
         }
     }
 }
@@ -635,6 +663,7 @@ private fun ChannelOptions(v: ChannelView, ui: UiState, actions: Actions, up: Bo
             if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
                 actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }
             }
+            if (canWake(v.func)) Option("Rozjaśniaj ekran", v.id in s.wakeBy) { actions.change { it.copy(wakeBy = flip(it.wakeBy)) } }
             if (canInvert(v.func)) Option("Odwróć czujnik", v.id in s.inverted) { actions.change { it.copy(inverted = flip(it.inverted)) } }
             if (v.func == 40 || v.func == 45) Option("Termometr zewnętrzny", v.id == s.outdoor) {
                 actions.change { it.copy(outdoor = if (it.outdoor == v.id) 0 else v.id) }

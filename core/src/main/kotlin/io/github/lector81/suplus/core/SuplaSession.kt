@@ -275,7 +275,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val id = d.int
             d.int                                            // urzadzenie
             val locationId = d.int
-            d.int                                            // typ
+            val type = d.int
             val func = d.int
             repeat(2) { d.int }                              // ikony
             d.int                                            // producent, produkt
@@ -291,23 +291,29 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             d.get(raw)
             val end = raw.indexOf(0).let { if (it < 0) n else it }
             val old = map[id]
+            val relayValve = type == P.TYPE_RELAY && kindOf(func) == Kind.VALVE
             map[id] = SuplaChannel(
                 id = id,
                 func = func,
                 online = isOnline(online),
                 hasSensor = subType == P.SUBV_SENSOR,
-                value = value,
+                value = if (relayValve) fromRelay(value) else value,
                 sub0 = (sub and 255).toInt(),
                 sub1 = (sub ushr 8 and 255).toInt(),
                 caption = String(raw, 0, end, Charsets.UTF_8),
                 thermoId = old?.thermoId ?: 0,
                 parentId = old?.parentId ?: 0,
+                meterId = old?.meterId ?: 0,
+                relayValve = relayValve,
                 locationId = locationId,
             )
             if (isGeneral(func)) askConfig(id)
             changes++
         }
     }
+
+    /** Prawdziwy zawor: 1 = zamkniety, a drugi bajt to alarmy. Przekaznik: 1 = wlaczony, czyli otwarty, a drugi bajt znaczy co innego. */
+    private fun fromRelay(value: Long): Long = if (value and 255 != 0L) 0 else 1
 
     private fun takeValue(d: ByteBuffer, b: Boolean) {
         d.get()
@@ -321,7 +327,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
         val c = map[id] ?: SuplaChannel(id, 0)
         map[id] = c.copy(
             online = isOnline(online),
-            value = value,
+            value = if (c.relayValve) fromRelay(value) else value,
             sub0 = sub0,
             sub1 = sub1,
             hasSensor = if (subType != null) subType == P.SUBV_SENSOR else c.hasSensor || sub0 != 0 || sub1 != 0,
@@ -444,12 +450,16 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val child = d.int
             val parent = d.int
             val type = d.short.toInt()
-            if (relationsFromStart || eol and 2 != 0) map.keys.toList().forEach { map[it] = map.getValue(it).copy(thermoId = 0, parentId = 0) }
+            if (relationsFromStart || eol and 2 != 0) map.keys.toList().forEach { map[it] = map.getValue(it).copy(thermoId = 0, parentId = 0, meterId = 0) }
             relationsFromStart = eol and 1 != 0
             changes++
             if (child == 0 || parent == 0 || child == parent) return@repeat
             // powiazanie liczy sie tylko wtedy, gdy widac oba kanaly - inaczej czujnik nie bylby widoczny nigdzie
             val p = map[parent] ?: return@repeat
+            if (type == P.RELATION_METER) {                  // licznik ma wlasny kafelek, a wlacznik pokazuje jego moc
+                map[parent] = p.copy(meterId = child)
+                return@repeat
+            }
             if (type == P.RELATION_MAIN_THERMOMETER) map[parent] = p.copy(thermoId = child)
             val c = map[child] ?: return@repeat
             if (p.func != 0 && p.parentId != child && c.parentId == 0) map[child] = c.copy(parentId = parent)

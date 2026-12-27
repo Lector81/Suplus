@@ -36,6 +36,9 @@ data class Settings(
     val logoSeen: Boolean = false,                           // uzytkownik wie, ze ustawienia sa pod logo
     val order: List<Int> = emptyList(),                      // kolejnosc w zakladkach; pusta lista = z serwera
     val hidden: Set<Int> = emptySet(),
+    val wakeBy: Set<Int> = emptySet(),                       // czujniki, ktore rozjasniaja przygaszony ekran
+    val camera: Boolean = false,                             // przygaszony ekran rozjasnia ruch przed przednia kamera
+    val cameraLevel: Int = 1,                                // czulosc: 0 = mala, 1 = srednia, 2 = duza
     val hideOffline: Int = -1,                               // ukrywaj kanaly offline od tylu godzin; 0 = od razu, -1 = nigdy
     val inverted: Set<Int> = emptySet(),
     val outdoor: Int = 0,                                    // wlasny termometr zamiast temperatury z pogody
@@ -150,6 +153,9 @@ class SettingsStore(context: Context) : PinStore {
             putBoolean("logo", s.logoSeen)
             putString("order", s.order.joinToString(","))
             putString("hid", s.hidden.joinToString(","))
+            putString("wakeby", s.wakeBy.joinToString(","))
+            putBoolean("cam", s.camera)
+            putInt("camlev", s.cameraLevel)
             putInt("hoff", s.hideOffline)
             putString("inv", s.inverted.joinToString(","))
             putInt("outd", s.outdoor)
@@ -254,6 +260,9 @@ class SettingsStore(context: Context) : PinStore {
             logoSeen = prefs.getBoolean("logo", false),
             order = ids("order"),
             hidden = ids("hid").toSet(),
+            wakeBy = ids("wakeby").toSet(),
+            camera = prefs.getBoolean("cam", d.camera),
+            cameraLevel = prefs.getInt("camlev", d.cameraLevel).coerceIn(0, 2),
             hideOffline = prefs.getInt("hoff", d.hideOffline).coerceIn(-1, 8760),
             inverted = ids("inv").toSet(),
             outdoor = prefs.getInt("outd", 0),

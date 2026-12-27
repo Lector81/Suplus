@@ -5,7 +5,7 @@ plugins {
 }
 
 val wersja = "0.6.0"
-val beta = 1                                                 // numer wersji probnej "Suplus beta": 0.6.0-beta1. Wydaje ja galaz "beta"
+val beta = 2                                                 // numer wersji probnej "Suplus beta": 0.6.0-beta2. Wydaje ja galaz "beta"
 // nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
 
 fun numer(v: String) = v.split('.').map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }

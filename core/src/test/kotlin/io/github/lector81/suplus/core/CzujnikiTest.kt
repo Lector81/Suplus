@@ -20,9 +20,9 @@ class CzujnikiTest {
     private fun ByteBuffer.field(t: String, size: Int) { val b = t.toByteArray(); put(b); position(position() + size - b.size) }
 
     /** Paczka E z jednym kanalem. */
-    private fun channel(id: Int, func: Int, online: Int, value: Long, room: Int = 0) = get(P.CHANNEL_PACK_E, data(8 + 70) {
+    private fun channel(id: Int, func: Int, online: Int, value: Long, room: Int = 0, type: Int = 0) = get(P.CHANNEL_PACK_E, data(8 + 70) {
         putInt(1); putInt(0)
-        put(1); putInt(id); putInt(5); putInt(room); putInt(0); putInt(func); position(position() + 12 + 4 + 8 + 1)
+        put(1); putInt(id); putInt(5); putInt(room); putInt(type); putInt(func); position(position() + 12 + 4 + 8 + 1)
         put(online.toByte()); putLong(value); putLong(0); put(0); putInt(2); put('K'.code.toByte()); put(0)
     })
 
@@ -33,6 +33,36 @@ class CzujnikiTest {
     })
 
     private val one get() = viewsOf(s.channels, emptySet()).single()
+
+    @Test
+    fun zaworNaPrzekazniku() {
+        channel(7, 500, 1, 1, type = 2900)
+        assertEquals("Otwarty" to Event.ON, one.state to one.event)                          // przekaznik wlaczony = woda plynie
+        assertEquals(Action.CLOSE, decide(s.channels.single(), false, Op.HOLD).action)
+        get(P.VALUE_UPDATE_B, data(23) { put(1); putInt(7); put(1); putLong(0x0100) })        // wylaczony; drugi bajt to nie zalanie
+        assertEquals("Zamknięty" to ValveAlert.NONE, one.state to one.valve)
+        assertEquals(Action.OPEN, decide(s.channels.single(), false, Op.HOLD).action)
+        channel(7, 500, 1, 0x0101, type = 7000)
+        assertEquals("Zamknięty" to ValveAlert.FLOOD, one.state to one.valve)                // prawdziwy zawor bez zmian
+    }
+
+    @Test
+    fun licznikPrzypisanyDoGniazdka() {
+        channel(1, 130, 1, 1)
+        channel(2, 310, 1, 0)
+        fun relation(type: Int, eol: Int = 3) = get(P.RELATION_PACK, data(8 + 11) { putInt(1); putInt(0); put(eol.toByte()); putInt(2); putInt(1); putShort(type.toShort()) })
+        relation(3)
+        val list = s.channels.map { if (it.id == 2) it.copy(meter = Meter(412.0, emptyList())) else it }
+        val views = viewsOf(list, emptySet()).associateBy { it.id }
+        assertEquals(false, views.getValue(2).child)
+        assertEquals(412.0, views.getValue(1).meter?.power)
+        assertEquals(listOf(2), channelsFor(Tab.SENSORS, views.values.toList(), emptyList(), emptySet()).map { it.id })
+        assertNull(viewsOf(list.map { if (it.id == 2) it.copy(online = false) else it }, emptySet()).first { it.id == 1 }.meter)
+        channel(1, 130, 1, 0)                                                                // nowa paczka kanalow nie gubi powiazania
+        assertEquals(2, s.channels.first { it.id == 1 }.meterId)
+        relation(0)
+        assertEquals(0 to true, s.channels.first { it.id == 1 }.meterId to viewsOf(s.channels, emptySet()).first { it.id == 2 }.child)
+    }
 
     @Test
     fun uspionyCzujnikJestOffline() {

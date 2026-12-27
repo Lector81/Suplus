@@ -31,11 +31,16 @@ private const val EXAMPLES = "Powiedz na przykład: „zapal światło w salonie
 
 /** Okno sterowania glosem: sluchanie, wybor kanalu, potwierdzenie albo odpowiedz. Dotkniecie obok zamyka je bez wysylania czegokolwiek. */
 @Composable
-fun VoiceBox(state: VoiceState, actions: Actions) = Shade(actions::closeVoice) {
+fun VoiceBox(state: VoiceState, actions: Actions) {
     // wybor jednego z kilku kanalow moze jeszcze wymagac potwierdzenia
     var chosen by remember(state) { mutableStateOf<VoiceReply?>(null) }
     val reply = chosen ?: (state as? VoiceState.Reply)?.reply
-    LaunchedEffect(state, chosen) {
+    Shade(actions::closeVoice, step = reply ?: Unit) { VoiceCard(state, reply, actions) { chosen = it } }
+}
+
+@Composable
+private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions, choose: (VoiceReply) -> Unit) {
+    LaunchedEffect(state, reply) {
         if (reply != null) {
             delay(if (reply is VoiceReply.Answer || reply is VoiceReply.Unknown) 12_000 else 30_000)
             actions.closeVoice()
@@ -65,7 +70,7 @@ fun VoiceBox(state: VoiceState, actions: Actions) = Shade(actions::closeVoice) {
             is VoiceReply.Choose -> {
                 Txt("Co masz na myśli?", T.s24)
                 for ((name, r) in reply.options) Btn(
-                    { if (r is VoiceReply.Run) actions.runVoice(r.commands) else chosen = r }, Modifier.fillMaxWidth().height(60.dp), name,
+                    { if (r is VoiceReply.Run) actions.runVoice(r.commands) else choose(r) }, Modifier.fillMaxWidth().height(60.dp), name,
                 )
                 Btn(actions::closeVoice, Modifier.size(220.dp, 60.dp), "Anuluj", style = T.s24)
             }

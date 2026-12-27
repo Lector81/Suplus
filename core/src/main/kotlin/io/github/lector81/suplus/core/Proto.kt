@@ -71,7 +71,9 @@ object P {
     const val SUBJECT_CHANNEL = 1
     const val SUBJECT_GROUP = 2
     const val SUBJECT_SCENE = 3
+    const val RELATION_METER = 3
     const val RELATION_MAIN_THERMOMETER = 4
+    const val TYPE_RELAY = 2900
     const val SUBV_SENSOR = 1
 }
 

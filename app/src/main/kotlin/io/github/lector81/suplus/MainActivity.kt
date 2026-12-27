@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private val panel get() = (application as SuplusApp).panel
     private var lastTouch by mutableStateOf(SystemClock.elapsedRealtime())
     private var dimmed by mutableStateOf(false)
+    private var lastEvent = SystemClock.elapsedRealtime()     // jak lastTouch, ale bez podtrzymania przez trwajacy ruch
     private var swallow = false
     private var swallowKey = false
 
@@ -73,9 +74,19 @@ class MainActivity : ComponentActivity() {
             // przygaszanie: po ustawionym czasie bez dotyku
             LaunchedEffect(lastTouch, settings.dimSec, settings.setupDone) {
                 dimmed = false
+                panel.watch(false)
                 if (settings.dimSec > 0 && settings.setupDone) {
-                    delay(maxOf(0, settings.dimSec * 1000L - (SystemClock.elapsedRealtime() - lastTouch)))
-                    dimmed = true
+                    val left = maxOf(0, settings.dimSec * 1000L - (SystemClock.elapsedRealtime() - lastTouch))
+                    val quiet = maxOf(0, left - WATCH_BEFORE)
+                    delay(quiet)
+                    panel.watch(true)                        // ruch przed kamera odlozy przygaszenie
+                    delay(left - quiet)
+                    val now = SystemClock.elapsedRealtime()
+                    if (panel.moving && now - lastEvent < HOLD_MAX) lastTouch = now
+                    else {
+                        dimmed = true
+                        panel.dimmed()
+                    }
                 }
             }
             LaunchedEffect(settings.systemBrightness, settings.brightness, settings.dimLevel, settings.keepOn, dimmed) {
@@ -87,9 +98,9 @@ class MainActivity : ComponentActivity() {
                 UiState(
                     settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
-                    blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME,
+                    blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit,
                     voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup,
-                    canAutostart = SystemSettings.canDrawOverlays(this),
+                    canAutostart = SystemSettings.canDrawOverlays(this), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),
                 actions,
             )
@@ -104,8 +115,16 @@ class MainActivity : ComponentActivity() {
         if (ok) panel.store.update { it.copy(voice = true, wakeWord = true) } else panel.say("Bez zgody na mikrofon panel nie usłyszy hasła.")
     }
 
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) panel.store.update { it.copy(camera = true) } else panel.say("Bez zgody na kamerę panel nie zobaczy ruchu. Zgodę włączysz w ustawieniach Androida.")
+    }
+
     private val actions = object : Actions {
-        override fun enableWakeWord() = askWake.launch(Manifest.permission.RECORD_AUDIO)
+        override fun enableCamera() = askCamera.launch(Manifest.permission.CAMERA)
+        override fun enableWakeWord() {
+            if (hasMicrophone(this@MainActivity)) askWake.launch(Manifest.permission.RECORD_AUDIO)
+            else panel.say("To urządzenie nie zgłasza mikrofonu, więc „OK Supla” tu nie zadziała.")
+        }
         override fun listen() {
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) panel.listen()
             else askMic.launch(Manifest.permission.RECORD_AUDIO)
@@ -169,6 +188,7 @@ class MainActivity : ComponentActivity() {
 
     private fun touched() {
         lastTouch = SystemClock.elapsedRealtime()
+        lastEvent = lastTouch
     }
 
     /** Pierwszy dotyk przygaszonego ekranu tylko go rozjasnia - niczego nie naciska. */
@@ -223,6 +243,9 @@ class MainActivity : ComponentActivity() {
         if (fullscreen) c.hide(WindowInsetsCompat.Type.systemBars()) else c.show(WindowInsetsCompat.Type.systemBars())
     }
 }
+
+private const val WATCH_BEFORE = 10_000L
+private const val HOLD_MAX = 30 * 60_000L                   // zaciety czujnik nie zostawi ekranu wlaczonego na cala noc
 
 /** Otwiera panel po wlaczeniu tabletu i po aktualizacji (gdy wlaczono to w ustawieniach). */
 class BootReceiver : BroadcastReceiver() {
