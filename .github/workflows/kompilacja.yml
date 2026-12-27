@@ -91,6 +91,13 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk wynik/Suplus.apk
           ./gradlew --console=plain :app:assembleBeta
           cp app/build/outputs/apk/beta/app-beta.apk wynik/Suplus-beta.apk
+          # beta musi byc osobna aplikacja z tym samym stalym podpisem co Suplus.apk
+          S=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$S/aapt" dump badging wynik/Suplus-beta.apk | grep -E "^package|^application-label:" | tee b.txt
+          grep -q "name='io.github.lector81.suplus.beta'" b.txt && grep -q "application-label:'Suplus beta'" b.txt
+          cert() { "$S/apksigner" verify --min-sdk-version 21 --print-certs "$1" | grep -m1 'SHA-256 digest'; }
+          cert wynik/Suplus-beta.apk
+          [ "$(cert wynik/Suplus-beta.apk)" = "$(cert wynik/Suplus.apk)" ]
           rm -f "$RUNNER_TEMP/k.p12"
       - uses: actions/upload-artifact@v4
         with:
