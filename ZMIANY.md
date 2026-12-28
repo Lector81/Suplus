@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 0.5.14
+- **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.
+- **Dzień i noc w oknie rolety:** po zachodzie słońca za szybą widać księżyc i gwiazdy. Działa po wybraniu miasta w ustawieniach pogody.
+
 ## 0.5.13
 - **Zamykanie bramy z dwoma czujnikami:** Suplus zapamiętuje kolejność czujników i od razu mówi „Zamyka się”, także gdy brama była otwarta krótko. Wystarczy jedno pełne otwarcie po aktualizacji.
 - **Furtka ma własną ikonę** w stylu bram, zamkniętą i otwartą. Tak samo osobny czujnik furtki.

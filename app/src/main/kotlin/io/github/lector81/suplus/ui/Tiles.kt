@@ -72,7 +72,7 @@ private const val GAP = 16
 private val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
-class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val details: (Int) -> Unit = {})
+class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val day: Boolean = true, val details: (Int) -> Unit = {})
 
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
@@ -136,7 +136,7 @@ private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: Ti
                         when (s) {
                             Section.GATE -> GateTile(v, cell >= 300, env)
                             Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
-                            Section.SHUTTER -> if (window) ShutterTile(v, actions, env.details) else ShutterRow(v, actions, env.details)
+                            Section.SHUTTER -> if (window) ShutterTile(v, actions, env.day, env.details) else ShutterRow(v, actions, env.details)
                             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
                             Section.METER -> if (v.meter?.power != null) MeterTile(v) else MediaTile(v, env.now)
                             Section.MEDIA -> MediaTile(v, env.now)

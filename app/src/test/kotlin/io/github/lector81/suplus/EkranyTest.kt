@@ -540,6 +540,7 @@ class EkranyTest {
     private val window = state.copy(settings = state.settings.copy(shutterWindow = true, favourites = emptyList()))
 
     @Test fun oknaZRoleta() { show(window.copy(channels = viewsOf(blinds, emptySet())), Tab.SHUTTERS); shot("ekran-rolety-okna") }
+    @Test fun oknaZRoletaNoca() { show(window.copy(channels = viewsOf(blinds, emptySet()), weather = Weather(-4.0, 0, false)), Tab.SHUTTERS); shot("ekran-rolety-okna-noc") }
     @Test fun glownyZOknami() { show(state.copy(settings = state.settings.copy(shutterWindow = true))); shot("ekran-glowny-okna") }
 
     @Test

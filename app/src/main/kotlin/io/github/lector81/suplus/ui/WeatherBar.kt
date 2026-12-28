@@ -139,9 +139,9 @@ private fun DrawScope.sun(x: Float, y: Float, k: Float, behind: Boolean = false)
     }
 }
 
-private fun DrawScope.moon(x: Float, y: Float, k: Float) {
+internal fun DrawScope.moon(x: Float, y: Float, k: Float, color: Color = C.Yellow, alpha: Float = 1f) {
     fun disc(cx: Float, cy: Float, r: Float) = Path().apply { addOval(Rect(Offset(cx, cy), r)) }
-    drawPath(Path.combine(PathOperation.Difference, disc(x, y, 17f * k), disc(x + 9f * k, y - 7f * k, 14.5f * k)), C.Yellow)
+    drawPath(Path.combine(PathOperation.Difference, disc(x, y, 17f * k), disc(x + 9f * k, y - 7f * k, 14.5f * k)), color, alpha)
 }
 
 /** grow > 0: wiekszy cien w kolorze tla, ktory oddziela chmure od slonca. */
