@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 0.5.13
+- **Zamykanie bramy z dwoma czujnikami:** Suplus zapamiętuje kolejność czujników i od razu mówi „Zamyka się”, także gdy brama była otwarta krótko. Wystarczy jedno pełne otwarcie po aktualizacji.
+- **Furtka ma własną ikonę** w stylu bram, zamkniętą i otwartą. Tak samo osobny czujnik furtki.
+
 ## 0.5.12
 - **Bramy z dwoma czujnikami** zgłaszają cały ruch, na ekranie i na głos: „Otwiera się”, „Otwarta”, „Zamyka się”, „Zamknięta”. Gdy brama stanie w połowie, po około 2 minutach przyjdzie przypomnienie.
 - **Ikony bram, furtek i drzwi pokazują położenie:** zielona to zamknięta, pomarańczowa to uchylona albo otwarta, szara to brak czujnika. Napisy ze stanem zniknęły z kafelków, a pełny stan jest w oknie po przytrzymaniu.

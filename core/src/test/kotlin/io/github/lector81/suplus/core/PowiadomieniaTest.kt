@@ -75,6 +75,17 @@ class PowiadomieniaTest {
         assertEquals(listOf("Nadal częściowo otwarta."), n.tick(rules(), now + Notices.HALF).map { it.text })
         assertEquals(emptyList(), n.tick(rules(), now + 3 * Notices.HALF))
         assertEquals(listOf("Zamknięta."), after(300, gate(1)))
+        // znana kolejnosc: szybkie zamykanie tez jest rozpoznane, takze po ponownym uruchomieniu
+        after(100, gate(0, 1)); after(15, gate(0))
+        assertEquals(listOf("Zamyka się."), after(5, gate(0, 1)))
+        after(5, gate(0))
+        assertEquals(listOf("Zamyka się."), Notices(n.save()).let { m -> m.say(gate(0)); now += 1000; m.say(gate(0, 1)) })
+        assertEquals(emptyList(), Notices("2,1,0,0,0,0").say(gate(0)))              // zapis ze starszej wersji
+        after(5, gate(1))
+        // po przerwie w lacznosci kolejnosc jest niepewna, wiec nic nowego sie nie uczy
+        val fresh = Notices()
+        fresh.say(gate(1)); fresh.say(gate(1, on = false)); fresh.say(gate(0, 1)); fresh.say(gate(0))
+        assertEquals(listOf("Częściowo otwarta."), fresh.say(gate(0, 1)))
         // czujnik srodkowy dziala dopiero w polowie drogi: otwieranie nie moze brzmiec jak zamykanie
         assertEquals(listOf("Otwarta."), after(100, gate(0)))
         assertEquals(listOf("Częściowo otwarta."), after(8, gate(0, 1)))

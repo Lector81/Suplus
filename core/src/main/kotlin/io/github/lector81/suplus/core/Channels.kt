@@ -73,12 +73,13 @@ fun isOnline(state: Int): Boolean = state == 1 || state == 4   // tak samo jak w
 enum class Kind { READONLY, GATE, LOCK, SWITCH, SHUTTER, VALVE, HVAC }
 enum class Gate { UNKNOWN, CLOSED, OPEN, PARTIAL, OFFLINE }
 /** Wyglad bramy na ikonie. */
-enum class GateLook(val title: String) { SLIDING("Przesuwna"), WING("Dwuskrzydłowa"), BARRIER("Szlaban"), GARAGE("Garażowa") }
+enum class GateLook(val title: String) { SLIDING("Przesuwna"), WING("Dwuskrzydłowa"), BARRIER("Szlaban"), GARAGE("Garażowa"), WICKET("Furtka") }
 
-/** Rodzaj bramy wedlug ikony z SUPLA Cloud; null = to nie brama. */
+/** Rodzaj bramy wedlug ikony z SUPLA Cloud; null = to nie brama ani furtka. */
 fun gateLook(func: Int, icon: Int): GateLook? = when (func) {
     20, 60 -> if (icon == 1) GateLook.WING else if (icon == 2) GateLook.BARRIER else GateLook.SLIDING
     30, 70 -> GateLook.GARAGE
+    10, 50 -> GateLook.WICKET
     else -> null
 }
 
