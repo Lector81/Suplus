@@ -47,7 +47,8 @@ object Icons {
     fun of(func: Int): ImageVector = when (func) {
         20, 60 -> GateIcons.of(GateLook.SLIDING, Gate.CLOSED)
         30, 70, 950 -> Garage
-        10, 90, 50, 100 -> Door
+        10, 50 -> GateIcons.of(GateLook.WICKET, Gate.CLOSED)
+        90, 100 -> Door
         80, 1000, 42, 330, 500, 510 -> Drop
         230, 120, 125, 115 -> Window
         130 -> Plug
