@@ -69,6 +69,19 @@ class CzujnikiTest {
     }
 
     @Test
+    fun rodzajBramyZIkony() {
+        fun gate(func: Int, icon: Int): GateLook? {
+            get(P.CHANNEL_PACK_E, data(8 + 70) {
+                putInt(1); putInt(0)
+                put(1); putInt(1); putInt(5); putInt(0); putInt(0); putInt(func); putInt(icon); position(position() + 8 + 4 + 8 + 1)
+                put(1); putLong(0); putLong(0); put(0); putInt(2); put('K'.code.toByte()); put(0)
+            })
+            return one.look
+        }
+        assertEquals(listOf(GateLook.SLIDING, GateLook.WING, GateLook.BARRIER, GateLook.GARAGE, null), listOf(gate(20, 0), gate(20, 1), gate(20, 2), gate(30, 1), gate(140, 1)))
+    }
+
+    @Test
     fun odrzuconyKanalWraca() {
         channel(1, 140, 1, 1)
         s.refuse(1)

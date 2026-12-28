@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import io.github.lector81.suplus.core.Ask
 import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.DEFAULT_NOTICES
 import io.github.lector81.suplus.core.Limit
 import io.github.lector81.suplus.core.NoticeType
@@ -38,6 +39,7 @@ data class Settings(
     val city: String = "",                                   // pogoda na gorze ekranu; puste = nic nie pobieraj
     val cityLat: Float = 0f,
     val cityLon: Float = 0f,
+    val gateLooks: Map<Int, GateLook> = emptyMap(),          // rodzaj bramy zmieniony na panelu
     val asks: Asks = Asks(),                                 // o co pytac przed wykonaniem
 
     // ostrzezenie o otwarciu
@@ -137,6 +139,7 @@ class SettingsStore(context: Context) : PinStore {
             putFloat("clat", s.cityLat)
             putFloat("clon", s.cityLon)
             putString("asks", s.asks.save())
+            putString("glook", s.gateLooks.entries.joinToString(",") { "${it.key}:${it.value.name}" })
             putString("warn", s.warn.joinToString(","))
             putInt("wmin", s.warnMin)
             putInt("wsnd", s.warnSound)
@@ -243,6 +246,10 @@ class SettingsStore(context: Context) : PinStore {
             city = prefs.getString("city", "") ?: "",
             cityLat = prefs.getFloat("clat", 0f),
             cityLon = prefs.getFloat("clon", 0f),
+            gateLooks = prefs.getString("glook", "").orEmpty().split(',').mapNotNull { row ->
+                val id = row.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                GateLook.entries.firstOrNull { it.name == row.substringAfter(':') }?.let { id to it }
+            }.toMap(),
             asks = prefs.getString("asks", null)?.let(Asks::load)
                 // do 0.5.10 byly tylko dwa przelaczniki
                 ?: Asks(if (prefs.getBoolean("gconf", true)) emptySet() else setOf(Ask.GATE, Ask.LOCK), if (prefs.getBoolean("scask", true)) emptySet() else setOf(Ask.SCENE)),

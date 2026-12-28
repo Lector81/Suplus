@@ -262,7 +262,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null && (v.parts.isNotEmpty() || v.counter != null || v.kind != Kind.READONLY)) PartsBox(v, asks, asking, close)
+                    if (v != null && (v.parts.isNotEmpty() || v.counter != null || v.kind != Kind.READONLY)) PartsBox(v, asks, ui.settings.gateLooks, asking, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()

@@ -286,7 +286,8 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val locationId = d.int
             val type = d.int
             val func = d.int.let { if (it == P.FUNC_ACTION_TRIGGER) 0 else it }   // wyzwalacz akcji nie ma stanu ani sterowania: ukryty jak kanal bez funkcji
-            repeat(2) { d.int }                              // ikony
+            val icon = d.int
+            d.int                                            // ikona uzytkownika
             d.int                                            // producent, produkt
             val flags = if (e) { d.int; d.long } else d.int.toLong()   // przed flagami suma konfiguracji
             d.get()                                          // wersja protokolu urzadzenia
@@ -319,6 +320,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 relayValve = relayValve,
                 timer = flags and P.FLAG_TIMER.toLong() != 0L,
                 locationId = locationId,
+                icon = icon,
             )
             if (isGeneral(func)) askConfig(id)
             changes++

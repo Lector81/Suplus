@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -39,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.Gate
+import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.P
@@ -152,13 +155,14 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
 
 /** Okno po przytrzymaniu: wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun PartsBox(v: ChannelView, asks: Asks, actions: Asking, close: () -> Unit) = Shade(close) {
+internal fun PartsBox(v: ChannelView, asks: Asks, looks: Map<Int, GateLook>, actions: Asking, close: () -> Unit) = Shade(close) {
     Column(
         Modifier.width(640.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Txt(v.name, T.s24, lines = 2)
-        if (v.counter != null || v.parts.isNotEmpty()) Column(Modifier.heightIn(max = if (v.kind == Kind.READONLY) 460.dp else 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (v.counter != null || v.parts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (v.counter != null) {
                 val m = v.meter
                 Value("Stan licznika", v.counter.orEmpty())
@@ -184,10 +188,33 @@ internal fun PartsBox(v: ChannelView, asks: Asks, actions: Asking, close: () -> 
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
         }
+        if (v.kind == Kind.GATE || v.kind == Kind.LOCK) Value("Stan", v.state.ifEmpty { "Bez czujnika położenia" })
         askOf(v.func)?.let { AskChoice(asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
+        if (v.kind == Kind.GATE) LookChoice(v, looks[v.id], actions)
         // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
         if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
+        }
         Btn(close, Modifier.fillMaxWidth().height(60.dp), "Gotowe", style = T.s24)
+    }
+}
+
+/** Rodzaj bramy na ikonie; sterowania nie zmienia. */
+@Composable
+private fun LookChoice(v: ChannelView, own: GateLook?, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Txt("Rodzaj bramy", T.s20)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val shape = RoundedCornerShape(12.dp)
+        for (x in listOf<GateLook?>(null) + GateLook.entries) {
+            val fg = if (own == x) C.OnAcc else C.Fg
+            Column(
+                Modifier.weight(1f).height(76.dp).ring(shape).clip(shape).background(if (own == x) C.Acc else C.Btn)
+                    .clickable(role = Role.Button) { actions.change { it.copy(gateLooks = if (x == null) it.gateLooks - v.id else it.gateLooks + (v.id to x)) } }.padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(GateIcons.of(x ?: v.look, Gate.CLOSED), null, Modifier.size(45.dp, 28.dp), tint = fg)
+                Txt(x?.title ?: "Jak w SUPLA", T.s16.copy(fontSize = 14.sp), fg, lines = 1)
+            }
+        }
     }
 }
 
