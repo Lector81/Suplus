@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +51,7 @@ private val PRESETS = listOf(
 
 /** Okno swiatla: jasnosc, barwa bieli i kolor. Kazda zmiana idzie do SUPLA po puszczeniu palca. */
 @Composable
-fun LampBox(v: ChannelView, actions: Actions, close: () -> Unit) = Shade(close) {
+fun LampBox(v: ChannelView, actions: Actions, more: () -> Unit, close: () -> Unit) = Shade(close) {
     val light = v.light ?: return@Shade
     Column(
         Modifier.padding(vertical = 16.dp).width(620.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().verticalScroll(rememberScrollState()).padding(28.dp),
@@ -58,6 +59,7 @@ fun LampBox(v: ChannelView, actions: Actions, close: () -> Unit) = Shade(close) 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Txt(v.name, T.s24, modifier = Modifier.weight(1f), lines = 1)
+            Btn(more, Modifier.size(48.dp), icon = Icons.Gear, iconSize = 20, label = "ustawienia: ${v.name}", pad = PaddingValues(0.dp))
             Btn({ actions.send(if (v.on) Op.B else Op.A, v.id) }, Modifier.height(48.dp).width(130.dp), if (v.on) "Wyłącz" else "Włącz")
             Btn(close, Modifier.height(48.dp).width(130.dp), "Gotowe", bg = C.Acc, fg = C.OnAcc)
         }

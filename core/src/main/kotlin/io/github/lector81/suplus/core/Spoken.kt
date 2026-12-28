@@ -30,8 +30,16 @@ fun spoken(text: String): String = text
 fun readAloud(new: List<Notice>, alarmsOnly: Boolean): String {
     val list = if (alarmsOnly) new.filter { it.alarm } else new
     val top = list.lastOrNull { it.alarm } ?: list.lastOrNull() ?: return ""
-    val more = if (list.size > 1) " Nowe powiadomienia: ${list.size}." else ""
+    val more = if (list.size > 1) " ${newNotices(list.size)}." else ""
     return spoken("${top.title}. ${top.text}$more")
+}
+
+/** "Dwa nowe powiadomienia": liczebnik slownie, bo glos czyta sama cyfre w zlym rodzaju. */
+fun newNotices(n: Int): String = when {
+    n == 1 -> "Jedno nowe powiadomienie"
+    n in 2..4 -> "${listOf("Dwa", "Trzy", "Cztery")[n - 2]} nowe powiadomienia"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "$n nowe powiadomienia"
+    else -> "$n nowych powiadomień"
 }
 
 /** "Offline: Ogród i Podjazd." Przy wiekszej liczbie sama liczba; puste = wszystkie sa dostepne. */

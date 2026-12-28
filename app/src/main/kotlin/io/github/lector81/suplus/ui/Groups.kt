@@ -1,6 +1,9 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,14 +27,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.lector81.suplus.core.GroupView
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Op
+import io.github.lector81.suplus.core.P
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.groupView
-import io.github.lector81.suplus.core.valveWarning
 import java.time.ZoneId
 
 /** Kafelki w trzech kolumnach na wspolnej karcie. */
@@ -70,19 +76,19 @@ private fun Head(icon: @Composable () -> Unit, name: String, state: String, on: 
 
 // ---------------- Sceny ----------------
 @Composable
-internal fun ScenesPage(ui: UiState, actions: Actions) {
-    Scroll { Tiles("SCENY", ui.scenes, Scene::id) { s -> SceneTile(s, secondsLeft(s, ui), actions) } }
+internal fun ScenesPage(ui: UiState, actions: Asking, hold: (Int, Int) -> Unit) {
+    Scroll { Tiles("SCENY", ui.scenes, Scene::id) { s -> SceneTile(s, secondsLeft(s, ui), actions, hold) } }
 }
 
 /** Mala scena na ekran glowny. */
 @Composable
-internal fun SceneRow(s: Scene, left: Long, actions: Actions) {
+internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit) {
     val runs = left > 0
     Row(
         Modifier.fillMaxWidth().height(64.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).holds(s.id) { hold(P.SUBJECT_SCENE, s.id) }) {
             Txt(s.name.ifBlank { "Scena ${s.id}" }, T.s16, lines = if (runs) 1 else 2)
             if (runs) Txt("jeszcze ${leftText(left)}", T.s16, C.Green, lines = 1)
         }
@@ -92,49 +98,58 @@ internal fun SceneRow(s: Scene, left: Long, actions: Actions) {
 }
 
 @Composable
-private fun SceneTile(s: Scene, left: Long, actions: Actions) {
+private fun SceneTile(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit) {
     val runs = left > 0
     TileBox(if (runs) C.Green else null) {
-        Head({ Icon(Icons.Play, null, Modifier.size(26.dp), tint = if (runs) C.Green else C.Mut) }, s.name.ifBlank { "Scena ${s.id}" },
-            if (!runs) "" else "Trwa, jeszcze ${leftText(left)}", false)
+        Box(Modifier.holds(s.id) { hold(P.SUBJECT_SCENE, s.id) }) { Head({ Icon(Icons.Play, null, Modifier.size(26.dp), tint = if (runs) C.Green else C.Mut) }, s.name.ifBlank { "Scena ${s.id}" },
+            if (!runs) "" else "Trwa, jeszcze ${leftText(left)}", false) }
         Btn({ actions.scene(s.id, !runs) }, Modifier.fillMaxWidth().height(52.dp), if (runs) "Przerwij" else "Uruchom", style = T.s20, fg = if (runs) C.Red else C.Fg)
     }
 }
 
 // ---------------- Grupy ----------------
 @Composable
-internal fun GroupsPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) {
+internal fun GroupsPage(ui: UiState, actions: Asking, hold: (Int, Int) -> Unit) {
     val list = groupsOf(ui)
-    Scroll { Tiles("GRUPY", list, GroupView::id) { g -> GroupTile(g, actions, ask) } }
+    Scroll { Tiles("GRUPY", list, GroupView::id) { g -> GroupTile(g, actions, hold) } }
 }
 
+/** Bramy i drzwi: dziala caly kafelek. Pozostale grupy maja przyciski. O potwierdzenie pyta [Asking]. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GroupTile(g: GroupView, actions: Actions, ask: (Question) -> Unit, narrow: Boolean = false) = TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
-    Head({ Box(Modifier.size(30.dp).drawWithContent { drawContent(); if (!g.online) drawOffline() }, contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)
-    val many = g.members.size.let { if (it == 0) "" else "\nW grupie: " + g.members.take(6).joinToString(", ") { v -> v.name } + if (it > 6) " i ${it - 6} kolejnych." else "." }
-    fun send(op: Op, sure: Int = 0) = actions.group(op, g.id, sure)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp)) {
-        @Composable
-        fun B(text: String, click: () -> Unit) = Btn(click, Modifier.weight(1f).height(52.dp), text, style = if (narrow) T.s16.copy(fontSize = T.s16.fontSize * 0.85f) else T.s16, enabled = g.online, pad = PaddingValues(horizontal = if (narrow) 2.dp else 4.dp))
-        when (g.kind) {
-            // cala grupa bram naraz: zawsze z pytaniem, niezaleznie od ustawienia dla pojedynczej bramy
-            Kind.GATE -> B("Impuls") { ask(Question("Impuls: ${g.name}", "Wysłać impuls do wszystkich bram w tej grupie?$many", "Wyślij") { send(Op.HOLD) }) }
-            Kind.LOCK -> B("Otwórz") { ask(Question("Otworzyć: ${g.name}?", "Otworzą się wszystkie drzwi i furtki w tej grupie.$many", "Otwórz") { send(Op.A) }) }
-            Kind.SWITCH -> { B("Włącz") { send(Op.A) }; B("Wyłącz") { send(Op.B) } }
-            Kind.SHUTTER -> {
-                Btn({ send(Op.A) }, Modifier.weight(1f).height(52.dp), icon = Icons.Up, label = "otwórz: ${g.name}", enabled = g.online)
-                Btn({ send(Op.STOP) }, Modifier.weight(1f).height(52.dp), icon = Icons.Stop, label = "stop: ${g.name}", enabled = g.online)
-                Btn({ send(Op.B) }, Modifier.weight(1f).height(52.dp), icon = Icons.Down, label = "zamknij: ${g.name}", enabled = g.online)
+internal fun GroupTile(g: GroupView, actions: Asking, hold: (Int, Int) -> Unit, narrow: Boolean = false) {
+    val whole = when (g.kind) { Kind.GATE -> Op.HOLD; Kind.LOCK -> Op.A; else -> null }
+    val shape = RoundedCornerShape(16.dp)
+    val open = { hold(P.SUBJECT_GROUP, g.id) }
+    Box(if (whole == null) Modifier else Modifier.ring(shape).clip(shape).combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${g.name}", onLongClick = open) { actions.group(whole, g.id) }) {
+        TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
+            Box(if (whole != null) Modifier else Modifier.holds(g.id, open)) {
+                Head({ Box(Modifier.size(30.dp).drawWithContent { drawContent(); if (!g.online) drawOffline() }, contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)
             }
-            Kind.VALVE -> {
-                B("Otwórz") { ask(Question("Otworzyć: ${g.name}?", "${valveWarning(g.valve)} Otworzą się wszystkie zawory w tej grupie.".trim() + many, "Otwórz") { send(Op.A, 1) }) }
-                B("Zamknij") { send(Op.B) }
+            fun send(op: Op) = actions.group(op, g.id)
+            Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp)) {
+                @Composable
+                fun B(text: String, click: () -> Unit) = Btn(click, Modifier.weight(1f).height(52.dp), text, style = if (narrow) T.s16.copy(fontSize = T.s16.fontSize * 0.85f) else T.s16, enabled = g.online, pad = PaddingValues(horizontal = if (narrow) 2.dp else 4.dp))
+                when (g.kind) {
+                    Kind.GATE -> Txt("Dotknij, aby wybrać polecenie", T.s16, C.Mut, lines = 1)
+                    Kind.LOCK -> Txt("Dotknij, aby otworzyć", T.s16, C.Mut, lines = 1)
+                    Kind.SWITCH -> { B("Włącz") { send(Op.A) }; B("Wyłącz") { send(Op.B) } }
+                    Kind.SHUTTER -> {
+                        Btn({ send(Op.A) }, Modifier.weight(1f).height(52.dp), icon = Icons.Up, label = "otwórz: ${g.name}", enabled = g.online)
+                        Btn({ send(Op.STOP) }, Modifier.weight(1f).height(52.dp), icon = Icons.Stop, label = "stop: ${g.name}", enabled = g.online)
+                        Btn({ send(Op.B) }, Modifier.weight(1f).height(52.dp), icon = Icons.Down, label = "zamknij: ${g.name}", enabled = g.online)
+                    }
+                    Kind.VALVE -> { B("Otwórz") { send(Op.A) }; B("Zamknij") { send(Op.B) } }
+                    Kind.HVAC -> { B("Program") { send(Op.PROGRAM) }; B("Ręcznie") { send(Op.MANUAL) }; B("Wyłącz") { send(Op.B) } }
+                    Kind.READONLY -> Txt("Tej grupy nie można sterować z panelu.", T.s16, C.Mut)
+                }
             }
-            Kind.HVAC -> { B("Program") { send(Op.PROGRAM) }; B("Ręcznie") { send(Op.MANUAL) }; B("Wyłącz") { send(Op.B) } }
-            Kind.READONLY -> Txt("Tej grupy nie można sterować z panelu.", T.s16, C.Mut)
         }
     }
 }
+
+/** Przytrzymanie nazwy otwiera ustawienia sceny albo grupy. */
+private fun Modifier.holds(id: Int, open: () -> Unit) = pointerInput(id) { detectTapGestures(onLongPress = { open() }) }
 
 // ---------------- Wybor termometru ----------------
 /** Lista: temperatura z pogody albo z wlasnego termometru, z biezacym odczytem. */

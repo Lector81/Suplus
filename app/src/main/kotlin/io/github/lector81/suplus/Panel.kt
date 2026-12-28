@@ -232,7 +232,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         voiceStateFlow.value = VoiceState.Off
     }
 
-    fun runVoice(commands: List<VoiceCommand>) {
+    fun runVoice(commands: List<VoiceCommand>, note: String = "") {
         closeVoice()
         said = commands.map { it.subject to it.id }.toSet()
         saidAt = SystemClock.elapsedRealtime()
@@ -241,7 +241,8 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             P.SUBJECT_GROUP -> group(c.op, c.id, c.param)
             else -> send(c.op, c.id, c.param)
         }
-        if (link.value.link == Link.OK) answer(answerTo(commands, channels.value, scenes.value, groupViews()))
+        if (link.value.link == Link.OK) answer(spoken(answerTo(commands, channels.value, scenes.value, groupViews()) + " " + note))
+        if (note.isNotEmpty()) say(note)
     }
 
     private fun groupViews(): List<GroupView> = channels.value.associateBy { it.id }.let { by -> groups.value.map { groupView(it, by) } }
@@ -298,11 +299,11 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private fun heard(texts: List<String>) {
         wake.value++
         val s = settings.value
-        val parser = VoiceParser(channels.value, s.hidden + hiddenAway(away.value, s.hideOffline, s.watched(channels.value), System.currentTimeMillis()), scenes.value, groupViews(), s.sceneAsk)
+        val parser = VoiceParser(channels.value, s.hidden + hiddenAway(away.value, s.hideOffline, s.watched(channels.value), System.currentTimeMillis()), scenes.value, groupViews(), s.asks)
         val replies = texts.map { it to parser.parse(it) }
         val best = replies.indexOfFirst { it.second !is VoiceReply.Unknown }.coerceAtLeast(0)
         val (text, reply) = replies[best]
-        if (reply is VoiceReply.Run && best == 0) return runVoice(reply.commands)
+        if (reply is VoiceReply.Run && best == 0) return runVoice(reply.commands, reply.note)
         val shown = if (reply is VoiceReply.Run) VoiceReply.Confirm("Wykonać: „$text”?", reply.commands) else reply
         voiceStateFlow.value = VoiceState.Reply(text, shown)
         answer(spoken(when (shown) {

@@ -7,8 +7,8 @@ data class VoiceCommand(val op: Op, val id: Int, val param: Int = 0, val subject
 
 /** Co zrobic z wypowiedzianym poleceniem. */
 sealed interface VoiceReply {
-    /** Wykonaj od razu. */
-    data class Run(val commands: List<VoiceCommand>) : VoiceReply
+    /** Wykonaj od razu. note = o czym trzeba jeszcze powiedziec, np. ktore kanaly sa offline. */
+    data class Run(val commands: List<VoiceCommand>, val note: String = "") : VoiceReply
 
     /** Zapytaj na ekranie: bramy, drzwi, zawory i polecenia dla kilku kanalow naraz. */
     data class Confirm(val question: String, val commands: List<VoiceCommand>) : VoiceReply
@@ -29,9 +29,12 @@ sealed interface VoiceReply {
  */
 class VoiceParser(
     channels: List<ChannelView>, hidden: Set<Int> = emptySet(),
-    private val scenes: List<Scene> = emptyList(), private val groups: List<GroupView> = emptyList(), private val askScene: Boolean = true,
+    private val scenes: List<Scene> = emptyList(), private val groups: List<GroupView> = emptyList(), private val asks: Asks = Asks(),
 ) {
     private val all = channels.filter { it.func != 0 && !it.child && it.id !in hidden }
+
+    /** Czujniki przypisane np. do termostatu: nie da sie nimi sterowac, ale pytanie o otwarte okna musi je objac. */
+    private val sensors = channels.filter { it.watchable && it.child && it.id !in hidden }
 
     private enum class Verb { ON, OFF, OPEN, CLOSE, STOP, SET, WARMER, COLDER }
 
@@ -107,37 +110,45 @@ class VoiceParser(
     }
 
     private fun scene(s: Scene, verb: Verb): VoiceReply = when (verb) {
-        Verb.ON -> listOf(VoiceCommand(Op.A, s.id, subject = P.SUBJECT_SCENE)).let { if (askScene) VoiceReply.Confirm("Uruchomić scenę: ${s.name}?", it) else VoiceReply.Run(it) }
+        Verb.ON -> listOf(VoiceCommand(Op.A, s.id, subject = P.SUBJECT_SCENE)).let { if (asks.voice(P.SUBJECT_SCENE, s.id, Ask.SCENE)) VoiceReply.Confirm("Uruchomić scenę: ${s.name}?", it) else VoiceReply.Run(it) }
         Verb.OFF, Verb.STOP -> VoiceReply.Run(listOf(VoiceCommand(Op.STOP, s.id, subject = P.SUBJECT_SCENE)))
         else -> VoiceReply.Unknown("Scenę ${s.name} można uruchomić albo przerwać.")
     }
 
     private fun group(g: GroupView, verb: Verb): VoiceReply {
         if (!g.online) return VoiceReply.Unknown(offlineText(g.name, P.SUBJECT_GROUP))
+        val ask = asks.voice(P.SUBJECT_GROUP, g.id, askOfGroup(g.func) ?: Ask.GROUP)
+        if (g.kind == Kind.GATE && (verb == Verb.OPEN || verb == Verb.CLOSE)) {
+            val plan = gatePlan(g)
+            val open = verb == Verb.OPEN
+            val list = if (open) plan.closed else plan.open
+            // panel nie zna polozenia zadnej bramy: zostaje wspolny impuls, zawsze po potwierdzeniu
+            if (plan.open.isEmpty() && plan.closed.isEmpty())
+                return VoiceReply.Confirm("Nie znam położenia bram. Wysłać impuls do grupy: ${g.name}?", listOf(VoiceCommand(Op.HOLD, g.id, subject = P.SUBJECT_GROUP)))
+            val left = if (plan.skipped.isEmpty()) "" else "Pominięte: ${plan.skipped.joinToString(", ") { "${it.name} (${gateText(it)})" }}."
+            if (list.isEmpty()) return VoiceReply.Unknown("Grupa ${g.name}: żadna brama nie jest ${if (open) "zamknięta" else "otwarta"}. $left".trim())
+            val run = list.map { VoiceCommand(if (open) Op.A else Op.B, it.id) }
+            return if (ask) VoiceReply.Confirm("${if (open) "Otworzyć" else "Zamknąć"}: ${list.joinToString(", ") { it.name }}? $left".trim(), run) else VoiceReply.Run(run, left)
+        }
         val op = when (g.kind) {
             Kind.SWITCH, Kind.HVAC -> when (verb) { Verb.ON -> Op.A; Verb.OFF -> Op.B; else -> null }
             Kind.SHUTTER -> when (verb) { Verb.OPEN -> Op.A; Verb.CLOSE -> Op.B; Verb.STOP -> Op.STOP; else -> null }
             Kind.VALVE -> when (verb) { Verb.OPEN -> Op.A; Verb.CLOSE -> Op.B; else -> null }
             Kind.LOCK -> if (verb == Verb.OPEN) Op.A else null
-            Kind.GATE -> if (verb == Verb.OPEN || verb == Verb.CLOSE) Op.HOLD else null
-            Kind.READONLY -> null
+            Kind.GATE, Kind.READONLY -> null
         } ?: return VoiceReply.Unknown("Grupa ${g.name}: tego polecenia nie można tu wykonać.")
-        val sure = if (g.kind == Kind.VALVE && op == Op.A) 1 else 0                      // pytanie z ostrzezeniem jest nizej
+        val warning = if (op == Op.A) valveWarning(g.valve) else ""
+        val sure = if (warning.isNotEmpty()) 1 else 0                                    // po zalaniu pyta zawsze
         val run = listOf(VoiceCommand(op, g.id, sure, P.SUBJECT_GROUP))
-        val risky = g.kind == Kind.GATE || g.kind == Kind.LOCK || g.kind == Kind.VALVE || g.func == 950 && op != Op.STOP
-        if (!risky) return VoiceReply.Run(run)
+        if (op == Op.STOP || !ask && warning.isEmpty()) return VoiceReply.Run(run)
+        val switch = g.kind == Kind.SWITCH || g.kind == Kind.HVAC
         return VoiceReply.Confirm(
-            when (op) {
-                Op.HOLD -> "Wysłać impuls do grupy: ${g.name}?"
-                Op.A -> "${valveWarning(g.valve)} Otworzyć grupę: ${g.name}?".trim()
-                else -> "Zamknąć grupę: ${g.name}?"
-            },
+            "$warning ${if (op == Op.A) (if (switch) "Włączyć" else "Otworzyć") else if (switch) "Wyłączyć" else "Zamknąć"} grupę: ${g.name}?".trim(),
             run,
         )
     }
 
     private fun channel(words: List<String>): VoiceReply {
-
         val verbs = words.mapNotNull { VERBS[it] }.distinct()
         val warmer = verbs.firstOrNull { it == Verb.WARMER || it == Verb.COLDER }
         val verb = when {
@@ -336,10 +347,15 @@ class VoiceParser(
 
     private fun risky(v: ChannelView) = v.kind == Kind.GATE || v.kind == Kind.LOCK || v.kind == Kind.VALVE || v.func == 950
 
+    private fun asks(v: ChannelView) = askOf(v.func)?.let { asks.voice(P.SUBJECT_CHANNEL, v.id, it) } ?: false
+
     private fun single(v: ChannelView, verb: Verb, value: Value): VoiceReply {
         val (c, why) = command(v, verb, value)
         if (c == null) return VoiceReply.Unknown(why)
-        if (!risky(v)) return VoiceReply.Run(listOf(c))
+        // zawor po zalaniu i brama o nieznanym polozeniu pytaja zawsze: "zamknij" mogloby otworzyc
+        val must = v.kind == Kind.VALVE && c.param == 1 || v.kind == Kind.GATE && c.op == Op.HOLD
+        if (c.op == Op.STOP || !must && !asks(v)) return VoiceReply.Run(listOf(c))
+        if (!risky(v)) return VoiceReply.Confirm("${what(verb, value)}: ${v.name}?", listOf(c))
         return VoiceReply.Confirm(
             when {
                 c.op == Op.HOLD -> "Wysłać impuls do: ${v.name}?"
@@ -358,12 +374,20 @@ class VoiceParser(
         if (ready.isEmpty()) return VoiceReply.Unknown(if (away.isNotEmpty() && list.none { it.online }) "Wszystkie te kanały są offline." else "Żaden z tych kanałów nie jest teraz dostępny.")
         return when (val r = confirm(verb, value, ready)) {
             is VoiceReply.Confirm -> if (away.isEmpty()) r else r.copy(question = "${r.question} $away")
+            is VoiceReply.Run -> r.copy(note = away)
             else -> r
         }
     }
 
     private fun confirm(verb: Verb, value: Value, list: List<Pair<ChannelView, VoiceCommand>>): VoiceReply {
         if (list.any { risky(it.first) }) return VoiceReply.Unknown("Bramami, drzwiami i zaworami steruj pojedynczo.")
+        val all = if (list.all { it.first.kind == Kind.SHUTTER }) Ask.SHUTTERS else Ask.MANY
+        if (verb == Verb.STOP || !asks.voice(all) && list.none { asks(it.first) }) return VoiceReply.Run(list.map { it.second })
+        val names = list.take(6).joinToString(", ") { it.first.name } + if (list.size > 6) " i ${list.size - 6} kolejnych" else ""
+        return VoiceReply.Confirm("${what(verb, value)}: $names?", list.map { it.second })
+    }
+
+    private fun what(verb: Verb, value: Value): String {
         val what = when (verb) {
             Verb.ON -> "Włączyć"
             Verb.OFF -> "Wyłączyć"
@@ -373,8 +397,7 @@ class VoiceParser(
             else -> "Ustawić"
         }
         val to = value.degrees?.let { " na " + fmt("%.1f°", it / 10.0) } ?: value.percent?.let { " na $it%" } ?: ""
-        val names = list.take(6).joinToString(", ") { it.first.name } + if (list.size > 6) " i ${list.size - 6} kolejnych" else ""
-        return VoiceReply.Confirm("$what$to: $names?", list.map { it.second })
+        return what + to
     }
 
     // ---- pytania o stan ----
@@ -385,7 +408,7 @@ class VoiceParser(
         val name = content.filterNot { it.startsWith("temperatur") || it.startsWith("stopni") || it.startsWith("wilgotn") || it == "cieplo" || it == "zimno" }
         if (name.isEmpty() && !temp && !hum) {
             if (words.any { it.startsWith("otwart") }) {
-                val open = all.filter { canWarn(it.func) && (it.event == Event.ON || it.event == Event.PARTIAL) }
+                val open = (all + sensors).filter { canWarn(it.func) && (it.event == Event.ON || it.event == Event.PARTIAL) }
                 return VoiceReply.Answer(if (open.isEmpty()) "Nic nie jest otwarte." else "Otwarte: " + open.joinToString(", ") { it.name })
             }
             if (words.any { it.startsWith("swiec") || it.startsWith("wlaczon") }) {
@@ -394,7 +417,7 @@ class VoiceParser(
             }
             return VoiceReply.Unknown("Nie rozumiem pytania.")
         }
-        val from = all.filter { if (temp) it.temp != null else if (hum) it.hum != null else true }
+        val from = (all + sensors).filter { if (temp) it.temp != null else if (hum) it.hum != null else true }
         val hits = match(name, name.firstNotNullOfOrNull { NOUNS[it] }, from)
         if (hits.isEmpty()) return VoiceReply.Unknown("Nie znam odpowiedzi: „${plain(words)}”.")
         val top = hits.maxOf { it.coverage }

@@ -1,6 +1,8 @@
 package io.github.lector81.suplus
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -70,6 +72,9 @@ import io.github.lector81.suplus.core.Units
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Tab
+import io.github.lector81.suplus.core.Ask
+import io.github.lector81.suplus.core.Asks
+import io.github.lector81.suplus.core.P
 import io.github.lector81.suplus.core.VoiceCommand
 import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.viewsOf
@@ -165,7 +170,7 @@ class EkranyTest {
         override fun testSpeech() { sent += "mow" }
         override fun speechSettings() { sent += "ustawienia mowy" }
         override fun findCity(name: String) { sent += "miasto $name" }
-        override fun allowAutostart() = Unit
+        override fun withOverlay(f: (Settings) -> Settings) { sent += "zgoda"; change(f) }
         override fun listen() { sent += "listen" }
         override fun enableWakeWord() { sent += "wake" }
         override fun enableCamera() { sent += "kamera" }
@@ -220,8 +225,10 @@ class EkranyTest {
         shot("ekran-zawory")
         rule.onNodeWithText("Zalanie").assertIsDisplayed()
         rule.onNodeWithText("Otwarty").assertIsDisplayed()
-        rule.onNodeWithText("Zawór gazu").performClick()                          // zamkniecie: bez pytania
-        assertEquals(listOf("HOLD 35 0"), sent)
+        rule.onNodeWithText("Zawór gazu").performClick()
+        assertEquals(emptyList<String>(), sent)
+        rule.onNodeWithText("Zamknij").performClick()
+        assertEquals(listOf("B 35 0"), sent)
         rule.onNodeWithText("Zawór ogrodu").performClick()                        // po zalaniu: ostrzezenie i pytanie
         shot("okno-zaworu")
         assertEquals(1, sent.size)
@@ -297,7 +304,7 @@ class EkranyTest {
         rule.onNodeWithText("27,5°").performClick()
         rule.onNodeWithText("Termometr główny").assertIsDisplayed()
         shot("okno-przypisane")
-        rule.onNodeWithText("Zamknij").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithText("Termometr główny").assertDoesNotExist()
         assertEquals(emptyList<String>(), sent)
     }
@@ -506,7 +513,7 @@ class EkranyTest {
     @Test
     fun pilotNieWychodziZPytania() {
         remote()
-        rule.onAllNodesWithText("Otwórz").onFirst().performClick()
+        rule.onNodeWithText("Brama wjazdowa").performClick()
         rule.onNodeWithText("Anuluj").assertIsFocused()
         press(listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp))
         rule.onNodeWithText("Anuluj").assertIsFocused()
@@ -578,6 +585,31 @@ class EkranyTest {
     @Test fun panel() { show(tab = Tab.PANEL); shot("panel-stan") }
     @Test fun panelRolety() { show(tab = Tab.PANEL, page = Page.DISPLAY); rule.onNodeWithText("Okno z roletą").performScrollTo().assertIsDisplayed(); shot("panel-rolety") }
     @Test fun panelEkran() { show(tab = Tab.PANEL, page = Page.DISPLAY); shot("panel-ekran") }
+
+    /** Bez zgody Androida oba przelaczniki sa wylaczone, a dotkniecie o nia prosi. */
+    @Test
+    fun otwieranieZaZgoda() {
+        var ui by mutableStateOf(set { copy(autostart = true, reopen = false) })
+        rule.setContent { PanelScreen(ui, actions, Tab.PANEL, Page.DISPLAY) }
+        val start = rule.onNodeWithContentDescription("Uruchamiaj po włączeniu tabletu")
+        val back = rule.onNodeWithContentDescription("Wracaj na ekran po aktualizacji")
+        rule.onNodeWithText("Wracaj na ekran po aktualizacji").performScrollTo()
+        shot("panel-powrot")
+        start.assertIsOff()
+        back.assertIsOff().performClick()
+        assertEquals(listOf("zgoda"), sent)
+        assertEquals(false to true, changed?.run { autostart to reopen })
+        start.performClick()
+        assertEquals(true to true, changed?.run { autostart to reopen })         // start po wlaczeniu to takze powrot
+        ui = ui.copy(canAutostart = true)
+        start.assertIsOn()
+        back.assertIsOff()
+        ui = ui.copy(settings = ui.settings.copy(reopen = true))
+        back.assertIsOn().performClick()
+        assertEquals(listOf("zgoda", "zgoda"), sent)
+        assertEquals(false, changed?.reopen)
+    }
+
     @Test fun panelKanaly() { show(tab = Tab.PANEL, page = Page.CHANNELS); shot("panel-kanaly") }
     @Test fun panelOstrzezenia() { show(state.copy(settings = state.settings.copy(warnQuiet = true)), Tab.PANEL, Page.WARNING); shot("panel-ostrzezenia") }
     @Test fun start() { show(state.copy(settings = Settings(), link = LinkStatus(Link.NO_CONFIG), channels = emptyList())); shot("pierwsze-uruchomienie") }
@@ -587,13 +619,16 @@ class EkranyTest {
     @Test
     fun bramaPytaPrzedOtwarciem() {
         show()
-        rule.onAllNodesWithText("Otwórz").onFirst().performClick()
+        rule.onNodeWithText("Brama wjazdowa").performClick()
+        shot("okno-bramy")
         assertEquals(emptyList<String>(), sent)
         rule.onNodeWithText("Anuluj").performClick()
         assertEquals(emptyList<String>(), sent)
-        rule.onAllNodesWithText("Otwórz").onFirst().performTouchInput { longClick() }
-        rule.onNodeWithText("Tak").performClick()
-        assertEquals(listOf("HOLD 1 0"), sent)
+        rule.onNodeWithText("Brama wjazdowa").performClick()
+        rule.onNodeWithText("Wyślij impuls").performClick()
+        rule.onNodeWithText("Brama wjazdowa").performClick()
+        rule.onNodeWithText("Otwórz").performClick()
+        assertEquals(listOf("HOLD 1 0", "A 1 0"), sent)
     }
 
     @Test fun glosSlucha() { show(state.copy(voice = VoiceState.Listening())); shot("glos-slucha") }
@@ -740,14 +775,118 @@ class EkranyTest {
         shot("ekran-grupy")
         rule.onAllNodesWithText("Włącz").onFirst().performClick()
         assertEquals(listOf("grupa A 1 0"), sent)
-        rule.onNodeWithText("Impuls").performClick()                              // bramy zawsze pytaja
+        rule.onAllNodesWithText("Bramy").onLast().performClick()
         assertEquals(1, sent.size)
-        rule.onNodeWithText("Wyślij").performClick()
+        rule.onNodeWithText("Impuls do wszystkich").performClick()
         assertEquals("grupa HOLD 4 0", sent.last())
         rule.onNodeWithText("Otwórz").performClick()                              // zawor po zalaniu: ostrzezenie
         rule.onNodeWithText("zalania", substring = true).assertIsDisplayed()
         rule.onAllNodesWithText("Otwórz").onLast().performClick()
         assertEquals("grupa A 5 1", sent.last())
+    }
+
+    // ---- 0.5.11: potwierdzenia ----
+    /** Aktywny panel: zmiany ustawien naprawde dzialaja. */
+    private fun live(start: UiState, tab: Tab = Tab.HOME, page: Page = Page.STATUS): () -> UiState {
+        var ui by mutableStateOf(start)
+        val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
+        rule.setContent { PanelScreen(ui, live, tab, page) }
+        return { ui }
+    }
+
+    private val gates = more.copy(
+        channels = views + viewsOf(listOf(SuplaChannel(60, 30, true, true, sub0 = 0, caption = "Garaż"), SuplaChannel(61, 20, true, caption = "Brama od pola")), emptySet()),
+        groups = listOf(Group(4, 20, "Bramy", setOf(1, 60, 61)), Group(7, 10, "Furtki", setOf(2))),
+    )
+
+    @Test
+    fun grupaBram() {
+        show(gates, Tab.GROUPS)
+        rule.onAllNodesWithText("Bramy").onLast().performClick()
+        shot("okno-grupy-bram")
+        rule.onNodeWithText("Zamknij otwarte (1)").performClick()
+        assertEquals(listOf("B 60 0"), sent)
+        rule.onAllNodesWithText("Bramy").onLast().performClick()
+        rule.onNodeWithText("Otwórz zamknięte (1)").performClick()
+        assertEquals("A 1 0", sent.last())
+        rule.onNodeWithText("Furtki").performClick()
+        assertEquals(2, sent.size)
+        rule.onNodeWithText("Otwórz").performClick()
+        assertEquals("grupa A 7 0", sent.last())
+    }
+
+    @Test fun zakladkaBram() { show(gates, Tab.GATES); shot("ekran-bramy") }
+
+    @Test
+    fun potwierdzeniePieca() {
+        val ui = live(state, Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performClick()
+        assertEquals(listOf("HOLD 19 0"), sent)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithText("Zawsze pytaj").performClick()
+        shot("okno-potwierdzenie")
+        rule.onNodeWithText("Gotowe").performClick()
+        assertEquals(mapOf((P.SUBJECT_CHANNEL to 19) to true), ui().settings.asks.own)
+        rule.onNodeWithText("Gniazdko biurko").performClick()
+        assertEquals(1, sent.size)
+        shot("okno-pieca")
+        rule.onNodeWithText("Wyłącz").performClick()
+        assertEquals("B 19 0", sent.last())
+        rule.onNodeWithText("Gniazdko TV").performClick()
+        assertEquals("HOLD 20 0", sent.last())
+    }
+
+    @Test
+    fun bezPytania() {
+        live(state.copy(settings = state.settings.copy(asks = Asks().allOff())))
+        rule.onNodeWithText("Brama wjazdowa").performClick()
+        rule.onNodeWithText("Furtka").performClick()
+        assertEquals(listOf("A 1 0", "A 2 0"), sent)
+        rule.onNodeWithText("Brama wjazdowa").performTouchInput { longClick() }
+        rule.onNodeWithText("Wyślij impuls").performClick()
+        assertEquals("HOLD 1 0", sent.last())
+    }
+
+    @Test
+    fun scenaPytaDotykiem() {
+        live(more, Tab.SCENES)
+        rule.onNodeWithText("Dobranoc").performTouchInput { longClick() }
+        rule.onNodeWithText("Zawsze pytaj").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onAllNodesWithText("Uruchom").onFirst().performClick()
+        assertEquals(emptyList<String>(), sent)
+        rule.onNodeWithText("Uruchomić scenę?").assertIsDisplayed()
+        rule.onAllNodesWithText("Uruchom").onLast().performClick()
+        assertEquals(listOf("scena 1 true"), sent)
+    }
+
+    @Test
+    fun roletaPytaPoPrzytrzymaniu() {
+        live(state, Tab.SHUTTERS)
+        rule.onNodeWithText("Kuchnia").performTouchInput { longClick() }
+        rule.onNodeWithText("Zawsze pytaj").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithContentDescription("stop: Kuchnia").performClick()                 // zatrzymanie nigdy nie pyta
+        rule.onNodeWithContentDescription("opuść: Kuchnia").performClick()
+        assertEquals(listOf("STOP 6 0"), sent)
+        rule.onNodeWithText("Zamknij").performClick()
+        assertEquals("B 6 0", sent.last())
+    }
+
+    @Test
+    fun panelPotwierdzenia() {
+        val ui = live(more.copy(settings = state.settings.copy(asks = Asks().withOwn(P.SUBJECT_CHANNEL, 19, true).withOwn(P.SUBJECT_SCENE, 1, false))), Tab.PANEL, Page.CONFIRM)
+        rule.onNodeWithText("Konto SUPLA").assertIsDisplayed()
+        shot("panel-potwierdzenia")
+        rule.onNodeWithText("Wyłącz wszystkie").performScrollTo().performClick()
+        rule.onNodeWithText("Wyłącz").performClick()
+        assertEquals(false, ui().settings.asks.touch(Ask.GATE))
+        rule.onNodeWithText("Przywróć domyślne").performScrollTo().performClick()
+        assertEquals(true, ui().settings.asks.touch(Ask.GATE))
+        rule.onNodeWithText("Scena: Dobranoc").performScrollTo()
+        shot("panel-potwierdzenia-wyjatki")
+        rule.onAllNodesWithText("Usuń").onFirst().performClick()
+        assertEquals(1, ui().settings.asks.own.size)
     }
 
     // ---- 0.5.1 ----
@@ -1007,7 +1146,7 @@ class EkranyTest {
         rule.onAllNodesWithContentDescription("niżej w zakładce").onFirst().performClick()   // Brama wjazdowa pod Furtke
         rule.onNodeWithText("Przywróć kolejność z SUPLA").assertIsDisplayed()
         shot("panel-kolejnosc")
-        rule.onNodeWithText("Bramy").performClick()
+        rule.onAllNodesWithText("Bramy").onLast().performClick()
         val gate = rule.onNodeWithText("Brama wjazdowa").fetchSemanticsNode().positionInRoot
         val door = rule.onNodeWithText("Furtka").fetchSemanticsNode().positionInRoot
         assertEquals(true, door.y < gate.y || door.x < gate.x)

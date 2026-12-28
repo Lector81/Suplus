@@ -19,7 +19,7 @@ class MowaTest {
         val flood = Notice(1, 2, 1000, "Pralnia", "Wykryto zalanie.", true)
         assertEquals("Garaż. Wykryto ruch.", readAloud(listOf(move), false))
         assertEquals("", readAloud(listOf(move), true))
-        assertEquals("Pralnia. Wykryto zalanie. Nowe powiadomienia: 2.", readAloud(listOf(flood, move), false))
+        assertEquals("Pralnia. Wykryto zalanie. Dwa nowe powiadomienia.", readAloud(listOf(flood, move), false))
         assertEquals("Pralnia. Wykryto zalanie.", readAloud(listOf(move, flood), true))
     }
 

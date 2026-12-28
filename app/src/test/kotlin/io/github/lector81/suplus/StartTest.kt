@@ -1,11 +1,14 @@
 package io.github.lector81.suplus
 
 import android.Manifest
+import android.content.Intent
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.MotionEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -13,6 +16,7 @@ import org.junit.Test
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
 import io.github.lector81.suplus.core.SuplaChannel
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import org.junit.runner.RunWith
@@ -115,5 +119,45 @@ class StartTest {
         }
         rule.waitForIdle()
         rule.runOnUiThread { assertTrue("wylaczony w ustawieniach", !panel.listeningForWakeWord) }
+    }
+
+    @Test
+    fun zgodaNaOtwieranie() {
+        val app = rule.activity.application as SuplusApp
+        val store = app.panel.store
+        rule.runOnUiThread { store.update { it.copy(setupDone = true, checkUpdates = false, autostart = true, reopen = false) } }
+        fun ask(consent: Boolean, change: (io.github.lector81.suplus.Settings) -> io.github.lector81.suplus.Settings) {
+            ShadowSettings.setCanDrawOverlays(false)
+            rule.runOnUiThread { rule.activity.actions.withOverlay(change) }
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app).nextStartedActivity.action)
+            rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+            ShadowSettings.setCanDrawOverlays(consent)
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        }
+        ask(false) { it.copy(reopen = true) }
+        assertEquals(false, store.value.reopen)
+        ask(true) { it.copy(reopen = true) }
+        assertEquals(true, store.value.reopen)
+        assertEquals(false, store.value.autostart)                               // zapisany bez zgody, nie wlacza sie przy okazji
+        ask(true) { it.copy(autostart = true) }
+        assertEquals(true, store.value.autostart)
+    }
+
+    @Test
+    fun otwieraniePoAktualizacji() {
+        val app = rule.activity.application as SuplusApp
+        val store = app.panel.store
+        fun opens(action: String): Boolean {
+            BootReceiver().onReceive(app, Intent(action))
+            return shadowOf(app).nextStartedActivity != null
+        }
+        assertEquals(false, opens(Intent.ACTION_MY_PACKAGE_REPLACED))            // aktualizacja nie z aplikacji
+        store.markReopen(true)
+        assertEquals(true, opens(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertEquals(false, opens(Intent.ACTION_BOOT_COMPLETED))
+        store.update { it.copy(autostart = true, reopen = false) }
+        store.markReopen(true)
+        assertEquals(false, opens(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertEquals(true, opens(Intent.ACTION_BOOT_COMPLETED))
     }
 }

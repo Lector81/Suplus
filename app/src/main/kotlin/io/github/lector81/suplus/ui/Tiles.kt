@@ -68,7 +68,7 @@ private const val GAP = 16
 internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
-class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Actions, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val details: (Int) -> Unit = {})
+class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val hold: (Int, Int) -> Unit = { _, _ -> }, val details: (Int) -> Unit = {})
 
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
@@ -118,9 +118,7 @@ private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: Ti
     Column(Modifier.fillMaxWidth().fillMaxHeight().background(C.Card, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(s.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, Modifier.weight(1f), lines = 1)
-            if (s == Section.SHUTTER && list.size > 1) Btn({
-                env.ask(Question("Rolety", "Zamknąć wszystkie rolety w tej sekcji (${list.size})?", "Zamknij") { list.forEach { actions.send(Op.B, it.id) } })
-            }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
+            if (s == Section.SHUTTER && list.size > 1) Btn({ actions.closeAll(list) }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
         }
         val window = s == Section.SHUTTER && settings.shutterWindow && (settings.shutterHome || !env.main)
         val big = settings.bigTiles && (s == Section.SWITCH || s == Section.POWER || s == Section.VALVE)
@@ -146,7 +144,7 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
     val settings = env.settings
     val actions = env.actions
         when (s) {
-            Section.GATE -> GateTile(v, cell >= 300, settings.gateConfirm, actions, env.ask, env.details)
+            Section.GATE -> GateTile(v, cell >= 300, env)
             Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
@@ -171,38 +169,41 @@ private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) = Box(Modifie
 
 private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
 
+/** Brama, furtka albo drzwi: dziala caly kafelek, a pytanie zadaje [Asking]. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GateTile(v: ChannelView, roomy: Boolean, confirm: Boolean, actions: Actions, ask: (Question) -> Unit, details: (Int) -> Unit = {}) = TileBox(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (roomy) Box(Modifier.padding(top = 2.dp)) { KindIcon(v, if (v.online) colorOf(v.tone) else C.Mut) }
-        if (!roomy && !v.online) Box(Modifier.padding(top = 4.dp)) { OfflineMark() }
-        Txt(v.name, T.s20, modifier = Modifier.weight(1f).opens(v, details), lines = 2)
-        if (v.battery != null) Box(Modifier.padding(top = 7.dp)) { BatteryIcon(v.battery) }
-        val short = if (v.gate == Gate.PARTIAL) (if (v.func == 90) "uchylone" else "uchylona") else stateOf(v).lowercase()
-        Chip(short, colorOf(v.tone))
-    }
-    if (v.kind == Kind.GATE && v.gate == Gate.UNKNOWN) Txt("bez czujnika położenia", T.s16, C.Mut)
+private fun GateTile(v: ChannelView, roomy: Boolean, env: TileEnv) {
     val op = when {
         v.kind == Kind.LOCK || v.gate == Gate.CLOSED -> Op.A
         v.gate == Gate.OPEN -> Op.B
         else -> Op.HOLD                                      // stan nieznany albo brama w polowie: impuls
     }
-    fun impulse() {
-        if (confirm) ask(Question("Impuls", "Wysłać impuls do: ${v.name}?") { actions.send(Op.HOLD, v.id) }) else actions.send(Op.HOLD, v.id)
-    }
-    Btn(
-        onClick = {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Tile).frame(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null, 16)
+            .combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${v.name}", onLongClick = { env.details(v.id) }) { env.actions.send(op, v.id) }
+            .heightIn(min = 102.dp).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (roomy) Box(Modifier.padding(top = 2.dp)) { KindIcon(v, if (v.online) colorOf(v.tone) else C.Mut) }
+            if (!roomy && !v.online) Box(Modifier.padding(top = 4.dp)) { OfflineMark() }
+            Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 2)
+            PartIcons(v, env.details)
+            if (v.battery != null) Box(Modifier.padding(top = 7.dp)) { BatteryIcon(v.battery) }
+            val short = if (v.gate == Gate.PARTIAL) (if (v.func == 90) "uchylone" else "uchylona") else stateOf(v).lowercase()
+            Chip(short, colorOf(v.tone))
+        }
+        if (v.online) Txt(
             when {
-                op == Op.HOLD -> impulse()
-                op == Op.A && confirm -> ask(Question("Otwarcie", "Otworzyć: ${v.name}?", "Otwórz") { actions.send(Op.A, v.id) })
-                else -> actions.send(op, v.id)
-            }
-        },
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        text = if (op == Op.A) "Otwórz" else if (op == Op.B) "Zamknij" else "Impuls",
-        enabled = v.online,
-        onLongClick = if (v.kind == Kind.GATE) ({ impulse() }) else null,
-    )
+                v.kind == Kind.GATE && v.gate == Gate.UNKNOWN -> "Bez czujnika. Dotknij: impuls"
+                op == Op.A -> "Dotknij, aby otworzyć"
+                op == Op.B -> "Dotknij, aby zamknąć"
+                else -> "Dotknij, aby wysłać impuls"
+            },
+            T.s16, C.Mut, lines = 1,
+        )
+    }
 }
 
 @Composable
@@ -291,7 +292,8 @@ private fun ShutterSmall(v: ChannelView, actions: Actions, details: (Int) -> Uni
     Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+        if (!v.online) OfflineMark()
+        Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f).opens(v, details), lines = 1)
         PartIcons(v, details)
         BatteryIcon(v.battery)
         Txt(if (!v.online) "offline" else v.level?.let { "$it%" } ?: "--", T.s16, C.Mut, lines = 1)
@@ -327,11 +329,11 @@ private fun SwitchTile(v: ChannelView, big: Boolean, tight: Boolean, env: TileEn
     val rgb = light?.color
     val glow = if (rgb != null && (light.glow ?: 0) > 0 && rgb != 0) Color(0xFF000000 or rgb.toLong()) else null
     val open = if (light != null) ({ env.lamp(v.id) }) else null
-    val hold = open ?: if (v.counter != null || v.parts.isNotEmpty()) ({ env.details(v.id) }) else null
+    val hold = open ?: { env.details(v.id) }
     val shape = RoundedCornerShape((if (big) 16 else 12).dp)
     val base = Modifier.fillMaxWidth().ring(shape).clip(shape).background(back).frame(color, if (big) 16 else 12)
-        .combinedClickable(enabled = v.online, role = Role.Button, onLongClick = hold) {
-            val warning = if (on) "" else valveWarning(v.valve)
+        .combinedClickable(role = Role.Button, onLongClick = hold) {
+            val warning = if (on || !v.online) "" else valveWarning(v.valve)
             if (warning.isEmpty()) env.actions.send(Op.HOLD, v.id)
             else env.ask(Question("Otworzyć: ${v.name}?", warning, "Otwórz") { env.actions.send(Op.A, v.id, 1) })
         }

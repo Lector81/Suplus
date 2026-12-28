@@ -145,7 +145,7 @@ class VoiceTest {
     private val scenes = listOf(Scene(1, "Dobranoc"), Scene(2, "Wyjście z domu"), Scene(3, "Kino domowe"), Scene(4, "Zamknij dom"), Scene(5, "Kino ogród"))
     private val groups = listOf(Group(1, 140, "Ogród i taras", setOf(10, 17)), Group(2, 110, "Rolety parter", setOf(6, 7)), Group(3, 20, "Bramy", setOf(1, 2)), Group(4, 140, "Strych", setOf(17)))
         .map { g -> groupView(g, views.associateBy { it.id }) }
-    private fun full(text: String, ask: Boolean = true) = VoiceParser(views, setOf(50), scenes, groups, ask).parse(text)
+    private fun full(text: String, ask: Boolean = true) = VoiceParser(views, setOf(50), scenes, groups, if (ask) Asks() else Asks().allOff()).parse(text)
     private fun s(id: Int, op: Op = Op.A) = listOf(VoiceCommand(op, id, subject = P.SUBJECT_SCENE))
     private fun g(id: Int, op: Op, param: Int = 0) = listOf(VoiceCommand(op, id, param, P.SUBJECT_GROUP))
 
@@ -167,7 +167,15 @@ class VoiceTest {
         assertEquals(VoiceReply.Run(g(1, Op.A)), full("włącz grupę ogród i taras"))
         assertEquals(VoiceReply.Run(g(2, Op.B)), full("zamknij grupę rolety parter"))
         assertEquals(VoiceReply.Run(g(2, Op.STOP)), full("zatrzymaj grupę rolety"))
-        assertEquals(g(3, Op.HOLD), assertIs<VoiceReply.Confirm>(full("otwórz grupę bramy")).commands)
+        // brama wjazdowa jest zamknieta, garaz otwarty: kazde polecenie trafia tylko do wlasciwej
+        assertEquals(VoiceReply.Confirm("Otworzyć: Brama wjazdowa?", listOf(VoiceCommand(Op.A, 1))), full("otwórz grupę bramy"))
+        assertEquals(VoiceReply.Run(listOf(VoiceCommand(Op.B, 2))), full("zamknij grupę bramy", ask = false))
+        val odd = groupView(Group(9, 20, "Wjazdy", setOf(1, 50)), views.associateBy { it.id })
+        fun odd(t: String, a: Asks = Asks()) = VoiceParser(views, emptySet(), emptyList(), listOf(odd), a).parse(t)
+        assertEquals("Otworzyć: Brama wjazdowa? Pominięte: Brama bez czujnika (bez czujnika).", (odd("otwórz grupę wjazdy") as VoiceReply.Confirm).question)
+        assertIs<VoiceReply.Unknown>(odd("zamknij grupę wjazdy"))
+        val blind = groupView(Group(9, 20, "Wjazdy", setOf(50)), views.associateBy { it.id })
+        assertEquals(g(9, Op.HOLD), assertIs<VoiceReply.Confirm>(VoiceParser(views, emptySet(), emptyList(), listOf(blind), Asks().allOff()).parse("zamknij grupę wjazdy")).commands)
         assertEquals(VoiceReply.Unknown("Grupa „Strych” jest offline."), full("włącz grupę strych"))
         for (x in listOf("grupa ogród", "otwórz grupę ogród", "włącz grupę piwnica")) assertIs<VoiceReply.Unknown>(full(x), x)
         assertEquals("Włączam grupę: Ogród i taras. Offline: Ogród.", answerTo(g(1, Op.A), views, scenes, groups))
@@ -183,4 +191,57 @@ class VoiceTest {
         assertEquals(listOf("", "Offline: A.", "Offline: A, B i C.", "Offline: 4 kanały.", "Offline: 5 kanałów."), listOf("", "A", "ABC", "ABCD", "ABCDE").map { x -> offlineList(x.map { "$it" }) })
         assertEquals("Kanał Ogród jest offline.", spoken(offlineText("Ogród")))
     }
+
+    @Test
+    fun potwierdzenia() {
+        fun p(t: String, a: Asks) = VoiceParser(views, setOf(50), scenes, groups, a).parse(t)
+        val off = Asks().allOff()
+        assertEquals(VoiceReply.Run(listOf(VoiceCommand(Op.A, 1))), p("otwórz bramę wjazdową", off))
+        assertIs<VoiceReply.Confirm>(p("otwórz bramę wjazdową", off.withOwn(P.SUBJECT_CHANNEL, 1, true)))
+        assertEquals(VoiceReply.Run(listOf(VoiceCommand(Op.A, 1))), p("otwórz bramę wjazdową", Asks().withOwn(P.SUBJECT_CHANNEL, 1, false)))
+        assertIs<VoiceReply.Confirm>(p("zamknij garaż", Asks().withOwn(P.SUBJECT_CHANNEL, 1, false)))
+        // gniazdko od pieca
+        val own = Asks().withOwn(P.SUBJECT_CHANNEL, 20, true)
+        assertEquals(VoiceReply.Confirm("Wyłączyć: Gniazdko biurko?", listOf(VoiceCommand(Op.B, 20))), p("wyłącz gniazdko biurko", own))
+        assertIs<VoiceReply.Run>(p("wyłącz ekspres", own))
+        assertEquals("Offline: Ogród.", assertIs<VoiceReply.Run>(p("zgaś wszystkie światła", off)).note)
+        assertIs<VoiceReply.Confirm>(p("zgaś wszystkie światła", off.withOwn(P.SUBJECT_CHANNEL, 12, true)))
+        assertIs<VoiceReply.Run>(p("zamknij wszystkie rolety", off))
+        // tego wylaczyc sie nie da: brama o nieznanym polozeniu i zawor po zalaniu
+        assertIs<VoiceReply.Confirm>(VoiceParser(views, asks = off).parse("zamknij bramę bez czujnika"))
+        val wet = viewsOf(listOf(SuplaChannel(30, 500, true, value = 1L or (1L shl 8), caption = "Zawór wody")), emptySet())
+        assertEquals(listOf(VoiceCommand(Op.A, 30, 1)), assertIs<VoiceReply.Confirm>(VoiceParser(wet, asks = off.withOwn(P.SUBJECT_CHANNEL, 30, false)).parse("otwórz zawór wody")).commands)
+        assertIs<VoiceReply.Unknown>(p("otwórz wszystkie bramy", off))
+    }
+
+    @Test
+    fun zapisPotwierdzen() {
+        assertEquals(Asks(), Asks.load(Asks().save()))
+        val a = Asks().withTouch(Ask.GATE, false).withTouch(Ask.LIGHT, true).withVoice(Ask.SCENE, false).withOwn(P.SUBJECT_CHANNEL, 20, true).withOwn(P.SUBJECT_SCENE, 3, false)
+        assertEquals(a, Asks.load(a.save()))
+        assertEquals(listOf(false, true, false, true), listOf(a.touch(Ask.GATE), a.touch(Ask.LIGHT), a.voice(Ask.SCENE), a.voice(Ask.GATE)))
+        assertEquals(Asks(), a.withTouch(Ask.GATE, true).withTouch(Ask.LIGHT, false).withVoice(Ask.SCENE, true).withOwn(P.SUBJECT_CHANNEL, 20, null).withOwn(P.SUBJECT_SCENE, 3, null))
+        assertTrue(Ask.entries.none { Asks().allOff().touch(it) || Asks().allOff().voice(it) })
+        assertEquals(Asks(), Asks.load("COS,;;1:x:1,2"))
+        assertEquals(Ask.GATE, askOf(950))
+    }
+
+    @Test
+    fun oknoPrzypisaneDoTermostatu() {
+        val list = listOf(
+            SuplaChannel(4, 420, true, value = hvac(2100), caption = "Salon", links = listOf(Assigned(60, 0))),
+            SuplaChannel(60, 230, true, true, value = 0, parentId = 4, caption = "Okno balkonowe"),
+        )
+        val v = viewsOf(list, emptySet())
+        val open = v.first { it.id == 60 }.event == Event.ON
+        val p = VoiceParser(v)
+        assertEquals(VoiceReply.Answer(if (open) "Otwarte: Okno balkonowe" else "Nic nie jest otwarte."), p.parse("co jest otwarte"))
+        assertTrue(open)
+        assertEquals("Okno balkonowe: otwarte", (p.parse("czy okno balkonowe jest otwarte") as VoiceReply.Answer).text)
+        assertEquals(VoiceReply.Answer("Nic nie jest otwarte."), VoiceParser(v, setOf(60)).parse("co jest otwarte"))
+    }
+
+    @Test
+    fun odmianaPowiadomien() = assertEquals(
+        listOf("Dwa nowe powiadomienia", "Cztery nowe powiadomienia", "5 nowych powiadomień", "12 nowych powiadomień", "23 nowe powiadomienia"), listOf(2, 4, 5, 12, 23).map(::newNotices))
 }

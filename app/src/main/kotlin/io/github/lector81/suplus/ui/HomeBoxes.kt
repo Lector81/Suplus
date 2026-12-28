@@ -227,8 +227,8 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, big: Bool
             Box(Modifier.weight(1f)) {
                 val v = x.channel
                 if (v != null) Look(env.settings, x.section, inner, env.main, own = big).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
-                x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions) }
-                x.group?.let { GroupTile(it, env.actions, env.ask, narrow = cell < 300) }
+                x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold) }
+                x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300) }
             }
         }
         repeat(line.columns - line.items.size) { Spacer(Modifier.weight(1f)) }
@@ -283,7 +283,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, en
             }
             val blinds = list.mapNotNull { it.channel }.filter { it.kind == Kind.SHUTTER }
             if (blinds.size > 1 && w > 500) Btn({
-                env.ask(Question("Rolety", "Zamknąć wszystkie rolety w tym boksie (${blinds.size})?", "Zamknij") { blinds.forEach { env.actions.send(Op.B, it.id) } })
+                env.actions.closeAll(blinds)
             }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
         }
         Spacer(Modifier.height(10.dp))

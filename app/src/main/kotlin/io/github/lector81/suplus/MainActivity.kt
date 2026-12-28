@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings as SystemSettings
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private var lastEvent = SystemClock.elapsedRealtime()     // jak lastTouch, ale bez podtrzymania przez trwajacy ruch
     private var swallow = false
     private var swallowKey = false
+    private var afterConsent: ((Settings) -> Settings)? = null  // czeka na powrot z ustawien Androida
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,7 +104,7 @@ class MainActivity : ComponentActivity() {
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
                     voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup,
-                    canAutostart = SystemSettings.canDrawOverlays(this), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
+                    canAutostart = canOpen(), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),
                 actions,
             )
@@ -120,7 +123,7 @@ class MainActivity : ComponentActivity() {
         if (ok) panel.store.update { it.copy(camera = true) } else panel.say("Bez zgody na kamerę panel nie zobaczy ruchu. Zgodę włączysz w ustawieniach Androida.")
     }
 
-    private val actions = object : Actions {
+    internal val actions = object : Actions {
         override fun enableCamera() = askCamera.launch(Manifest.permission.CAMERA)
         override fun enableWakeWord() {
             if (hasMicrophone(this@MainActivity)) askWake.launch(Manifest.permission.RECORD_AUDIO)
@@ -154,11 +157,27 @@ class MainActivity : ComponentActivity() {
         }
         override fun findCity(name: String) = panel.weather.find(name)
         override fun installUpdate() = panel.updater.install()
-        override fun allowAutostart() {
-            // Android pozwala otworzyc aplikacje po starcie tylko z tym uprawnieniem
-            val i = Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            runCatching { startActivity(i) }.onFailure { panel.say("Włącz w ustawieniach Androida: wyświetlanie nad innymi aplikacjami.") }
+        override fun withOverlay(f: (Settings) -> Settings) {
+            if (canOpen()) return panel.store.update(f)
+            afterConsent = f
+            if (!openConsent()) {
+                afterConsent = null
+                panel.say("Włącz w ustawieniach Androida: wyświetlanie nad innymi aplikacjami.")
+            }
         }
+    }
+
+    /** Od Androida 10 aplikacja moze sama wyjsc na ekran tylko z ta zgoda. */
+    private fun canOpen() = Build.VERSION.SDK_INT < 29 || SystemSettings.canDrawOverlays(this)
+
+    /** Android 11+ zamiast zgody dla tej aplikacji pokazuje liste wszystkich, dlatego tam otwiera sie strona Suplusa. */
+    private fun openConsent(): Boolean {
+        val uri = Uri.parse("package:$packageName")
+        val key = ":settings:fragment_args_key"               // Ustawienia przewijaja do tej pozycji, a gdy tego nie znaja, pomijaja
+        val page = Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+            .putExtra(key, "system_alert_window").putExtra(":settings:show_fragment_args", bundleOf(key to "system_alert_window"))
+        val list = Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, uri)
+        return (if (Build.VERSION.SDK_INT >= 30) listOf(page, list) else listOf(list)).any { runCatching { startActivity(it) }.isSuccess }
     }
 
     override fun onStart() {
@@ -170,6 +189,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         panel.front(true)
+        // autostart zapisany wczesniej bez zgody nie wlacza sie przy okazji
+        afterConsent?.let { if (canOpen()) panel.store.update { s -> it(s.copy(autostart = false)) } else panel.say("Bez tej zgody Suplus nie otworzy się sam.") }
+        afterConsent = null
     }
 
     override fun onPause() {
@@ -253,8 +275,9 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val store = SettingsStore(context)
-        val reopen = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && store.takeReopen()
-        if (!store.value.autostart && !reopen) return
+        val s = store.value
+        val open = if (intent.action == Intent.ACTION_BOOT_COMPLETED) s.autostart else (store.takeReopen() || s.autostart) && s.reopen
+        if (!open) return
         runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Log.w("Suplus", "autostart", it) }
     }

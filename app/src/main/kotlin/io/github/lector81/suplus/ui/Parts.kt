@@ -37,7 +37,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.Kind
+import io.github.lector81.suplus.core.Op
+import io.github.lector81.suplus.core.P
+import io.github.lector81.suplus.core.askOf
 import io.github.lector81.suplus.core.Part
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.fmt
@@ -82,9 +87,12 @@ internal fun PartIcon(p: Part, size: Int = 20) {
     ) { Icon(Icons.of(p.func), null, Modifier.height(size.dp).widthIn(max = (size + 2).dp), tint = color) }
 }
 
-/** Dotkniecie nazwy tez otwiera szczegoly. Pilot trafia w same ikony. */
-internal fun Modifier.opens(v: ChannelView, open: (Int) -> Unit): Modifier =
-    if (v.parts.isEmpty()) this else pointerInput(v.id) { detectTapGestures { open(v.id) } }
+/** Dotkniecie nazwy otwiera szczegoly, a przytrzymanie takze ustawienia kanalu, ktorym mozna sterowac. Pilot trafia w same ikony. */
+internal fun Modifier.opens(v: ChannelView, open: (Int) -> Unit): Modifier {
+    val parts = v.parts.isNotEmpty()
+    if (!parts && v.kind == Kind.READONLY) return this
+    return pointerInput(v.id, parts) { detectTapGestures(onLongPress = { open(v.id) }, onTap = { if (parts) open(v.id) }) }
+}
 
 /** Same ikony, np. przy rolecie albo zaworze. */
 @Composable
@@ -142,15 +150,15 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
     }
 }
 
-/** Wszystko, co jest przypisane do kanalu: pelne nazwy, stany i baterie. */
+/** Okno po przytrzymaniu: wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun PartsBox(v: ChannelView, close: () -> Unit) = Shade(close) {
+internal fun PartsBox(v: ChannelView, asks: Asks, actions: Asking, close: () -> Unit) = Shade(close) {
     Column(
         Modifier.width(640.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Txt(v.name, T.s24, lines = 2)
-        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (v.counter != null || v.parts.isNotEmpty()) Column(Modifier.heightIn(max = if (v.kind == Kind.READONLY) 460.dp else 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (v.counter != null) {
                 val m = v.meter
                 Value("Stan licznika", v.counter.orEmpty())
@@ -176,7 +184,10 @@ internal fun PartsBox(v: ChannelView, close: () -> Unit) = Shade(close) {
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
         }
-        Btn(close, Modifier.fillMaxWidth().height(60.dp), "Zamknij", style = T.s24)
+        askOf(v.func)?.let { AskChoice(asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
+        // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
+        if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
+        Btn(close, Modifier.fillMaxWidth().height(60.dp), "Gotowe", style = T.s24)
     }
 }
 

@@ -22,6 +22,16 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.11
+- **Bramy, furtki i drzwi:** dotykasz całego kafelka i potwierdzasz w oknie, także przy zamykaniu. W tym samym oknie jest impuls, wcześniej ukryty pod przytrzymaniem.
+- **Grupy bram:** okno pokazuje stan każdej bramy oraz „Zamknij otwarte” i „Otwórz zamknięte”. Polecenie dostają tylko te bramy, których dotyczy, także głosem.
+- **Panel → Potwierdzenia:** wybierasz, o co panel pyta przed wykonaniem, osobno dla dotyku i głosu, dla każdego rodzaju kanałów, grup i scen.
+- **Wyjątki dla pojedynczych kafelków:** przytrzymaj kafelek lub jego nazwę i wybierz „Zawsze pytaj” albo „Nie pytaj”, np. dla gniazdka od pieca.
+- **„Co jest otwarte”** obejmuje też okna przypisane do termostatów i rolet.
+- **Powrót na ekran po aktualizacji:** osobny przełącznik w Panel → Ekran i dźwięk. Pokazuje, że potrzebna jest zgoda Androida „Wyświetlanie nad innymi aplikacjami”, i otwiera właściwe ustawienia. Autor: [Goral64](https://github.com/Goral64), dziękujemy!
+- Powiadomienia czytane na głos mają poprawną odmianę: „Dwa nowe powiadomienia”.
+- Zamykanie i otwieranie zaworów dotykiem też pyta. Możesz to wyłączyć w Potwierdzeniach.
+
 ## 0.5.10
 - **Sceny i grupy głosem:** „uruchom scenę dobranoc”, „przerwij scenę dobranoc”, „włącz grupę ogród”. Przed uruchomieniem sceny panel pyta o potwierdzenie, co można wyłączyć w Panel → Głos.
 - **Urządzenie offline:** gdy polecenie do niego nie dotrze, na ekranie jest „Kanał „Lampa” jest offline.”, a przy kafelku pomarańczowy wykrzyknik. Po poleceniu głosowym panel mówi to na głos, jeśli ma włączone odpowiedzi.

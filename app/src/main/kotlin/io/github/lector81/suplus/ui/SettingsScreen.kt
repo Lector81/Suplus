@@ -61,6 +61,9 @@ import io.github.lector81.suplus.CitySearch
 import io.github.lector81.suplus.SpeechStatus
 import io.github.lector81.suplus.UpdateState
 import io.github.lector81.suplus.core.BoxItem
+import io.github.lector81.suplus.core.Ask
+import io.github.lector81.suplus.core.Asks
+import io.github.lector81.suplus.core.P
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.sectionOf
@@ -87,7 +90,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-enum class Page(val title: String) { STATUS("Stan"), CHANNELS("Kanały"), DISPLAY("Ekran i dźwięk"), VOICE("Głos"), WARNING("Ostrzeżenia"), NOTICES("Powiadomienia"), ACCOUNT("Konto SUPLA") }
+enum class Page(val title: String) { STATUS("Stan"), CHANNELS("Kanały"), DISPLAY("Ekran i dźwięk"), VOICE("Głos"), CONFIRM("Potwierdzenia"), WARNING("Ostrzeżenia"), NOTICES("Powiadomienia"), ACCOUNT("Konto SUPLA") }
 
 private val DIM = listOf(0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600)
 
@@ -100,7 +103,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (p in Page.entries) Btn(
                 { page = p }, Modifier.height(48.dp), p.title, style = T.s16,
-                bg = if (p == page) C.Acc else C.Card, fg = if (p == page) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 20.dp),
+                bg = if (p == page) C.Acc else C.Card, fg = if (p == page) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 14.dp),
             )
         }
         if (page == Page.CHANNELS) ChannelsPage(ui, actions)
@@ -111,6 +114,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
                 Page.DISPLAY -> DisplayPage(ui, actions, onPick, onArrange, ask)
                 Page.WARNING -> WarningPage(ui, actions)
                 Page.VOICE -> VoicePage(ui, actions)
+                Page.CONFIRM -> ConfirmPage(ui, actions, ask)
                 Page.ACCOUNT -> AccountPage(ui, actions, ask)
                 Page.CHANNELS, Page.NOTICES -> Unit
             }
@@ -252,11 +256,13 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
         }
         Txt("Czas bez dotykania, z każdej zakładki oprócz Panel.", T.s16, C.Mut)
         Switch("Pełny ekran", s.fullscreen, "Ukrywa paski Androida. Wysuniesz je, przeciągając od krawędzi.") { v -> actions.change { it.copy(fullscreen = v) } }
-        Switch("Uruchamiaj po włączeniu tabletu", s.autostart, if (s.autostart && !ui.canAutostart) "Android wymaga jeszcze zgody na wyświetlanie nad innymi aplikacjami." else "") { v ->
-            actions.change { it.copy(autostart = v) }
-            if (v && !ui.canAutostart) actions.allowAutostart()
+        val ask = if (ui.canAutostart) "" else "Wymaga zgody Androida: Wyświetlanie nad innymi aplikacjami."
+        Switch("Uruchamiaj po włączeniu tabletu", s.autostart && ui.canAutostart, ask) { v ->
+            if (v) actions.withOverlay { it.copy(autostart = true, reopen = true) } else actions.change { it.copy(autostart = false) }
         }
-        Switch("Pytaj przed otwarciem bramy", s.gateConfirm, "Dotyczy też furtek, drzwi i impulsu.") { v -> actions.change { it.copy(gateConfirm = v) } }
+        Switch("Wracaj na ekran po aktualizacji", s.reopen && ui.canAutostart, ask) { v ->
+            if (v) actions.withOverlay { it.copy(reopen = true) } else actions.change { it.copy(reopen = false) }
+        }
     }
     if (ui.battery != null) ChargeCard(ui, actions)
     Card("TERMOSTATY") {
@@ -467,18 +473,57 @@ private fun VoicePage(ui: UiState, actions: Actions) {
     Card("ODPOWIEDZI") {
         Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”, i czyta odpowiedzi na pytania.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)
-        Switch("Pytaj przed uruchomieniem sceny", s.sceneAsk, "Scena może otworzyć bramę albo drzwi, a panel nie wie, co w niej jest.") { v -> actions.change { it.copy(sceneAsk = v) } }
     }
     Card("CO MOŻNA POWIEDZIEĆ") {
         for (x in listOf(
             "Światła i gniazdka: „zapal światło w salonie”, „wyłącz ekspres”, „zgaś wszystkie światła”",
             "Rolety: „zamknij roletę w kuchni”, „ustaw rolety na 40 procent”, „stop roleta salon”",
             "Ogrzewanie: „ustaw 21 stopni w sypialni”, „cieplej w salonie”",
-            "Bramy: „otwórz bramę wjazdową”, „zamknij garaż”. Zawsze pytają o potwierdzenie na ekranie.",
+            "Bramy: „otwórz bramę wjazdową”, „zamknij garaż”, „zamknij grupę bramy”. O co panel pyta, ustawisz w Potwierdzeniach.",
             "Sceny i grupy: „uruchom scenę dobranoc”, „przerwij scenę dobranoc”, „włącz grupę ogród”",
             "Pytania: „co jest otwarte”, „jaka jest temperatura w salonie”, „czy brama jest zamknięta”",
         )) Txt(x, T.s20)
         Txt("Używaj nazw kanałów z SUPLA. Gdy panel nie jest pewien, pyta albo nic nie robi.", T.s16, C.Mut)
+    }
+}
+
+/** O co panel pyta przed wykonaniem polecenia: rodzaje i wyjatki. */
+@Composable
+private fun ConfirmPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) {
+    val asks = ui.settings.asks
+    fun set(f: (Asks) -> Asks) = actions.change { it.copy(asks = f(it.asks)) }
+    Card("PYTAJ PRZED WYKONANIEM") {
+        val w = Modifier.width(76.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Txt("Każdy kafelek możesz ustawić inaczej: przytrzymaj jego nazwę.", T.s16, C.Mut, Modifier.weight(1f))
+            Txt("Dotyk", T.s16, C.Mut, w, lines = 1, align = TextAlign.Center)
+            Txt("Głos", T.s16, C.Mut, w, lines = 1, align = TextAlign.Center)
+        }
+        for (t in Ask.entries) Line(t.title, t.hint) {
+            Box(w, contentAlignment = Alignment.Center) { if (t.touch == null) Txt("–", T.s20, C.Mut) else Toggle(asks.touch(t), "${t.title}: dotyk") { on -> set { it.withTouch(t, on) } } }
+            Box(w, contentAlignment = Alignment.Center) { Toggle(asks.voice(t), "${t.title}: głos") { on -> set { it.withVoice(t, on) } } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Option("Wyłącz wszystkie", false) {
+                ask(Question("Wyłączyć wszystkie potwierdzenia?", "Przypadkowe dotknięcie od razu otworzy bramę albo drzwi. Głosem może to zrobić każdy, kogo tablet usłyszy, także telewizor albo ktoś za oknem.", "Wyłącz") { set { it.allOff() } })
+            }
+            Option("Przywróć domyślne", false) { set { it.copy(touchFlip = emptySet(), voiceFlip = emptySet()) } }
+        }
+    }
+    Card("WYJĄTKI") {
+        if (asks.own.isEmpty()) Txt("Nie ma wyjątków. Przytrzymaj nazwę kanału, grupy albo sceny i wybierz „Zawsze pytaj” lub „Nie pytaj”, np. dla gniazdka od pieca.", T.s16, C.Mut)
+        for ((key, on) in asks.own) {
+            val (subject, id) = key
+            val name = when (subject) {
+                P.SUBJECT_GROUP -> "Grupa: " + (ui.groups.firstOrNull { it.id == id }?.name ?: "$id")
+                P.SUBJECT_SCENE -> "Scena: " + (ui.scenes.firstOrNull { it.id == id }?.name ?: "$id")
+                else -> ui.channels.firstOrNull { it.id == id }?.name ?: "Kanał $id"
+            }
+            Line(name, if (on) "zawsze pyta" else "nie pyta") { Btn({ set { it.withOwn(subject, id, null) } }, Modifier.height(44.dp), "Usuń", label = "usuń wyjątek: $name", style = T.s16) }
+        }
+    }
+    Card("TU PANEL PYTA ZAWSZE") {
+        Txt("Zawór zamknięty po zalaniu, brama bez czujnika położenia sterowana głosem, polecenie głosowe, którego panel nie jest pewien, oraz usuwanie ustawień i historii.", T.s16, C.Mut)
     }
 }
 
