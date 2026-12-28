@@ -28,6 +28,8 @@ data class SuplaChannel(
     val links: List<Assigned> = emptyList(),
     /** Termostat podrzedny: ID glownego. Ma wlasna temperature i przyciski, wiec zostaje osobnym kafelkiem. */
     val masterId: Int = 0,
+    /** Urzadzenie umie wlaczyc albo wylaczyc kanal na czas. */
+    val timer: Boolean = false,
     /** Zawor na zwyklym przekazniku (typ kanalu, a nie funkcja): value jest juz przeliczone na znaczenie prawdziwego zaworu. */
     val relayValve: Boolean = false,
     val battery: Battery? = null,
@@ -478,6 +480,14 @@ data class ChannelView(
     val valve: ValveAlert = ValveAlert.NONE,
     val room: Room? = null,
     val parts: List<Part> = emptyList(),
+    /** Stan licznika przypisanego do wlacznika, np. "123,45 kWh". */
+    val counter: String? = null,
+    val timer: Boolean = false,
+    /** Termostat: otwarcie glowicy w procentach, gdy urzadzenie je podaje. */
+    val opening: Int? = null,
+    /** Kanal przypisany do innego, ale z wlasnymi ostrzezeniami i powiadomieniami. */
+    val watchable: Boolean = false,
+    val owner: String? = null,
     /** Nazwa termostatu glownego, gdy ten jest podrzedny. */
     val master: String? = null,
 )
@@ -488,7 +498,9 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
     val kind = kindOf(c.func)
     val (text, tone) = stateText(c, invert)
     val measured = if (kind == Kind.HVAC && c.thermoId != 0) find(c.thermoId) ?: c else c
-    val meter = c.meter ?: if (c.meterId == 0) null else find(c.meterId)?.takeIf { it.online }?.meter
+    val counter = if (c.meterId == 0) null else find(c.meterId)?.takeIf { it.online }
+    val meter = c.meter ?: counter?.meter
+    val owner = if (c.parentId == 0) null else find(c.parentId)
     return ChannelView(
         id = c.id, func = c.func, kind = kind,
         name = c.caption.ifBlank { funcName(c.func) },
@@ -502,6 +514,10 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         battery = c.battery ?: measured.battery ?: sensorBattery,
         meter = if (c.online) meter else null,
         light = lightOf(c),
+        counter = counter?.takeIf { c.online }?.let { stateText(it, false).first }?.ifEmpty { null },
+        timer = c.timer,
+        opening = if (kind == Kind.HVAC && c.online && c.byte(0) in 3..102) c.byte(0) - 2 else null,
+        watchable = watchable(c, owner), owner = owner?.let { it.caption.ifBlank { funcName(it.func) } },
         valve = valveAlert(c),
         room = if (c.locationId == 0) null else Room(c.locationId, c.location.ifBlank { "Lokalizacja ${c.locationId}" }),
         old = if (reading == null || hasReading(c)) null else {
@@ -517,6 +533,17 @@ fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Rea
     val sensors = list.filter { it.parentId != 0 && it.battery != null }.groupBy { it.parentId }
         .mapValues { (_, l) -> l.mapNotNull { it.battery }.minBy { if (it.low) -1 else it.level ?: 100 } }
     return withParts(list, list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] } })
+}
+
+/** Czujnik przypisany np. do termostatu powiadamia sam; przy bramie i drzwiach robi to brama. */
+fun watchable(c: SuplaChannel, owner: SuplaChannel?): Boolean =
+    c.parentId != 0 && kindOf(c.func) == Kind.READONLY && canInvert(c.func) && owner != null && kindOf(owner.func).let { it != Kind.GATE && it != Kind.LOCK }
+
+/** Pomiar przy wlaczniku, od najwazniejszego: stan licznika, moc, a przy jednej fazie napiecie i prad. */
+fun counterTexts(v: ChannelView): List<String> {
+    if (v.kind != Kind.SWITCH) return emptyList()
+    val p = v.meter?.phases?.singleOrNull()
+    return listOfNotNull(v.counter, v.meter?.power?.let { powerText(it) }, p?.volts?.let { fmt("%.0f V", it) }, p?.amps?.let { fmt("%.2f A", it) })
 }
 
 /** Moc do pokazania: "7,4 W", "1250 W", "12,3 kW". */

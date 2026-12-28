@@ -116,7 +116,7 @@ class EkranyTest {
         SuplaChannel(16, 180, true, value = 0, caption = "Podjazd"),
         SuplaChannel(17, 45, true, value = humTemp(-2400, 86000), caption = "Taras"),
         SuplaChannel(18, 500, true, value = 1, caption = "Zawór wody"),
-        SuplaChannel(19, 130, true, value = 1, caption = "Gniazdko biurko"),
+        SuplaChannel(19, 130, true, value = 1, caption = "Gniazdko biurko", timer = true),
         SuplaChannel(20, 130, true, value = 0, caption = "Gniazdko TV"),
         SuplaChannel(21, 960, true, value = 0, caption = "Pompa obiegowa"),
         SuplaChannel(22, 40, false, caption = "Piwnica", battery = Battery(8, false)),
@@ -144,9 +144,10 @@ class EkranyTest {
     private val at = LocalDateTime.of(2026, 12, 21, 14, 32).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     private val views = viewsOf(raw, emptySet(), mapOf(22 to Reading(8.5.toRawBits(), at)))
     private val sent = ArrayList<String>()
+    private var changed: Settings? = null
     private val actions = object : Actions {
         override fun send(op: Op, id: Int, param: Int) { sent += "$op $id $param" }
-        override fun change(f: (Settings) -> Settings) = Unit
+        override fun change(f: (Settings) -> Settings) { changed = f(Settings(chargeSocket = 19)) }
         override fun connect(email: String, server: String, password: String) = Unit
         override fun acceptCertificate() = Unit
         override fun erase() = Unit
@@ -310,9 +311,68 @@ class EkranyTest {
     fun mocGniazdka() {
         val list = raw.map { if (it.id == 19) it.copy(meterId = 36) else if (it.id == 20) it.copy(meterId = 37) else it }
         show(state.copy(channels = viewsOf(list, emptySet())), Tab.POWER)
-        rule.onNodeWithText("Wł. 37 W").assertIsDisplayed()
-        rule.onNodeWithText("1922 W", substring = true).assertDoesNotExist()        // wylaczone gniazdko nie pokazuje mocy
+        rule.onNodeWithText("123,45 kWh").assertIsDisplayed()
+        rule.onNodeWithText(" · 37 W").assertIsDisplayed()
         shot("ekran-moc-gniazdka")
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithText("Napięcie").assertIsDisplayed()
+        assertEquals(emptyList<String>(), sent)
+        shot("okno-licznika")
+    }
+
+    @Test fun mocGniazdkaDuze() { show(big.copy(channels = viewsOf(raw.map { if (it.id == 19) it.copy(meterId = 36) else it }, emptySet())), Tab.POWER); rule.onNodeWithText("123,45 kWh").assertIsDisplayed(); shot("ekran-moc-gniazdka-duze") }
+
+    /** Zadzialal czujnik zalania i ruchu, okno jest otwarte. */
+    private val alarms = viewsOf(raw.map { if (it.id == 10 || it.id == 11) it.copy(value = 1) else it }, emptySet(), mapOf(22 to Reading(8.5.toRawBits(), at)))
+    @Test fun czujnikiKafelki() { show(state.copy(channels = alarms), Tab.SENSORS); shot("ekran-czujniki-kafelki") }
+    @Test fun czujnikiGlowny() { show(state.copy(channels = alarms)); shot("ekran-czujniki-glowny") }
+
+    @Test
+    fun ochronaBaterii() {
+        val ui = set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true, "Ładowanie do 80%."))
+        show(ui, Tab.PANEL, Page.DISPLAY)
+        rule.onNodeWithText("Gniazdko z ładowarką tabletu").performScrollTo()
+        rule.onNodeWithText("co 0,1°").performScrollTo()
+        rule.onNodeWithText("Włącz przy 40%").assertIsDisplayed()
+        rule.onNodeWithText("Wyłącz przy 80%").assertIsDisplayed()
+        shot("panel-ochrona-baterii")
+        rule.onNodeWithText("Gniazdko biurko").performClick()
+        rule.onNodeWithText("Wyłączona").assertIsDisplayed()
+        rule.onNodeWithText("Gniazdko TV").assertDoesNotExist()                     // nie umie wylaczyc sie na czas
+        shot("panel-ochrona-lista")
+        rule.onNodeWithText("Wyłączona").performClick()
+        assertEquals(0, changed?.chargeSocket)
+        rule.onNodeWithText("Wyłączona").assertDoesNotExist()
+    }
+
+    @Test
+    fun suwakLadowania() {
+        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.DISPLAY)
+        rule.onNodeWithText("co 0,1°").performScrollTo()
+        // lewy uchwyt pchany za prawy zatrzymuje sie 10% przed nim
+        rule.onNodeWithContentDescription("progi ładowania").performTouchInput { swipe(Offset(width * 20f / 75, centerY), Offset(width * 0.98f, centerY), 400) }
+        rule.waitForIdle()
+        assertEquals(70 to 80, changed?.let { it.chargeLow to it.chargeHigh })
+    }
+    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.DISPLAY); rule.onNodeWithText("Gniazdko z ładowarką tabletu").assertDoesNotExist() }
+
+    @Test
+    fun termostatDokladniej() {
+        val head = raw.map { if (it.id == 3) it.copy(value = it.value and 0xFFL.inv() or 17L) else it }
+        show(set { copy(fineStep = true) }.copy(channels = viewsOf(head, emptySet())), Tab.CLIMATE)
+        rule.onNodeWithText("Grzeje 15%").assertIsDisplayed()
+        rule.onAllNodesWithText("+")[0].performClick()
+        rule.onNodeWithText("22,1°").assertIsDisplayed()
+        shot("ekran-termostat-procent")
+    }
+
+    @Test
+    fun przypisanyCzujnikWKanalach() {
+        show(linkedUi.copy(channels = viewsOf(linked.map { if (it.id == 9) it.copy(parentId = 3) else it }, emptySet())), Tab.PANEL, Page.CHANNELS)
+        rule.onNodeWithText("Szukaj kanału, sceny lub grupy").performTextInput("okno kuchnia")
+        rule.onNodeWithText("Przypisany do: Salon. Widać go na tamtym kafelku.").assertIsDisplayed()
+        rule.onNodeWithText("Ostrzegaj").assertIsDisplayed()
+        rule.onNodeWithText("Ukryj").assertDoesNotExist()
     }
 
     @Test fun ostatnieZamkniecie() { show(state.copy(lastExit = "za mało pamięci, 27.12 21:40"), Tab.PANEL); rule.onNodeWithText("Ostatnie zamknięcie: za mało pamięci, 27.12 21:40").assertExists() }

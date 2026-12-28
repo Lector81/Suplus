@@ -35,6 +35,7 @@ object P {
     const val SCENE_PACK = 900
     const val SCENE_STATE_PACK = 910
     const val EXECUTE_ACTION = 1000
+    const val TIMER_ARM = 800
     const val GET_CHANNEL_CONFIG = 1200
     const val CHANNEL_CONFIG = 1210
     const val ACTION_RESULT = 1020
@@ -77,6 +78,7 @@ object P {
     const val RELATION_PUMP = 22
     const val RELATION_MAIN_THERMOMETER = 4
     const val TYPE_RELAY = 2900
+    const val FLAG_TIMER = 0x01000000                         // kanal umie wlaczyc albo wylaczyc sie na czas
     const val FUNC_ACTION_TRIGGER = 700
     const val SUBV_SENSOR = 1
 }

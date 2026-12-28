@@ -38,6 +38,7 @@ import io.github.lector81.suplus.core.VoiceCommand
 import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.WakeUp
+import io.github.lector81.suplus.core.Charger
 import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
@@ -290,6 +291,40 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         listener = this,
     )
 
+    // ---- ochrona baterii tabletu ----
+    private val batteryState = MutableStateFlow(readBattery(app))
+    val battery: StateFlow<TabletBattery?> get() = batteryState
+    private var charger = Charger()
+    private var chargeId = 0
+
+    private fun chargeTick() {
+        val s = settings.value
+        if (chargeId != s.chargeSocket) {
+            releaseSocket()
+            chargeId = s.chargeSocket
+        }
+        val b = readBattery(app)
+        if (b == null || chargeId == 0) {
+            batteryState.value = b
+            return
+        }
+        val c = raw.value.firstOrNull { it.id == chargeId }?.takeIf { link.value.link == Link.OK && it.online && it.timer }
+        when (val step = charger.tick(b.level, b.plugged, c?.let { it.value and 255 != 0L }, s.chargeLow, s.chargeHigh, SystemClock.elapsedRealtime())) {
+            Charger.Step.NONE -> Unit
+            else -> client.socket(chargeId, step.ms)
+        }
+        batteryState.value = b.copy(guard = charger.text)
+        charger.takeAlert()?.let { announce(listOf(Notice(System.currentTimeMillis(), chargeId, 130, "Bateria tabletu", it, alarm = true))) }
+    }
+
+    /** Ochrona konczy prace: prad wraca od razu, a nie dopiero po czasie ustawionym w gniazdku. */
+    private fun releaseSocket(): Boolean {
+        val off = chargeId != 0 && charger.resting
+        if (off) client.socket(chargeId, 0)
+        charger = Charger()
+        return off
+    }
+
     private var ticker: Job? = null
     private var stopping: Job? = null
     private val openWarn = OpenWarn()
@@ -318,8 +353,10 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         if (ticker == null) ticker = scope.launch {
             var checked = 0L
             var saved = SystemClock.elapsedRealtime()
+            var second = 0
             while (true) {
                 warnTick()
+                if (second++ % 5 == 0) chargeTick()
                 weather.tick()
                 val now = SystemClock.elapsedRealtime()
                 if (settings.value.checkUpdates && settings.value.setupDone && (checked == 0L || now - checked > 6 * 3600_000L)) {
@@ -349,6 +386,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             ticker = null
             sound.stop()
             speech.shutdown()
+            if (releaseSocket()) delay(1500)                 // polecenie musi zdazyc wyjsc
             client.stop()
         }
     }

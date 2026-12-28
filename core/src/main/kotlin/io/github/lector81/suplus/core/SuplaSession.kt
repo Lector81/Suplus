@@ -149,6 +149,13 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
         })
     }
 
+    /** Wlacza albo wylacza na podany czas; potem urzadzenie samo wraca do poprzedniego stanu, takze bez lacznosci. */
+    fun timer(channelId: Int, on: Boolean, ms: Int) = call(P.TIMER_ARM, body(9) {
+        putInt(channelId)
+        putInt(ms)
+        put(if (on) 1 else 0)
+    })
+
     /** Prosi o ustawienia kanalu: jednostke i dokladnosc. Serwer odpowiada pakietem CHANNEL_CONFIG. */
     private fun askConfig(channelId: Int) = call(P.GET_CHANNEL_CONFIG, body(9) {
         putInt(channelId)
@@ -279,7 +286,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val func = d.int.let { if (it == P.FUNC_ACTION_TRIGGER) 0 else it }   // wyzwalacz akcji nie ma stanu ani sterowania: ukryty jak kanal bez funkcji
             repeat(2) { d.int }                              // ikony
             d.int                                            // producent, produkt
-            if (e) { d.int; d.long } else d.int              // suma konfiguracji, flagi
+            val flags = if (e) { d.int; d.long } else d.int.toLong()   // przed flagami suma konfiguracji
             d.get()                                          // wersja protokolu urzadzenia
             val online = d.get().toInt()
             val value = d.long
@@ -307,6 +314,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 links = old?.links ?: emptyList(),
                 masterId = old?.masterId ?: 0,
                 relayValve = relayValve,
+                timer = flags and P.FLAG_TIMER.toLong() != 0L,
                 locationId = locationId,
             )
             if (isGeneral(func)) askConfig(id)

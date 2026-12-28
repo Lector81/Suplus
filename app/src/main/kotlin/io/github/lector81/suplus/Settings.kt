@@ -77,6 +77,10 @@ data class Settings(
     val saver: Int = 0,                                      // wygaszacz: 0 = brak, 1 = zegar, 2 = z pogoda, 3 = z prognoza
     val homeAfter: Int = 1,                                  // po tylu minutach bez dotyku wracaj na ekran glowny, 0 = nigdy
     val keepOn: Boolean = true,
+    val chargeSocket: Int = 0,                               // ochrona baterii: gniazdko z ladowarka, 0 = wylaczona
+    val chargeLow: Int = 40,
+    val chargeHigh: Int = 80,
+    val fineStep: Boolean = false,                           // termostat: przyciski zmieniaja o 0,1 zamiast 0,5 stopnia
     val fullscreen: Boolean = true,
     val autostart: Boolean = false,
 
@@ -188,6 +192,10 @@ class SettingsStore(context: Context) : PinStore {
             putInt("diml", s.dimLevel)
             putInt("saver", s.saver)
             putBoolean("keep", s.keepOn)
+            putInt("chid", s.chargeSocket)
+            putInt("chlo", s.chargeLow)
+            putInt("chhi", s.chargeHigh)
+            putBoolean("fine", s.fineStep)
             putBoolean("full", s.fullscreen)
             putBoolean("auto", s.autostart)
             putBoolean("swin", s.shutterWindow)
@@ -299,6 +307,10 @@ class SettingsStore(context: Context) : PinStore {
             dimLevel = prefs.getInt("diml", d.dimLevel).coerceIn(0, 100),
             saver = prefs.getInt("saver", d.saver).coerceIn(0, 3),
             keepOn = prefs.getBoolean("keep", d.keepOn),
+            chargeSocket = prefs.getInt("chid", 0),
+            chargeLow = prefs.getInt("chlo", d.chargeLow).coerceIn(20, 85),
+            chargeHigh = prefs.getInt("chhi", d.chargeHigh).coerceIn(30, 95),
+            fineStep = prefs.getBoolean("fine", d.fineStep),
             fullscreen = prefs.getBoolean("full", d.fullscreen),
             autostart = prefs.getBoolean("auto", d.autostart),
             shutterHome = prefs.getBoolean("swhome", d.shutterHome),

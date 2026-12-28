@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
             val away by panel.away.collectAsState()
             val speech by panel.speech.status.collectAsState()
             val weather by panel.weather.flow.collectAsState()
+            val battery by panel.battery.collectAsState()
             val cities by panel.weather.cities.collectAsState()
             val wake by panel.wake.collectAsState()
             val voice by panel.voiceState.collectAsState()
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 UiState(
                     settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
-                    blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit,
+                    blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
                     voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup,
                     canAutostart = SystemSettings.canDrawOverlays(this), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),

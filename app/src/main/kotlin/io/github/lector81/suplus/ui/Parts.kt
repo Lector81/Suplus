@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,8 @@ import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Part
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.fmt
+import io.github.lector81.suplus.core.phaseText
+import io.github.lector81.suplus.core.powerText
 
 /** Szary = spokoj, kolor = pracuje, jest otwarte albo alarmuje. */
 private fun partColor(p: Part): Color = when {
@@ -52,6 +55,16 @@ private fun partColor(p: Part): Color = when {
     else -> C.Orange
 }
 
+/** Pomaranczowy wykrzyknik w rogu ikony: brak lacznosci. Obwodka w kolorze kafelka oddziela go od ikony. */
+internal fun DrawScope.drawOffline() {
+    val u = 1.dp.toPx()
+    val x = size.width - 2 * u
+    val h = size.height
+    drawLine(C.Tile, Offset(x, h - 13 * u), Offset(x, h - u), 7 * u, StrokeCap.Round)
+    drawLine(C.Orange, Offset(x, h - 13 * u), Offset(x, h - 6 * u), 3 * u, StrokeCap.Round)
+    drawCircle(C.Orange, 1.8f * u, Offset(x, h - 1.5f * u))
+}
+
 /** Ikona przypisanego kanalu. Zostaje takze w spoczynku, a bez lacznosci ma wykrzyknik. */
 @Composable
 internal fun PartIcon(p: Part, size: Int = 20) {
@@ -59,15 +72,7 @@ internal fun PartIcon(p: Part, size: Int = 20) {
     Box(
         Modifier.size((size + 2).dp).semantics { contentDescription = "${p.name}: ${p.state.lowercase()}" }.drawWithContent {
             drawContent()
-            if (!p.online) {
-                val u = 1.dp.toPx()
-                val x = this.size.width - 2 * u
-                val h = this.size.height
-                // obwodka w kolorze kafelka oddziela wykrzyknik od ikony
-                drawLine(C.Tile, Offset(x, h - 13 * u), Offset(x, h - u), 7 * u, StrokeCap.Round)
-                drawLine(C.Orange, Offset(x, h - 13 * u), Offset(x, h - 6 * u), 3 * u, StrokeCap.Round)
-                drawCircle(C.Orange, 1.8f * u, Offset(x, h - 1.5f * u))
-            }
+            if (!p.online) drawOffline()
         },
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.of(p.func), null, Modifier.height(size.dp).widthIn(max = (size + 2).dp), tint = color) }
@@ -142,6 +147,21 @@ internal fun PartsBox(v: ChannelView, close: () -> Unit) = Shade(close) {
     ) {
         Txt(v.name, T.s24, lines = 2)
         Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (v.counter != null) {
+                val m = v.meter
+                Value("Stan licznika", v.counter.orEmpty())
+                m?.power?.let { Value("Moc", powerText(it)) }
+                val one = m?.phases?.singleOrNull()
+                if (one != null) {
+                    one.volts?.let { Value("Napięcie", fmt("%.0f V", it)) }
+                    one.amps?.let { Value("Natężenie", fmt("%.2f A", it)) }
+                } else for (p in m?.phases ?: emptyList()) Value("Faza L${p.number}", phaseText(p, true))
+                val given = m?.given
+                if (given != null && given > 0) {
+                    m.taken?.let { Value("Energia pobrana", fmt("%.2f kWh", it)) }
+                    Value("Energia oddana", fmt("%.2f kWh", given))
+                }
+            }
             for (p in v.parts) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 PartIcon(p, 24)
                 Column(Modifier.weight(1f)) {
@@ -154,6 +174,12 @@ internal fun PartsBox(v: ChannelView, close: () -> Unit) = Shade(close) {
         }
         Btn(close, Modifier.fillMaxWidth().height(60.dp), "Zamknij", style = T.s24)
     }
+}
+
+@Composable
+private fun Value(name: String, value: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Txt(name, T.s20, C.Mut, Modifier.weight(1f), lines = 1)
+    Txt(value, T.s20, lines = 1)
 }
 
 private fun describe(p: Part): String = when (p.role) {

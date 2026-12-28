@@ -69,6 +69,23 @@ class CzujnikiTest {
     }
 
     @Test
+    fun procentGlowicy() {
+        fun percent(on: Int) = viewsOf(listOf(SuplaChannel(1, 420, true, value = on.toLong() or (2L shl 8) or (5L shl 48))), emptySet()).single().opening
+        assertEquals(listOf(null, null, null, 15, 100), listOf(0, 1, 2, 17, 102).map(::percent))
+    }
+
+    @Test
+    fun czujnikPrzyTermostaciePowiadamia() {
+        fun list(open: Boolean, parent: Int) = listOf(SuplaChannel(1, parent, true, caption = "Salon"), SuplaChannel(2, 230, true, value = if (open) 0 else 1, caption = "Okno", parentId = 1))
+        val rules = NoticeRules({ it.id == 2 }, battery = false, offline = false)
+        fun texts(parent: Int) = Notices().let { n -> n.feed(list(false, parent), emptySet(), rules, 1); n.feed(list(true, parent), emptySet(), rules, 2).map { it.text } }
+        assertEquals(listOf("Otwarte."), texts(420))
+        assertEquals(emptyList(), texts(20))                                                   // przy bramie powiadamia brama
+        assertEquals(true to "Salon", viewsOf(list(true, 420), emptySet())[1].let { it.watchable to it.owner })
+        assertEquals(false, viewsOf(list(true, 20), emptySet())[1].watchable)
+    }
+
+    @Test
     fun wyzwalaczAkcjiJestUkryty() {
         channel(1, 700, 1, 0)
         channel(2, 60, 1, 0)
@@ -86,7 +103,7 @@ class CzujnikiTest {
         val list = s.channels.map { if (it.id == 2) it.copy(meter = Meter(412.0, emptyList())) else it }
         val views = viewsOf(list, emptySet()).associateBy { it.id }
         assertEquals(false, views.getValue(2).child)
-        assertEquals(412.0, views.getValue(1).meter?.power)
+        assertEquals(listOf("0,00 kWh", "412 W"), counterTexts(views.getValue(1)))
         assertEquals(listOf(2), channelsFor(Tab.SENSORS, views.values.toList(), emptyList(), emptySet()).map { it.id })
         assertNull(viewsOf(list.map { if (it.id == 2) it.copy(online = false) else it }, emptySet()).first { it.id == 1 }.meter)
         channel(1, 130, 1, 0)                                                                // nowa paczka kanalow nie gubi powiazania

@@ -64,6 +64,7 @@ import io.github.lector81.suplus.Settings
 import io.github.lector81.suplus.CitySearch
 import io.github.lector81.suplus.Weather
 import io.github.lector81.suplus.SpeechStatus
+import io.github.lector81.suplus.TabletBattery
 import io.github.lector81.suplus.UpdateState
 import io.github.lector81.suplus.VoiceState
 import io.github.lector81.suplus.Warning
@@ -106,6 +107,7 @@ data class UiState(
     val voice: VoiceState = VoiceState.Off,
     val canAutostart: Boolean = false,
     val lastExit: String = "",                               // dlaczego aplikacja zamknela sie ostatnim razem
+    val battery: TabletBattery? = null,                      // null = urzadzenie bez baterii
     val hasCamera: Boolean = false,                          // przednia kamera
     val weather: Weather? = null,
     val cities: CitySearch = CitySearch.Idle,
@@ -253,7 +255,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 }
                 details?.let { id ->
                     val v = ui.channels.firstOrNull { it.id == id }
-                    if (v != null && v.parts.isNotEmpty()) PartsBox(v) { details = null } else details = null
+                    if (v != null && (v.parts.isNotEmpty() || v.counter != null)) PartsBox(v) { details = null } else details = null
                 }
                 lamp?.let { id ->
                     val v = ui.channels.firstOrNull { it.id == id }

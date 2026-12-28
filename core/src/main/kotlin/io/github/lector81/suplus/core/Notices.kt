@@ -48,6 +48,7 @@ class Notices(saved: String = "") {
     fun feed(list: List<SuplaChannel>, inverted: Set<Int>, rules: NoticeRules, now: Long): List<Notice> {
         latest = list
         val out = ArrayList<Notice>()
+        val byId = list.associateBy { it.id }
         for (c in list) {
             if (c.func == 0) continue
             val m = memos.getOrPut(c.id) { Memo() }
@@ -65,8 +66,8 @@ class Notices(saved: String = "") {
             offlineSince.remove(c.id)
             m.gone = false
             limit(c, m, rules.limits[c.id])?.let { add(it) }
-            // czujnik przypisany do bramy lub termostatu jest czescia tamtego kanalu; zalanie jest wazne zawsze
-            if (c.parentId != 0 && c.func != 1000 || !canNotify(c.func)) continue
+            // czujnik przypisany do bramy jest czescia bramy; zalanie jest wazne zawsze
+            if (c.parentId != 0 && c.func != 1000 && !watchable(c, byId[c.parentId]) || !canNotify(c.func)) continue
             val on = rules.on(c)
             val before = m.event
             val event = eventOf(c, c.id in inverted).let { if (it == Event.PARTIAL) Event.ON else it }

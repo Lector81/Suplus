@@ -93,6 +93,7 @@ import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.Op
+import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Section
 import io.github.lector81.suplus.core.channelsFor
@@ -161,9 +162,8 @@ internal fun boxesOf(ui: UiState): List<HomeBox> {
 /** Przyblizona wysokosc kafelka, do dobrania wysokosci boksu. */
 private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.section) {
     Section.GATE -> if (v.kind == Kind.GATE && v.gate == Gate.UNKNOWN) 168 else 138
-    Section.HVAC -> 136
+    Section.HVAC -> 136 + if (v.parts.any { it.role != PartRole.MAIN }) 44 else 0
     Section.SHUTTER -> if (look.window) 276 else if (inner / look.columns < 420) 92 else 60
-    Section.SENSOR -> 44
     else -> if (look.big) 104 else 50
 }
 
@@ -190,7 +190,7 @@ private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean
         section == Section.SHUTTER -> if (inner >= 1000) 2 else 1
         else -> if (inner >= 1000) 3 else if (inner >= 480) 2 else 1
     }
-    val gap = if (section == Section.SENSOR) 0 else if (section in SMALL || section == Section.SHUTTER && !window) 10 else 12
+    val gap = if (section in SMALL || section == Section.SHUTTER && !window) 10 else 12
 }
 
 private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>): List<Shown> = box.items.mapNotNull { i ->

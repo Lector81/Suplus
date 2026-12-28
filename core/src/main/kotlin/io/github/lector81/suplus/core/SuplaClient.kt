@@ -53,6 +53,7 @@ class SuplaClient(
         class Data(val session: Int, val bytes: ByteArray) : Ev()
         class Closed(val session: Int) : Ev()
         class Command(val op: Op, val id: Int, val param: Int, val at: Long, val subject: Int = P.SUBJECT_CHANNEL) : Ev()
+        class Socket(val id: Int, val offMs: Int) : Ev()
         object Wake : Ev()
     }
 
@@ -103,6 +104,11 @@ class SuplaClient(
     }
 
     fun sendGroup(op: Op, id: Int, param: Int = 0) = sendTo(P.SUBJECT_GROUP, op, id, param)
+
+    /** Gniazdko z ladowarka tabletu, bez komunikatow: wylacza je na [offMs] milisekund, a przy 0 wlacza. */
+    fun socket(id: Int, offMs: Int) {
+        if (running) queue.offer(Ev.Socket(id, offMs))
+    }
 
     /** Uruchamia scene albo przerywa te, ktora trwa. */
     fun sendScene(id: Int, run: Boolean) = sendTo(P.SUBJECT_SCENE, if (run) Op.A else Op.STOP, id, 0)
@@ -217,6 +223,10 @@ class SuplaClient(
 
                 is Ev.Closed -> if (ev.session == no) return End("połączenie zamknięte przez serwer", -2, wasRegistered = registered)
                 is Ev.Command -> if (!registered) listener.onMessage("Komenda: brak połączenia z SUPLA") else if (now() - ev.at < 5000) command(s, ev)
+                is Ev.Socket -> if (registered) s.find(ev.id)?.takeIf { it.online && it.timer }?.let {
+                    if (ev.offMs > 0) s.timer(it.id, false, ev.offMs) else s.action(it.id, Action.TURN_ON)
+                }
+
                 is Ev.Wake, null -> Unit
             }
             when (s.state) {

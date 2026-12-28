@@ -22,6 +22,15 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.9
+- **Gniazdko z licznikiem w jednym miejscu:** na kafelku stan licznika, moc, napięcie i natężenie, a gdy się nie mieszczą, sam stan licznika. Przytrzymaj kafelek, aby zobaczyć wszystkie wartości.
+- **Czujniki mają własne kafelki**, jak inne kanały. Kolorowa ramka pokazuje, że czujnik zadziałał: zalanie na czerwono, otwarcie i ruch na pomarańczowo.
+- **Ochrona baterii tabletu (eksperymentalna):** Suplus włącza i wyłącza ładowanie przez gniazdko SUPLA, domyślnie między 40% a 80% (Panel → Ekran i dźwięk).
+  Gniazdko jest wyłączane tylko na czas, więc gdy aplikacja przestanie działać, ładowanie wróci samo. Potrzebne jest gniazdko, które to potrafi.
+- **Czujniki przypisane do termostatu**, rolety lub zaworu są znowu w Panel → Kanały i mogą ostrzegać oraz powiadamiać.
+- **Termostat** pokazuje procent otwarcia głowicy, jeśli ją podaje, np. „Grzeje 15%”.
+- **Zmiana temperatury co 0,1°** zamiast 0,5°, do wyboru w Panel → Ekran i dźwięk.
+
 ## 0.5.8
 - **Kanały przypisane do termostatu na jego kafelku:** pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Szara ikona to spoczynek, kolorowa praca lub otwarte okno, a pomarańczowy wykrzyknik brak łączności.
 - **Termostat podrzędny** ma własny kafelek zaraz za głównym.
