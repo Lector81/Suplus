@@ -2,7 +2,9 @@
 
 ## 0.5.14
 - **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.
-- **Dzień i noc w oknie rolety:** po zachodzie słońca za szybą widać księżyc i gwiazdy. Działa po wybraniu miasta w ustawieniach pogody.
+- **Pogoda za oknem rolety:** słońce albo księżyc, chmury, deszcz, śnieg, burza i mgła, takie jak w wybranym mieście. Wyłączysz ją obok wyglądu rolet.
+- **Rozpoznawanie mowy na telewizorach:** gdy urządzenie go odmówi, pojawi się komunikat zamiast zamknięcia aplikacji.
+- **Panel → Stan** pokazuje, na jakim etapie nasłuchu „OK Supla” aplikacja się zamknęła, także na Androidzie starszym niż 11.
 
 ## 0.5.13
 - **Zamykanie bramy z dwoma czujnikami:** Suplus zapamiętuje kolejność czujników i od razu mówi „Zamyka się”, także gdy brama była otwarta krótko. Wystarczy jedno pełne otwarcie po aktualizacji.

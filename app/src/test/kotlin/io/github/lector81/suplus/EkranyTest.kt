@@ -540,6 +540,24 @@ class EkranyTest {
     private val window = state.copy(settings = state.settings.copy(shutterWindow = true, favourites = emptyList()))
 
     @Test fun oknaZRoleta() { show(window.copy(channels = viewsOf(blinds, emptySet())), Tab.SHUTTERS); shot("ekran-rolety-okna") }
+    @Test
+    fun pogodaZaOknem() {
+        val v = viewsOf(listOf(SuplaChannel(1, 110, true, value = 12)), emptySet()).single()
+        val kinds = listOf("Słońce" to Weather(20.0, 0, true), "Chmury" to Weather(15.0, 2, true), "Pochmurno" to Weather(9.0, 3, true), "Deszcz" to Weather(8.0, 63, true), "Śnieg" to Weather(-2.0, 73, true), "Burza" to Weather(19.0, 95, true),
+            "Mgła" to Weather(3.0, 45, true), "Noc" to Weather(-4.0, 0, false), "Chmury w nocy" to Weather(2.0, 2, false), "Deszcz w nocy" to Weather(2.0, 61, false), "Śnieg w nocy" to Weather(-5.0, 73, false), "Bez miasta" to null)
+        rule.setContent {
+            Column(Modifier.background(C.Bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (row in kinds.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for ((name, w) in row) androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { io.github.lector81.suplus.ui.ShutterTile(v.copy(name = name), actions, w) }
+                }
+            }
+        }
+        shot("pogoda-za-oknem")
+    }
+    @Test fun wylaczonaPogodaZaOknem() {
+        show(window.copy(settings = window.settings.copy(windowWeather = false), channels = viewsOf(blinds, emptySet()), weather = Weather(-4.0, 73, false)), Tab.SHUTTERS)
+        shot("ekran-rolety-okna-bez-pogody")
+    }
     @Test fun oknaZRoletaNoca() { show(window.copy(channels = viewsOf(blinds, emptySet()), weather = Weather(-4.0, 0, false)), Tab.SHUTTERS); shot("ekran-rolety-okna-noc") }
     @Test fun glownyZOknami() { show(state.copy(settings = state.settings.copy(shutterWindow = true))); shot("ekran-glowny-okna") }
 

@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
+import io.github.lector81.suplus.Weather
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Op
 import kotlinx.coroutines.delay
@@ -74,7 +75,7 @@ internal fun ShutterButtons(v: ChannelView, actions: Actions) {
 
 /** Roleta jako okno, w ktorym przesuwa sie jej dolna krawedz. */
 @Composable
-internal fun ShutterTile(v: ChannelView, actions: Actions, day: Boolean = true, details: (Int) -> Unit = {}) = TileBox {
+internal fun ShutterTile(v: ChannelView, actions: Actions, weather: Weather? = null, details: (Int) -> Unit = {}) = TileBox {
     val p = rememberPosition(v.level)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!v.online) OfflineMark()
@@ -82,7 +83,7 @@ internal fun ShutterTile(v: ChannelView, actions: Actions, day: Boolean = true, 
         PartIcons(v, details)
         BatteryIcon(v.battery)
     }
-    ShutterWindow(v, p, day) {
+    ShutterWindow(v, p, weather) {
         p.target = it
         actions.send(Op.SET, v.id, it)
     }
@@ -95,7 +96,7 @@ internal fun ShutterTile(v: ChannelView, actions: Actions, day: Boolean = true, 
 private fun sideways(func: Int) = func == 930 || func == 940   // zaslona i zaluzja pionowa zamykaja sie od bokow
 
 @Composable
-private fun ShutterWindow(v: ChannelView, p: Position, day: Boolean, onSet: (Int) -> Unit) {
+private fun ShutterWindow(v: ChannelView, p: Position, weather: Weather?, onSet: (Int) -> Unit) {
     val side = sideways(v.func)
     val set by rememberUpdatedState(onSet)
     val touch = if (!v.online) Modifier else Modifier.pointerInput(side) {
@@ -139,31 +140,21 @@ private fun ShutterWindow(v: ChannelView, p: Position, day: Boolean, onSet: (Int
         },
     ) {
         val dim = if (v.online) 1f else 0.4f
-        backdrop(v.func, dim, day)
+        backdrop(v.func, dim, weather)
         cover(v.func, (shown ?: 0) / 100f, dim)
         if (v.online) handles(side, (shown ?: 0) / 100f)
         drawRoundRect(Color(0xFF3A4852), size = size, cornerRadius = CornerRadius(10.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
     }
 }
 
-/** Gwiazdy za oknem: polozenie w ulamkach szyby i promien w dp. */
-private val STARS = listOf(Triple(0.10f, 0.16f, 1.2f), Triple(0.24f, 0.31f, 0.9f), Triple(0.38f, 0.12f, 1.1f), Triple(0.17f, 0.56f, 0.9f), Triple(0.62f, 0.33f, 1f), Triple(0.92f, 0.54f, 1.1f), Triple(0.60f, 0.62f, 0.8f))
-
-/** To, co widac za roleta: szyba, a dla ekranu i bramy ciemne tlo. Dzien albo noc wedlug pogody dla wybranego miasta. */
-private fun DrawScope.backdrop(func: Int, dim: Float, day: Boolean) {
+/** To, co widac za roleta: szyba, a dla ekranu i bramy ciemne tlo. */
+private fun DrawScope.backdrop(func: Int, dim: Float, weather: Weather?) {
     if (func == 920 || func == 950) {
         drawRect(Color(0xFF11181D))
         return
     }
-    drawRect(Brush.verticalGradient(if (day) listOf(Color(0xFF5B8DB3), Color(0xFF9CC3DB)) else listOf(Color(0xFF0E1B30), Color(0xFF2B4565))), alpha = (if (day) 0.75f else 1f) * dim)
-    if (day) drawCircle(Color(0xFFF4E3A1), size.height * 0.09f, Offset(size.width * 0.78f, size.height * 0.24f), alpha = 0.8f * dim)
-    else {
-        for ((x, y, r) in STARS) drawCircle(Color.White, r.dp.toPx(), Offset(size.width * x, size.height * y), alpha = 0.7f * dim)
-        moon(size.width * 0.78f, size.height * 0.24f, size.height * 0.11f / 17f, Color(0xFFF4E3A1), dim)
-    }
-    val hill = size.height * 0.80f
-    drawOval(Color(if (day) 0xFF3E6B4F else 0xFF1D3A33), Offset(-size.width * 0.2f, hill), Size(size.width * 0.9f, size.height * 0.6f), alpha = dim)
-    drawOval(Color(if (day) 0xFF335A43 else 0xFF17302B), Offset(size.width * 0.35f, hill + size.height * 0.03f), Size(size.width, size.height * 0.6f), alpha = dim)
+    outside(weather)
+    if (dim < 1f) drawRect(C.Tile, alpha = 1f - dim)
     val bar = 5.dp.toPx()
     drawRect(Color(0xFF3A4852), Offset(size.width / 2 - bar / 2, 0f), Size(bar, size.height))
     if (func != 910) drawRect(Color(0xFF3A4852), Offset(0f, size.height * 0.42f), Size(size.width, bar * 0.8f))

@@ -267,6 +267,7 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit) {
             else "Złap dolną krawędź rolety i przesuń. Polecenie idzie po puszczeniu palca." + if (s.shutterHome) "" else " Na ekranie głównym zostaje pasek.",
             T.s16, C.Mut,
         )
+        if (s.shutterWindow) Switch("Pogoda za oknem", s.windowWeather, if (s.city.isEmpty()) "Wybierz miasto w ustawieniach pogody, inaczej zawsze świeci słońce." else "Słońce, księżyc, chmury, deszcz i śnieg w: ${s.city}.") { v -> actions.change { it.copy(windowWeather = v) } }
     }
     Card("DŹWIĘK") {
         Switch("Sygnały dźwiękowe", s.soundOn) { v -> actions.change { it.copy(soundOn = v) } }

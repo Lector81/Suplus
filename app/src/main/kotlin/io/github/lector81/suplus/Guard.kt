@@ -23,6 +23,36 @@ class Guard(private val context: Context) {
     @android.annotation.SuppressLint("ApplySharedPref")
     fun begin() { prefs.edit().putLong("proba", System.currentTimeMillis()).commit() }
 
+    private var owner: Any? = null
+
+    /** Etap pracy z mikrofonem. Zostaje w pamieci tylko wtedy, gdy aplikacja padnie w jego trakcie. */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    @Synchronized fun step(who: Any, what: String) {
+        owner = who
+        prefs.edit().putString("etap", what).putLong("etapOd", System.currentTimeMillis()).commit()
+    }
+
+    /** Koniec pracy; nie rusza etapu, ktory zaczal juz ktos inny. */
+    @Synchronized fun done(who: Any) {
+        if (owner !== who) return
+        owner = null
+        prefs.edit().remove("etap").remove("etapOd").apply()
+    }
+
+    /** Powod ostatniego zamkniecia do pokazania w Stanie. Wolac raz, przy starcie. */
+    fun report(): String {
+        val step = prefs.getString("etap", null)
+        val at = prefs.getLong("etapOd", 0)
+        prefs.edit().remove("etap").remove("etapOd").apply()
+        if (Build.VERSION.SDK_INT >= 30) {
+            val e = lastExit(context) ?: return ""
+            return exitText(e) + if (step != null && e.timestamp >= at && e.reason in CRASHES) ". Etap: $step" else ""
+        }
+        // starszy Android nie podaje powodu: zostaje ostatni zapamietany etap
+        if (step != null) prefs.edit().putString("ostatnio", "$step od ${clock(at)} (awaria albo brak prądu)").apply()
+        return prefs.getString("ostatnio", "").orEmpty()
+    }
+
     fun end() { if (prefs.contains("proba")) prefs.edit().remove("proba").putInt("ile", 0).apply() }
 
     /**
@@ -54,10 +84,11 @@ private val CRASHES
 private fun lastExit(context: Context): ApplicationExitInfo? =
     runCatching { context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() }.getOrNull()
 
-/** Powod i czas ostatniego zamkniecia, np. "za malo pamieci, 27.12 21:40". Pusty = Android go nie podaje. */
-fun exitText(context: Context): String {
-    if (Build.VERSION.SDK_INT < 30) return ""
-    val e = lastExit(context) ?: return ""
+private fun clock(at: Long) = SimpleDateFormat("d.MM HH:mm", Locale.ROOT).format(Date(at))
+
+/** Powod i czas ostatniego zamkniecia, np. "za malo pamieci, 27.12 21:40". */
+@RequiresApi(30)
+private fun exitText(e: ApplicationExitInfo): String {
     val why = when (e.reason) {
         ApplicationExitInfo.REASON_CRASH -> "błąd aplikacji"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "błąd biblioteki"
@@ -68,7 +99,7 @@ fun exitText(context: Context): String {
         ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED -> "przez użytkownika albo aktualizację"
         else -> "zwykłe (kod ${e.reason})"
     }
-    return "$why, ${SimpleDateFormat("d.MM HH:mm", Locale.ROOT).format(Date(e.timestamp))}"
+    return "$why, ${clock(e.timestamp)}"
 }
 
 /** Falsz tylko wtedy, gdy ani opis urzadzenia, ani lista wejsc dzwieku nie zawiera mikrofonu, np. w projektorze. */
