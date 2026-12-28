@@ -139,4 +139,48 @@ class VoiceTest {
         for ((a, b) in listOf("salce" to "salon", "garderoba" to "garaz", "1" to "2", "tv" to "taras", "brama" to "bramka2"))
             if (a != "brama") assertTrue(VoiceParser.similarity(a, b) < 0.62, "$a $b ${VoiceParser.similarity(a, b)}")
     }
+
+    // ---- sceny i grupy ----
+    private val views = raw.map { c -> viewOf(c, false) { null } }
+    private val scenes = listOf(Scene(1, "Dobranoc"), Scene(2, "Wyjście z domu"), Scene(3, "Kino domowe"), Scene(4, "Zamknij dom"), Scene(5, "Kino ogród"))
+    private val groups = listOf(Group(1, 140, "Ogród i taras", setOf(10, 17)), Group(2, 110, "Rolety parter", setOf(6, 7)), Group(3, 20, "Bramy", setOf(1, 2)), Group(4, 140, "Strych", setOf(17)))
+        .map { g -> groupView(g, views.associateBy { it.id }) }
+    private fun full(text: String, ask: Boolean = true) = VoiceParser(views, setOf(50), scenes, groups, ask).parse(text)
+    private fun s(id: Int, op: Op = Op.A) = listOf(VoiceCommand(op, id, subject = P.SUBJECT_SCENE))
+    private fun g(id: Int, op: Op, param: Int = 0) = listOf(VoiceCommand(op, id, param, P.SUBJECT_GROUP))
+
+    @Test
+    fun scenyGlosem() {
+        for ((text, id) in listOf("uruchom scenę dobranoc" to 1, "Dobranoc" to 1, "włącz scenę wyjście z domu" to 2, "scena kino domowe" to 3, "uruchom dobranoc" to 1, "uruchom scenę zamknij dom" to 4, "włącz kino domowe" to 3))
+            assertEquals(s(id), assertIs<VoiceReply.Confirm>(full(text), text).commands, text)
+        assertEquals("Uruchomić scenę: Dobranoc?", (full("uruchom scenę dobranoc") as VoiceReply.Confirm).question)
+        assertEquals(VoiceReply.Run(s(1)), full("uruchom scenę dobranoc", ask = false))
+        assertEquals(VoiceReply.Run(s(1, Op.STOP)), full("przerwij scenę dobranoc"))
+        assertEquals(listOf("Kino domowe", "Kino ogród"), assertIs<VoiceReply.Choose>(full("uruchom scenę kino")).options.map { it.first })
+        for (x in listOf("uruchom scenę", "uruchom scenę basen", "uruchom kino", "mówię dobranoc dzieciom", "nie uruchamiaj sceny dobranoc")) assertIs<VoiceReply.Unknown>(full(x), x)
+        assertEquals(VoiceReply.Run(listOf(VoiceCommand(Op.A, 12))), full("zapal światło w kuchni"))        // kanaly dzialaja jak dotad
+        assertIs<VoiceReply.Unknown>(parser.parse("uruchom scenę dobranoc"))
+    }
+
+    @Test
+    fun grupyGlosem() {
+        assertEquals(VoiceReply.Run(g(1, Op.A)), full("włącz grupę ogród i taras"))
+        assertEquals(VoiceReply.Run(g(2, Op.B)), full("zamknij grupę rolety parter"))
+        assertEquals(VoiceReply.Run(g(2, Op.STOP)), full("zatrzymaj grupę rolety"))
+        assertEquals(g(3, Op.HOLD), assertIs<VoiceReply.Confirm>(full("otwórz grupę bramy")).commands)
+        assertEquals(VoiceReply.Unknown("Grupa „Strych” jest offline."), full("włącz grupę strych"))
+        for (x in listOf("grupa ogród", "otwórz grupę ogród", "włącz grupę piwnica")) assertIs<VoiceReply.Unknown>(full(x), x)
+        assertEquals("Włączam grupę: Ogród i taras. Offline: Ogród.", answerTo(g(1, Op.A), views, scenes, groups))
+        assertEquals("Uruchamiam scenę: Dobranoc.", answerTo(s(1), views, scenes, groups))
+    }
+
+    @Test
+    fun offlineGlosem() {
+        assertTrue(VoiceParser.similarity("podjezdzie", "podjazd") > 0.9)
+        assertEquals(VoiceReply.Unknown("Nie znam kanału „światło w piwniczce”."), parser.parse("zapal światło w piwniczce"))
+        assertEquals(VoiceReply.Unknown("Kanał „Ogród” jest offline."), parser.parse("zapal światło w ogrodzie"))
+        assertTrue((parser.parse("zgaś wszystkie światła") as VoiceReply.Confirm).question.endsWith("? Offline: Ogród."))
+        assertEquals(listOf("", "Offline: A.", "Offline: A, B i C.", "Offline: 4 kanały.", "Offline: 5 kanałów."), listOf("", "A", "ABC", "ABCD", "ABCDE").map { x -> offlineList(x.map { "$it" }) })
+        assertEquals("Kanał Ogród jest offline.", spoken(offlineText("Ogród")))
+    }
 }

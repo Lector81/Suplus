@@ -34,9 +34,30 @@ fun readAloud(new: List<Notice>, alarmsOnly: Boolean): String {
     return spoken("${top.title}. ${top.text}$more")
 }
 
+/** "Offline: Ogród i Podjazd." Przy wiekszej liczbie sama liczba; puste = wszystkie sa dostepne. */
+fun offlineNames(list: List<ChannelView>): String = offlineList(list.filter { !it.online }.map { it.name })
+
+fun offlineList(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> "Offline: ${names[0]}."
+    2, 3 -> "Offline: ${names.dropLast(1).joinToString(", ")} i ${names.last()}."
+    else -> "Offline: ${names.size} ${if (names.size % 10 in 2..4 && names.size % 100 !in 12..14) "kanały" else "kanałów"}."
+}
+
 /** Co powiedziec po wyslaniu polecenia. Mowi, co panel robi, a nie ze urzadzenie juz to zrobilo. */
-fun answerTo(commands: List<VoiceCommand>, channels: List<ChannelView>): String {
+fun answerTo(commands: List<VoiceCommand>, channels: List<ChannelView>, scenes: List<Scene> = emptyList(), groups: List<GroupView> = emptyList()): String {
     val first = commands.firstOrNull() ?: return ""
+    if (first.subject == P.SUBJECT_SCENE) return spoken("${if (first.op == Op.STOP) "Przerywam" else "Uruchamiam"} scenę: ${scenes.firstOrNull { it.id == first.id }?.name ?: return ""}.")
+    if (first.subject == P.SUBJECT_GROUP) {
+        val g = groups.firstOrNull { it.id == first.id } ?: return ""
+        val does = when (first.op) {
+            Op.A -> if (g.kind == Kind.SWITCH || g.kind == Kind.HVAC) "Włączam grupę" else "Otwieram grupę"
+            Op.B -> if (g.kind == Kind.SWITCH || g.kind == Kind.HVAC) "Wyłączam grupę" else "Zamykam grupę"
+            Op.STOP -> "Zatrzymuję grupę"
+            else -> "Wysyłam impuls do grupy"
+        }
+        return spoken("$does: ${g.name}. ${offlineNames(g.members)}")
+    }
     val views = commands.mapNotNull { c -> channels.firstOrNull { it.id == c.id } }
     val v = views.firstOrNull() ?: return ""
     val shutter = v.kind == Kind.SHUTTER

@@ -22,6 +22,14 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.10
+- **Sceny i grupy głosem:** „uruchom scenę dobranoc”, „przerwij scenę dobranoc”, „włącz grupę ogród”. Przed uruchomieniem sceny panel pyta o potwierdzenie, co można wyłączyć w Panel → Głos.
+- **Urządzenie offline:** gdy polecenie do niego nie dotrze, na ekranie jest „Kanał „Lampa” jest offline.”, a przy kafelku pomarańczowy wykrzyknik. Po poleceniu głosowym panel mówi to na głos, jeśli ma włączone odpowiedzi.
+- **Zrozumiałe komunikaty** zamiast numerów, gdy serwer SUPLA odrzuci polecenie.
+- **Licznik energii na impulsy** ma duży kafelek w Licznikach energii, tak jak licznik wody.
+- **Wykrzyknik offline** także przy bramach, roletach, termostatach i grupach.
+- Licznik zdarzeń i licznik czasu pokazują wartość, a czujniki zalania, ruchu, dymu, poczty i inne mają swoje nazwy na liście kanałów.
+
 ## 0.5.9
 - **Gniazdko z licznikiem w jednym miejscu:** na kafelku stan licznika, moc, napięcie i natężenie, a gdy się nie mieszczą, sam stan licznika. Przytrzymaj kafelek, aby zobaczyć wszystkie wartości.
 - **Czujniki mają własne kafelki**, jak inne kanały. Kolorowa ramka pokazuje, że czujnik zadziałał: zalanie na czerwono, otwarcie i ruch na pomarańczowo.

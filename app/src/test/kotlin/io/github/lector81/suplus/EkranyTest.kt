@@ -325,6 +325,8 @@ class EkranyTest {
     /** Zadzialal czujnik zalania i ruchu, okno jest otwarte. */
     private val alarms = viewsOf(raw.map { if (it.id == 10 || it.id == 11) it.copy(value = 1) else it }, emptySet(), mapOf(22 to Reading(8.5.toRawBits(), at)))
     @Test fun czujnikiKafelki() { show(state.copy(channels = alarms), Tab.SENSORS); shot("ekran-czujniki-kafelki") }
+    @Test fun licznikImpulsowy() { show(state.copy(channels = views + viewsOf(listOf(SuplaChannel(70, 315, true, value = 3_881_441, caption = "Sublicznik energii elektrycznej")), emptySet())), Tab.SENSORS); rule.onNodeWithText("3881,441 kWh").performScrollTo(); shot("ekran-licznik-impulsowy") }
+    @Test fun wszystkoOffline() { show(state.copy(channels = viewsOf(raw.map { it.copy(online = false) }, emptySet()))); shot("ekran-wszystko-offline") }
     @Test fun czujnikiGlowny() { show(state.copy(channels = alarms)); shot("ekran-czujniki-glowny") }
 
     @Test
@@ -606,6 +608,18 @@ class EkranyTest {
         rule.onNodeWithText("Tak").performClick()
         assertEquals(listOf("A 1 0"), sent)
     }
+
+    @Test
+    fun glosScena() {
+        val text = "uruchom scenę dobranoc"
+        show(state.copy(voice = VoiceState.Reply(text, VoiceParser(views, scenes = listOf(Scene(1, "Dobranoc"))).parse(text))))
+        shot("glos-scena")
+        assertEquals(emptyList<String>(), sent)
+        rule.onNodeWithText("Tak").performClick()
+        assertEquals(listOf("A 1 0"), sent)
+    }
+
+    @Test fun glosOffline() { val t = "zapal światło na podjeździe"; show(state.copy(voice = VoiceState.Reply(t, VoiceParser(viewsOf(raw.map { it.copy(online = false) }, emptySet())).parse(t)))); shot("glos-offline") }
 
     @Test
     fun glosWybor() {

@@ -35,7 +35,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
     var changes = 0
         private set
     /** Wyniki akcji odebrane od serwera, jeszcze nieodczytane. */
-    val actionResults = ArrayDeque<Int>()
+    val actionResults = ArrayDeque<ActionResult>()
 
     val channels: List<SuplaChannel> get() = map.values.map { c ->
         c.copy(battery = batteries[c.id], units = units[c.id], meter = meters[c.id], location = locations[c.locationId] ?: "")
@@ -207,7 +207,9 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             }
 
             P.ACTION_RESULT -> {
-                actionResults.addLast(d.get().toInt() and 255)
+                val code = d.get().toInt() and 255
+                d.int                                        // akcja
+                actionResults.addLast(ActionResult(code, d.int, d.int))
                 next = false
             }
 
@@ -299,6 +301,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val end = raw.indexOf(0).let { if (it < 0) n else it }
             val old = map[id]
             val relayValve = type == P.TYPE_RELAY && kindOf(func) == Kind.VALVE
+            refused -= id
             map[id] = SuplaChannel(
                 id = id,
                 func = func,
@@ -322,6 +325,23 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
         }
     }
 
+    private val refused = HashSet<Int>()
+
+    /** Serwer twierdzi, ze urzadzenie jest offline, choc jeszcze o tym nie uprzedzil: pokaz to od razu. */
+    fun refuse(id: Int) {
+        val c = map[id]?.takeIf { it.online } ?: return
+        refused += id
+        map[id] = c.copy(online = false)
+        changes++
+    }
+
+    /** Bez zadnej wiadomosci o kanale nie wolno go trwale blokowac: po chwili wraca do poprzedniego stanu. */
+    fun forgive(id: Int) {
+        if (!refused.remove(id)) return
+        map[id] = map[id]?.copy(online = true) ?: return
+        changes++
+    }
+
     /** Prawdziwy zawor: 1 = zamkniety, a drugi bajt to alarmy. Przekaznik: 1 = wlaczony, czyli otwarty, a drugi bajt znaczy co innego. */
     private fun fromRelay(value: Long): Long = if (value and 255 != 0L) 0 else 1
 
@@ -334,6 +354,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
         val sub0 = (sub and 255).toInt()
         val sub1 = (sub ushr 8 and 255).toInt()
         val subType = if (b) d.get().toInt() else null
+        refused -= id
         val c = map[id] ?: SuplaChannel(id, 0)
         map[id] = c.copy(
             online = isOnline(online),
@@ -481,6 +502,29 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             if (p.func != 0 && p.parentId != child && c.parentId == 0) map[child] = c.copy(parentId = parent)
         }
     }
+}
+
+/** Odpowiedz serwera na polecenie. subject = P.SUBJECT_*. */
+class ActionResult(val code: Int, val id: Int, val subject: Int)
+
+fun offlineText(name: String, subject: Int = P.SUBJECT_CHANNEL) = if (subject == P.SUBJECT_GROUP) "Grupa „$name” jest offline." else "Kanał „$name” jest offline."
+
+/** Dlaczego serwer nie wykonal polecenia. */
+fun refusal(name: String, r: ActionResult): String {
+    val why = when (r.code) {
+        P.CODE_OFFLINE -> if (r.subject != P.SUBJECT_SCENE) return offlineText(name, r.subject) else "urządzenie jest offline"
+        2 -> "nie udało się wykonać polecenia"
+        4 -> "serwer jest chwilowo niedostępny"
+        8 -> "urządzenie jest wyłączone w SUPLA Cloud"
+        10 -> "lokalizacja jest wyłączona w SUPLA Cloud"
+        22, 24 -> "brak uprawnień do tego polecenia"
+        25, 34 -> "nie ma już tego w SUPLA Cloud"
+        31 -> "wyłączone w SUPLA Cloud"
+        33 -> "to urządzenie nie zna tego polecenia"
+        35 -> "nieprawidłowa wartość"
+        else -> "serwer odrzucił polecenie (kod ${r.code})"
+    }
+    return if (name.isEmpty()) why.replaceFirstChar { it.uppercase() } + "." else "$name: $why."
 }
 
 fun registrationError(code: Int): String = when (code) {

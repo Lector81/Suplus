@@ -117,8 +117,15 @@ class KlientTest {
         assertEquals("Lampa: wysłano włącz", await<String> { true })
         val a = le(srv.next(P.EXECUTE_ACTION).data)
         assertEquals(listOf(Action.TURN_ON, 5), listOf(a.int, a.int))
-        srv.send(P.ACTION_RESULT, ByteArray(13).also { it[0] = 38 })
-        assertEquals("Serwer odrzucił komendę (kod 38)", await<String> { true })
+        srv.send(P.ACTION_RESULT, ByteArray(13).also { it[0] = 38; it[5] = 5; it[9] = 1 })
+        assertEquals("Kanał „Lampa” jest offline.", await<String> { true })
+        assertEquals(false, await<List<SuplaChannel>> { true }.single().online)
+        c.send(Op.HOLD, 5)
+        assertEquals("Kanał „Lampa” jest offline.", await<String> { true })
+        srv.send(P.ACTION_RESULT, ByteArray(13).also { it[0] = 24; it[5] = 5; it[9] = 1 })
+        assertEquals("Lampa: brak uprawnień do tego polecenia.", await<String> { true })
+        srv.send(P.ACTION_RESULT, ByteArray(13).also { it[0] = 99.toByte(); it[5] = 77; it[9] = 1 })
+        assertEquals("Serwer odrzucił polecenie (kod 99).", await<String> { true })
     }
 
     @Test

@@ -2,7 +2,8 @@ package io.github.lector81.suplus.core
 
 import java.text.Normalizer
 
-data class VoiceCommand(val op: Op, val id: Int, val param: Int = 0)
+/** subject = P.SUBJECT_*: kanal, grupa albo scena. */
+data class VoiceCommand(val op: Op, val id: Int, val param: Int = 0, val subject: Int = P.SUBJECT_CHANNEL)
 
 /** Co zrobic z wypowiedzianym poleceniem. */
 sealed interface VoiceReply {
@@ -26,7 +27,10 @@ sealed interface VoiceReply {
  * Rozumienie polecen glosowych po polsku. Zasada: lepiej nie zrobic nic niz zrobic cos innego. Kazde slowo polecenia musi byc zrozumiane
  * (czasownik, rodzaj urzadzenia, wartosc albo czesc nazwy kanalu), inaczej polecenie nie jest wykonywane.
  */
-class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
+class VoiceParser(
+    channels: List<ChannelView>, hidden: Set<Int> = emptySet(),
+    private val scenes: List<Scene> = emptyList(), private val groups: List<GroupView> = emptyList(), private val askScene: Boolean = true,
+) {
     private val all = channels.filter { it.func != 0 && !it.child && it.id !in hidden }
 
     private enum class Verb { ON, OFF, OPEN, CLOSE, STOP, SET, WARMER, COLDER }
@@ -35,10 +39,104 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
     private class Noun(val plural: Boolean, val fits: (ChannelView) -> Boolean)
 
     fun parse(text: String): VoiceReply {
+        heard = Regex("\\p{L}+").findAll(text.lowercase()).map { it.value }.associateBy { words(it).firstOrNull().orEmpty() }
         val words = words(text)
         if (words.isEmpty()) return VoiceReply.Unknown("Nic nie usłyszałem.")
         if ("nie" in words) return VoiceReply.Unknown("Polecenie z „nie” – nic nie wysłano.")
+        named(words)?.let { return it }
         if (words[0] in QUESTION) return answer(words.drop(1))
+        val reply = channel(words)
+        // "uruchom dobranoc": gdy nie ma takiego kanalu, moze to byc cala nazwa sceny albo grupy
+        return if (reply is VoiceReply.Unknown) other(words) ?: reply else reply
+    }
+
+    private var heard: Map<String, String> = emptyMap()
+
+    /** Slowa tak, jak je wypowiedziano, z polskimi znakami. */
+    private fun plain(list: List<String>) = list.joinToString(" ") { heard[it] ?: it }
+
+    // ---- sceny i grupy ----
+    /** Nazwy, w ktorych wystapily wszystkie slowa; whole = tylko nazwy wypowiedziane w calosci. */
+    private fun <X> find(content: List<String>, from: List<X>, whole: Boolean, name: (X) -> String): List<X> {
+        val said = content.filter { it !in FILLER }.ifEmpty { content }
+        if (said.isEmpty()) return emptyList()
+        val hits = from.mapNotNull { x ->
+            val own = nameWords(name(x))
+            if (own.isEmpty()) return@mapNotNull null
+            val used = said.map { w -> own.indices.maxBy { similarity(w, own[it]) }.takeIf { similarity(w, own[it]) >= SIMILAR } ?: return@mapNotNull null }.toSet()
+            x to used.size.toDouble() / own.size
+        }
+        val top = hits.maxOfOrNull { it.second } ?: return emptyList()
+        return if (whole && top < 1.0) emptyList() else hits.filter { it.second == top }.map { it.first }
+    }
+
+    private fun <X> choose(list: List<X>, name: (X) -> String, reply: (X) -> VoiceReply): VoiceReply = when {
+        list.size == 1 -> reply(list[0])
+        list.size > MAX_CHOICES -> VoiceReply.Unknown("Pasuje ${list.size} nazw. Powiedz dokładniej.")
+        else -> VoiceReply.Choose(list.map { name(it) to reply(it) })
+    }
+
+    /** Polecenie ze slowem "scena" albo "grupa", a takze sama, pelna nazwa sceny. */
+    private fun named(words: List<String>): VoiceReply? {
+        val at = words.indexOfFirst { it in SCENE || it in GROUP }
+        if (at < 0) return scenes.filter { words(it.name) == words }.takeIf { it.isNotEmpty() }?.let { l -> choose(l, Scene::name) { scene(it, Verb.ON) } }
+        val scene = words[at] in SCENE
+        if (scene && scenes.isEmpty() || !scene && groups.isEmpty()) return null         // slowo moze nalezec do nazwy kanalu
+        val before = words.subList(0, at)
+        val after = words.subList(at + 1, words.size)
+        val verb = before.firstNotNullOfOrNull { VERBS[it] } ?: if (scene) null else after.firstNotNullOfOrNull { VERBS[it] }
+        val name = if (after.any { it !in VERBS || scene }) (if (scene || before.any { it in VERBS }) after else after.filter { it !in VERBS }) else before.filter { it !in VERBS }
+        if (name.isEmpty()) return VoiceReply.Unknown(if (scene) "Powiedz też nazwę sceny." else "Powiedz też nazwę grupy.")
+        val text = plain(name)
+        if (scene) return find(name, scenes, false, Scene::name).let { l ->
+            if (l.isEmpty()) VoiceReply.Unknown("Nie znam sceny „$text”.") else choose(l, Scene::name) { scene(it, verb ?: Verb.ON) }
+        }
+        if (verb == null) return VoiceReply.Unknown("Powiedz, co zrobić z grupą, np. „włącz grupę $text”.")
+        return find(name, groups, false, GroupView::name).let { l ->
+            if (l.isEmpty()) VoiceReply.Unknown("Nie znam grupy „$text”.") else choose(l, GroupView::name) { group(it, verb) }
+        }
+    }
+
+    private fun other(words: List<String>): VoiceReply? {
+        val verb = VERBS[words[0]] ?: return null
+        val name = words.drop(1)
+        val s = if (verb == Verb.ON || verb == Verb.OFF || verb == Verb.STOP) find(name, scenes, true, Scene::name) else emptyList()
+        val g = find(name, groups, true, GroupView::name)
+        val all = s.map { "Scena ${it.name}" to scene(it, verb) } + g.map { "Grupa ${it.name}" to group(it, verb) }
+        return if (all.isEmpty()) null else choose(all, { it.first }) { it.second }
+    }
+
+    private fun scene(s: Scene, verb: Verb): VoiceReply = when (verb) {
+        Verb.ON -> listOf(VoiceCommand(Op.A, s.id, subject = P.SUBJECT_SCENE)).let { if (askScene) VoiceReply.Confirm("Uruchomić scenę: ${s.name}?", it) else VoiceReply.Run(it) }
+        Verb.OFF, Verb.STOP -> VoiceReply.Run(listOf(VoiceCommand(Op.STOP, s.id, subject = P.SUBJECT_SCENE)))
+        else -> VoiceReply.Unknown("Scenę ${s.name} można uruchomić albo przerwać.")
+    }
+
+    private fun group(g: GroupView, verb: Verb): VoiceReply {
+        if (!g.online) return VoiceReply.Unknown(offlineText(g.name, P.SUBJECT_GROUP))
+        val op = when (g.kind) {
+            Kind.SWITCH, Kind.HVAC -> when (verb) { Verb.ON -> Op.A; Verb.OFF -> Op.B; else -> null }
+            Kind.SHUTTER -> when (verb) { Verb.OPEN -> Op.A; Verb.CLOSE -> Op.B; Verb.STOP -> Op.STOP; else -> null }
+            Kind.VALVE -> when (verb) { Verb.OPEN -> Op.A; Verb.CLOSE -> Op.B; else -> null }
+            Kind.LOCK -> if (verb == Verb.OPEN) Op.A else null
+            Kind.GATE -> if (verb == Verb.OPEN || verb == Verb.CLOSE) Op.HOLD else null
+            Kind.READONLY -> null
+        } ?: return VoiceReply.Unknown("Grupa ${g.name}: tego polecenia nie można tu wykonać.")
+        val sure = if (g.kind == Kind.VALVE && op == Op.A) 1 else 0                      // pytanie z ostrzezeniem jest nizej
+        val run = listOf(VoiceCommand(op, g.id, sure, P.SUBJECT_GROUP))
+        val risky = g.kind == Kind.GATE || g.kind == Kind.LOCK || g.kind == Kind.VALVE || g.func == 950 && op != Op.STOP
+        if (!risky) return VoiceReply.Run(run)
+        return VoiceReply.Confirm(
+            when (op) {
+                Op.HOLD -> "Wysłać impuls do grupy: ${g.name}?"
+                Op.A -> "${valveWarning(g.valve)} Otworzyć grupę: ${g.name}?".trim()
+                else -> "Zamknąć grupę: ${g.name}?"
+            },
+            run,
+        )
+    }
+
+    private fun channel(words: List<String>): VoiceReply {
 
         val verbs = words.mapNotNull { VERBS[it] }.distinct()
         val warmer = verbs.firstOrNull { it == Verb.WARMER || it == Verb.COLDER }
@@ -62,7 +160,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
         var noun: Noun? = if (words.any { it in LIGHT_VERBS }) Noun(false) { it.kind == Kind.SWITCH } else null   // "zapal salon" to nie termostat
         for (p in parts) {
             val r = target(p, v, value, noun)
-            if (parts.size > 1 && r !is Found) return r.reply() as? VoiceReply.Unknown ?: VoiceReply.Unknown("Nie wiem, o co chodzi w „${p.joinToString(" ")}”. Powiedz jedno polecenie naraz.")
+            if (parts.size > 1 && r !is Found) return r.reply() as? VoiceReply.Unknown ?: VoiceReply.Unknown("Nie wiem, o co chodzi w „${plain(p)}”. Powiedz jedno polecenie naraz.")
             replies += r.reply()
             noun = p.firstNotNullOfOrNull { NOUNS[it] } ?: noun
         }
@@ -175,7 +273,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
             return Missing(
                 VoiceReply.Unknown(
                     if (other.isNotEmpty()) "${other.maxBy { it.coverage }.channel.name}: tego polecenia nie można tu wykonać."
-                    else "Nie znam kanału „${part.joinToString(" ")}”."
+                    else "Nie znam kanału „${plain(part)}”."
                 )
             )
         }
@@ -199,7 +297,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
 
     // ---- polecenie dla kanalu ----
     private fun command(v: ChannelView, verb: Verb, value: Value): Pair<VoiceCommand?, String> {
-        if (!v.online) return null to "${v.name}: urządzenie offline."
+        if (!v.online) return null to offlineText(v.name)
         val no = { why: String -> null to "${v.name}: $why" }
         val p = value.percent
         return when (verb) {
@@ -256,8 +354,12 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
         // bramy i zawory tylko pojedynczo
         if (list.any { risky(it) }) return VoiceReply.Unknown("Bramami, drzwiami i zaworami steruj pojedynczo. Podaj nazwę.")
         val ready = list.mapNotNull { v -> command(v, verb, value).first?.let { v to it } }
-        if (ready.isEmpty()) return VoiceReply.Unknown("Żaden z tych kanałów nie jest teraz dostępny.")
-        return confirm(verb, value, ready)
+        val away = offlineNames(list)
+        if (ready.isEmpty()) return VoiceReply.Unknown(if (away.isNotEmpty() && list.none { it.online }) "Wszystkie te kanały są offline." else "Żaden z tych kanałów nie jest teraz dostępny.")
+        return when (val r = confirm(verb, value, ready)) {
+            is VoiceReply.Confirm -> if (away.isEmpty()) r else r.copy(question = "${r.question} $away")
+            else -> r
+        }
     }
 
     private fun confirm(verb: Verb, value: Value, list: List<Pair<ChannelView, VoiceCommand>>): VoiceReply {
@@ -294,7 +396,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
         }
         val from = all.filter { if (temp) it.temp != null else if (hum) it.hum != null else true }
         val hits = match(name, name.firstNotNullOfOrNull { NOUNS[it] }, from)
-        if (hits.isEmpty()) return VoiceReply.Unknown("Nie znam odpowiedzi: „${words.joinToString(" ")}”.")
+        if (hits.isEmpty()) return VoiceReply.Unknown("Nie znam odpowiedzi: „${plain(words)}”.")
         val top = hits.maxOf { it.coverage }
         val list = (if (name.isEmpty()) hits else hits.filter { it.coverage == top }).map { it.channel }
         val lines = list.take(MAX_CHOICES).map { v ->
@@ -322,6 +424,8 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
             "wylaczony", "swieci", "swieca", "cos", "stan", "aktualna", "wynosi",
         )
 
+        private val SCENE = setOf("scena", "scene", "sceny", "scenie", "scen")
+        private val GROUP = setOf("grupa", "grupe", "grupy", "grupie")
         private val LIGHT_VERBS = setOf("zapal", "zapalic", "zaswiec", "zaswiecic", "zgas", "zgasic", "pogas", "pogasic")
 
         private val VERBS: Map<String, Verb> = buildMap {
@@ -330,7 +434,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
             put(Verb.OFF, "wylacz wylaczyc wylaczaj zgas zgasic pogas pogasic")
             put(Verb.OPEN, "otworz otworzyc otwieraj odslon odslonic podnies podniesc rozsun")
             put(Verb.CLOSE, "zamknij zamknac zamykaj zaslon zaslonic opusc opuscic spusc spuscic zasun")
-            put(Verb.STOP, "stop zatrzymaj zatrzymac stoj")
+            put(Verb.STOP, "stop zatrzymaj zatrzymac stoj przerwij przerwac")
             put(Verb.SET, "ustaw ustawic nastaw przyciemnij sciemnij rozjasnij zmien")
             put(Verb.WARMER, "cieplej podgrzej")
             put(Verb.COLDER, "chlodniej zimniej ochlodz")
@@ -376,7 +480,7 @@ class VoiceParser(channels: List<ChannelView>, hidden: Set<Int> = emptySet()) {
 
         /** Rdzen slowa niezalezny od odmiany: "piętrze" i "piętro", "Tomka" i "Tomek". */
         private fun stem(w: String): String {
-            var s = w.replace("rz", "r")
+            var s = w.replace("rz", "r").replace(Regex("jezdzie$"), "jazd")       // "podjeździe" i "Podjazd"
             if (s.length >= 5 && s[s.length - 2] == 'e' && s.last() in "klcnrt") s = s.dropLast(2) + s.last()
             return s
         }

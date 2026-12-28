@@ -65,6 +65,10 @@ internal fun DrawScope.drawOffline() {
     drawCircle(C.Orange, 1.8f * u, Offset(x, h - 1.5f * u))
 }
 
+/** Ten sam wykrzyknik tam, gdzie kafelek nie ma ikony: przy nazwie bramy, rolety i termostatu. */
+@Composable
+internal fun OfflineMark() = Box(Modifier.size(width = 8.dp, height = 20.dp).semantics { contentDescription = "offline" }.drawWithContent { drawOffline() })
+
 /** Ikona przypisanego kanalu. Zostaje takze w spoczynku, a bez lacznosci ma wykrzyknik. */
 @Composable
 internal fun PartIcon(p: Part, size: Int = 20) {

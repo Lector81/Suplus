@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import io.github.lector81.suplus.core.GroupView
 import io.github.lector81.suplus.core.Kind
@@ -109,7 +110,7 @@ internal fun GroupsPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) 
 
 @Composable
 internal fun GroupTile(g: GroupView, actions: Actions, ask: (Question) -> Unit, narrow: Boolean = false) = TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
-    Head({ Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)
+    Head({ Box(Modifier.size(30.dp).drawWithContent { drawContent(); if (!g.online) drawOffline() }, contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)
     val many = g.members.size.let { if (it == 0) "" else "\nW grupie: " + g.members.take(6).joinToString(", ") { v -> v.name } + if (it > 6) " i ${it - 6} kolejnych." else "." }
     fun send(op: Op, sure: Int = 0) = actions.group(op, g.id, sure)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 10.dp)) {

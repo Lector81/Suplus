@@ -69,6 +69,28 @@ class CzujnikiTest {
     }
 
     @Test
+    fun odrzuconyKanalWraca() {
+        channel(1, 140, 1, 1)
+        s.refuse(1)
+        assertEquals(false, one.online)
+        s.forgive(1)
+        assertEquals(true to true, one.online to one.on)
+        s.refuse(1)
+        get(P.VALUE_UPDATE_B, data(23) { put(1); putInt(1); put(0); putLong(0) })              // prawdziwa wiadomosc: urzadzenie jest offline
+        s.forgive(1)
+        assertEquals(false, one.online)
+    }
+
+    @Test
+    fun licznikiImpulsow() {
+        fun v(func: Int, value: Long) = viewsOf(listOf(SuplaChannel(1, func, true, value = value)), emptySet()).single()
+        assertEquals("3881,441 kWh" to Section.METER, v(315, 3_881_441).let { it.state to sectionOf(it, false) })
+        assertEquals(Section.METER, sectionOf(v(310, 0), false))
+        assertEquals("125", v(350, 125_000).state)
+        assertEquals(listOf("45 s", "2 min 5 s", "3 h 20 min"), listOf(45_000L, 125_000L, 12_000_000L).map { v(360, it).state })
+    }
+
+    @Test
     fun procentGlowicy() {
         fun percent(on: Int) = viewsOf(listOf(SuplaChannel(1, 420, true, value = on.toLong() or (2L shl 8) or (5L shl 48))), emptySet()).single().opening
         assertEquals(listOf(null, null, null, 15, 100), listOf(0, 1, 2, 17, 102).map(::percent))

@@ -34,7 +34,7 @@ fun sectionOf(v: ChannelView, home: Boolean): Section = when (v.kind) {
     Kind.SHUTTER -> Section.SHUTTER
     Kind.SWITCH -> if (isPower(v.func)) Section.POWER else Section.SWITCH
     Kind.VALVE -> Section.VALVE
-    Kind.READONLY -> if (home) Section.SENSOR else if (isMeasure(v.func)) Section.TEMP else if (isMedia(v.func)) Section.MEDIA else if (v.meter != null) Section.METER else Section.SENSOR
+    Kind.READONLY -> if (home) Section.SENSOR else if (isMeasure(v.func)) Section.TEMP else if (isMedia(v.func)) Section.MEDIA else if (v.func == 310 || v.func == 315 || v.meter != null) Section.METER else Section.SENSOR
 }
 
 /** Kanaly zakladki. Dom pokazuje ulubione, a bez wyboru wszystko do sterowania i kilka czujnikow. */

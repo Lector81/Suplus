@@ -82,7 +82,7 @@ class ZgodnoscTest {
             if (!isGeneral(c.func)) {                        // SupLans nie pokazuje jeszcze kanalow ogolnego przeznaczenia
                 assertEquals(r[9], text, m)
                 assertEquals(r[10].toInt(), tone.ordinal, m)
-                assertEquals(r[11], funcName(c.func), m)
+                if (r[11] != "Kanał") assertEquals(r[11], funcName(c.func), m)       // Suplus zna wiecej nazw
             }
             assertEquals(r[12].toInt(), gateState(c, inv).ordinal, m)
             assertEquals(r[13] == "1", isOn(c), m)

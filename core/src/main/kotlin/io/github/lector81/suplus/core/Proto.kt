@@ -69,6 +69,7 @@ object P {
     const val STATE_BATTERY_STATE = 0x20000
 
     const val RESULT_TRUE = 3
+    const val CODE_OFFLINE = 38
     const val SUBJECT_CHANNEL = 1
     const val SUBJECT_GROUP = 2
     const val SUBJECT_SCENE = 3

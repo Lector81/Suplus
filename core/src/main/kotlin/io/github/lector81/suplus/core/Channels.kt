@@ -136,12 +136,34 @@ fun funcName(func: Int): String = when (func) {
     320 -> "Licznik gazu"
     330 -> "Licznik wody"
     340 -> "Licznik ciepła"
+    350 -> "Licznik zdarzeń"
+    360 -> "Licznik czasu"
     520, 530 -> "Pomiar"
+    80 -> "Czujnik cieczy"
+    210 -> "Głębokość"
+    220 -> "Odległość"
+    235 -> "Karta hotelowa"
+    236 -> "Uzbrojenie alarmu"
+    240 -> "Czujnik poczty"
+    250 -> "Wiatr"
+    260 -> "Ciśnienie"
+    270 -> "Opady"
+    280 -> "Waga"
+    980 -> "Zbiornik"
+    981 -> "Szambo"
+    982 -> "Zbiornik wody"
+    990 -> "Czujnik poziomu"
+    1000 -> "Czujnik zalania"
+    1010 -> "Czujnik ruchu"
+    1020 -> "Czujnik"
+    1030 -> "Czujnik dymu"
+    1040 -> "Czujnik czadu"
+    1050 -> "Czujnik gazu"
     else -> "Kanał"
 }
 
 /** Liczniki impulsow: prad, gaz, woda, cieplo. */
-fun isCounter(func: Int): Boolean = func == 315 || func == 320 || func == 330 || func == 340
+fun isCounter(func: Int): Boolean = func == 315 || func == 320 || func == 330 || func == 340 || func == 350 || func == 360
 
 /** Kanaly ogolnego przeznaczenia: pomiar i licznik. */
 fun isGeneral(func: Int): Boolean = func == 520 || func == 530
@@ -310,6 +332,8 @@ fun stateText(c: SuplaChannel, invert: Boolean): Pair<String, Tone> {
             if (c.value < 0) "" else "${fmt("%.3f", c.value / 1000.0)} $unit".trim()
         }
 
+        350 -> if (c.value < 0) "" else "${fmt("%.0f", c.value / 1000.0)} ${c.units?.after.orEmpty()}".trim()
+        360 -> if (c.value < 0) "" else (c.value / 1000).let { t -> if (t >= 3600) "${t / 3600} h ${t / 60 % 60} min" else if (t >= 60) "${t / 60} min ${t % 60} s" else "$t s" }
         520, 530 -> if (d.isNaN() || d.isInfinite()) "" else {
             val u = c.units
             val n = fmt("%.${(u?.precision ?: 2).coerceIn(0, 4)}f", d)

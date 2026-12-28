@@ -467,6 +467,7 @@ private fun VoicePage(ui: UiState, actions: Actions) {
     Card("ODPOWIEDZI") {
         Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”, i czyta odpowiedzi na pytania.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)
+        Switch("Pytaj przed uruchomieniem sceny", s.sceneAsk, "Scena może otworzyć bramę albo drzwi, a panel nie wie, co w niej jest.") { v -> actions.change { it.copy(sceneAsk = v) } }
     }
     Card("CO MOŻNA POWIEDZIEĆ") {
         for (x in listOf(
@@ -474,6 +475,7 @@ private fun VoicePage(ui: UiState, actions: Actions) {
             "Rolety: „zamknij roletę w kuchni”, „ustaw rolety na 40 procent”, „stop roleta salon”",
             "Ogrzewanie: „ustaw 21 stopni w sypialni”, „cieplej w salonie”",
             "Bramy: „otwórz bramę wjazdową”, „zamknij garaż”. Zawsze pytają o potwierdzenie na ekranie.",
+            "Sceny i grupy: „uruchom scenę dobranoc”, „przerwij scenę dobranoc”, „włącz grupę ogród”",
             "Pytania: „co jest otwarte”, „jaka jest temperatura w salonie”, „czy brama jest zamknięta”",
         )) Txt(x, T.s20)
         Txt("Używaj nazw kanałów z SUPLA. Gdy panel nie jest pewien, pyta albo nic nie robi.", T.s16, C.Mut)
@@ -740,6 +742,7 @@ private fun ChannelOptions(v: ChannelView, ui: UiState, actions: Actions, up: Bo
     Column(Modifier.fillMaxWidth().background(C.Card, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 1)
+            if (!v.online) OfflineMark()
             BatteryIcon(v.battery, percent = true)
             Txt(funcName(v.func) + (if (v.kind == Kind.READONLY && v.state.isNotEmpty()) " · ${v.state}" else ""), T.s16, C.Mut, lines = 1)
             if (up || down) {

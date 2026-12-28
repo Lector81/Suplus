@@ -150,7 +150,7 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
-            Section.METER -> MeterTile(v)
+            Section.METER -> if (v.meter?.power != null) MeterTile(v) else MediaTile(v, env.now)
             Section.MEDIA -> MediaTile(v, env.now)
             Section.TEMP -> TempTile(v, env.now)
             Section.SENSOR -> SensorRow(v, cell >= 300, env.now, env.details)
@@ -175,6 +175,7 @@ private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
 private fun GateTile(v: ChannelView, roomy: Boolean, confirm: Boolean, actions: Actions, ask: (Question) -> Unit, details: (Int) -> Unit = {}) = TileBox(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (roomy) Box(Modifier.padding(top = 2.dp)) { KindIcon(v, if (v.online) colorOf(v.tone) else C.Mut) }
+        if (!roomy && !v.online) Box(Modifier.padding(top = 4.dp)) { OfflineMark() }
         Txt(v.name, T.s20, modifier = Modifier.weight(1f).opens(v, details), lines = 2)
         if (v.battery != null) Box(Modifier.padding(top = 7.dp)) { BatteryIcon(v.battery) }
         val short = if (v.gate == Gate.PARTIAL) (if (v.func == 90) "uchylone" else "uchylona") else stateOf(v).lowercase()
@@ -223,7 +224,7 @@ private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int
     val tight = width < 250                                  // cztery termostaty obok bram na ekranie glownym
     val color = workColor(v.work)
     Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WorkIcon(v.work)
+        if (v.online) WorkIcon(v.work) else Box(Modifier.drawWithContent { drawContent(); drawOffline() }) { WorkIcon(v.work) }
         Column(Modifier.weight(1f).opens(v, details)) {
             Txt(v.name, T.s20, lines = 1)
             if (v.master != null) Txt("${if (tight) "podrz." else "podrzędny:"} ${v.master}", T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), C.Mut, lines = 1)
@@ -271,7 +272,8 @@ private fun ShutterRow(v: ChannelView, actions: Actions, details: (Int) -> Unit 
         Modifier.fillMaxWidth().height(60.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.width(if (v.parts.isEmpty()) 170.dp else 136.dp).opens(v, details), lines = 1)
+        if (!v.online) OfflineMark()
+        Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.width((if (v.parts.isEmpty()) 170 else 136).dp - (if (v.online) 0 else 18).dp).opens(v, details), lines = 1)
         PartIcons(v, details)
         BatteryIcon(v.battery)
         Bar(shown, Modifier.weight(1f), v.name, v.online, onMove = { p.drag = it }) {
@@ -444,11 +446,12 @@ private fun MediaTile(v: ChannelView, now: LocalDateTime) = TileBox {
     val color = when (v.func) {
         330 -> C.Blue
         320 -> C.Orange
+        310, 315 -> C.Yellow
         else -> C.Heat
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KindIcon(v, if (v.online) color else C.Mut, 22)
-        Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 1)
+        Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 2)
         BatteryIcon(v.battery, percent = true)
         if (!v.online) Chip("offline", C.Mut)
     }

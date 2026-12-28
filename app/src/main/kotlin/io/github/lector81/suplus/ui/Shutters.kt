@@ -77,6 +77,7 @@ internal fun ShutterButtons(v: ChannelView, actions: Actions, wide: Int = 44) {
 internal fun ShutterTile(v: ChannelView, actions: Actions, details: (Int) -> Unit = {}) = TileBox {
     val p = rememberPosition(v.level)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!v.online) OfflineMark()
         Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.weight(1f).opens(v, details), lines = 1)
         PartIcons(v, details)
         BatteryIcon(v.battery)

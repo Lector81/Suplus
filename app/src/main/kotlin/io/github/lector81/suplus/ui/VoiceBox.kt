@@ -27,7 +27,7 @@ import io.github.lector81.suplus.VoiceState
 import io.github.lector81.suplus.core.VoiceReply
 import kotlinx.coroutines.delay
 
-private const val EXAMPLES = "Powiedz na przykład: „zapal światło w salonie”, „zamknij rolety”, „ustaw 21 stopni w sypialni”, „co jest otwarte”."
+private const val EXAMPLES = "Powiedz na przykład: „zapal światło w salonie”, „zamknij rolety”, „ustaw 21 stopni w sypialni”, „uruchom scenę dobranoc”, „co jest otwarte”."
 
 /** Okno sterowania glosem: sluchanie, wybor kanalu, potwierdzenie albo odpowiedz. Dotkniecie obok zamyka je bez wysylania czegokolwiek. */
 @Composable

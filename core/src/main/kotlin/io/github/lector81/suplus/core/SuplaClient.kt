@@ -41,6 +41,9 @@ class SuplaClient(
         fun onChannels(channels: List<SuplaChannel>)
         fun onLists(scenes: List<Scene>, groups: List<Group>) = Unit
         fun onMessage(text: String)
+
+        /** Serwer odmowil wykonania polecenia. */
+        fun onRefused(subject: Int, id: Int, name: String, offline: Boolean, text: String) = onMessage(text)
         fun onRegistered()
     }
 
@@ -210,6 +213,7 @@ class SuplaClient(
         var registered = false
         var seen = -1
         var latest: List<SuplaChannel> = emptyList()
+        val refused = HashMap<Int, Long>()                   // kanaly, ktorych serwer nie mogl wlasnie dosiegnac
         var lists: Pair<List<Scene>, List<Group>>? = null
 
         while (alive(g)) {
@@ -254,9 +258,21 @@ class SuplaClient(
                 }
             }
             while (s.actionResults.isNotEmpty()) {
-                val code = s.actionResults.removeFirst()
-                if (code != P.RESULT_TRUE) listener.onMessage("Serwer odrzucił komendę (kod $code)")
+                val r = s.actionResults.removeFirst()
+                if (r.code == P.RESULT_TRUE) continue
+                val name = when (r.subject) {
+                    P.SUBJECT_SCENE -> s.scenes.firstOrNull { it.id == r.id }?.name
+                    P.SUBJECT_GROUP -> s.groups.firstOrNull { it.id == r.id }?.name
+                    else -> s.find(r.id)?.let { it.caption.ifBlank { funcName(it.func) } }
+                }.orEmpty()
+                val offline = r.code == P.CODE_OFFLINE
+                if (offline && r.subject == P.SUBJECT_CHANNEL) {
+                    s.refuse(r.id)
+                    refused[r.id] = now()
+                }
+                listener.onRefused(r.subject, r.id, name, offline, refusal(name, r))
             }
+            refused.entries.removeAll { (id, at) -> (now() - at > 30_000).also { if (it) s.forgive(id) } }
             // po ponownym polaczeniu stara lista zostaje na ekranie, az serwer przysle nowa
             if (registered && s.changes != seen && s.changes > 0) {
                 seen = s.changes
@@ -295,6 +311,7 @@ class SuplaClient(
         if (q.subject == P.SUBJECT_SCENE) return scene(s, q)
         val c = s.find(q.id) ?: return listener.onMessage("Kanał: niedostępny")
         val name = c.caption.ifBlank { funcName(c.func) }
+        if (!c.online) return listener.onMessage(offlineText(name))
         val d = decide(c, inverted(c.id), q.op, sure = q.param == 1)
         if (d.action == 0) return listener.onMessage("$name: ${d.why}")
         val done = when (q.op) {

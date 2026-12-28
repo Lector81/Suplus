@@ -91,6 +91,7 @@ data class Settings(
 
     val voice: Boolean = true,                               // ikona mikrofonu
     val wakeWord: Boolean = false,                           // nasluch hasla "OK Supla"
+    val sceneAsk: Boolean = true,                            // pytaj przed uruchomieniem sceny glosem
     val voiceInfo: Boolean = false,                          // pokazano juz informacje o rozpoznawaniu mowy
     val checkUpdates: Boolean = true,
 ) {
@@ -205,6 +206,7 @@ class SettingsStore(context: Context) : PinStore {
             putBoolean("voice", s.voice)
             putBoolean("wake", s.wakeWord)
             putBoolean("vinfo", s.voiceInfo)
+            putBoolean("scask", s.sceneAsk)
             putBoolean("upd", s.checkUpdates)
         }
         state.value = s
@@ -320,6 +322,7 @@ class SettingsStore(context: Context) : PinStore {
             voice = prefs.getBoolean("voice", d.voice),
             wakeWord = prefs.getBoolean("wake", d.wakeWord),
             voiceInfo = prefs.getBoolean("vinfo", d.voiceInfo),
+            sceneAsk = prefs.getBoolean("scask", d.sceneAsk),
             checkUpdates = prefs.getBoolean("upd", d.checkUpdates),
         )
     }

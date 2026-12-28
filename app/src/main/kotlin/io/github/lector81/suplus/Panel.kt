@@ -34,7 +34,12 @@ import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Readings
 import io.github.lector81.suplus.core.SuplaClient
 import io.github.lector81.suplus.core.TlsConnector
+import io.github.lector81.suplus.core.GroupView
+import io.github.lector81.suplus.core.P
 import io.github.lector81.suplus.core.VoiceCommand
+import io.github.lector81.suplus.core.groupView
+import io.github.lector81.suplus.core.offlineList
+import io.github.lector81.suplus.core.offlineText
 import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.WakeUp
@@ -229,12 +234,41 @@ class Panel(private val app: Application) : SuplaClient.Listener {
 
     fun runVoice(commands: List<VoiceCommand>) {
         closeVoice()
-        commands.forEach { send(it.op, it.id, it.param) }
-        if (link.value.link == Link.OK) answer(answerTo(commands, channels.value))
+        said = commands.map { it.subject to it.id }.toSet()
+        saidAt = SystemClock.elapsedRealtime()
+        for (c in commands) when (c.subject) {
+            P.SUBJECT_SCENE -> scene(c.id, c.op == Op.A)
+            P.SUBJECT_GROUP -> group(c.op, c.id, c.param)
+            else -> send(c.op, c.id, c.param)
+        }
+        if (link.value.link == Link.OK) answer(answerTo(commands, channels.value, scenes.value, groupViews()))
     }
 
-    private fun answer(text: String) {
-        if (settings.value.voiceAnswer) speak(text, now = true)
+    private fun groupViews(): List<GroupView> = channels.value.associateBy { it.id }.let { by -> groups.value.map { groupView(it, by) } }
+
+    /** Ostatnie polecenie glosowe: jego odrzucenie tez trzeba powiedziec glosem. */
+    private var said = emptySet<Pair<Int, Int>>()
+    private var saidAt = 0L
+    private val lost = ArrayList<String>()
+    private var telling: Job? = null
+
+    override fun onRefused(subject: Int, id: Int, name: String, offline: Boolean, text: String) {
+        scope.launch {
+            say(text)
+            if (subject to id !in said || SystemClock.elapsedRealtime() - saidAt > 15_000) return@launch
+            // kilka kanalow naraz: jedna wypowiedz zamiast wielu
+            lost += if (offline && subject == P.SUBJECT_CHANNEL) name else return@launch answer(spoken(text), now = false)
+            telling?.cancel()
+            telling = scope.launch {
+                delay(1200)
+                answer(spoken(if (lost.size == 1) offlineText(lost[0]) else offlineList(lost.toList())), now = false)
+                lost.clear()
+            }
+        }
+    }
+
+    private fun answer(text: String, now: Boolean = true) {
+        if (settings.value.voiceAnswer) speak(text, now)
     }
 
     private fun speak(text: String, now: Boolean) {
@@ -264,7 +298,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private fun heard(texts: List<String>) {
         wake.value++
         val s = settings.value
-        val parser = VoiceParser(channels.value, s.hidden + hiddenAway(away.value, s.hideOffline, s.watched(channels.value), System.currentTimeMillis()))
+        val parser = VoiceParser(channels.value, s.hidden + hiddenAway(away.value, s.hideOffline, s.watched(channels.value), System.currentTimeMillis()), scenes.value, groupViews(), s.sceneAsk)
         val replies = texts.map { it to parser.parse(it) }
         val best = replies.indexOfFirst { it.second !is VoiceReply.Unknown }.coerceAtLeast(0)
         val (text, reply) = replies[best]
