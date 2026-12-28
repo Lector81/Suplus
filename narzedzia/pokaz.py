@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw, ImageFont
 R = Path(__file__).resolve().parent.parent
 F = ImageFont.truetype(str(R / 'app/src/main/res/font/montserrat_semibold.ttf'), 25)
 S = [('ekran-glowny', 'Cały dom na jednym ekranie'), ('ekran-rolety-okna', 'Rolety przesuwasz palcem'), ('okno-koloru', 'Światła: jasność, barwa i kolor'),
-     ('ekran-klimat', 'Termostaty i temperatury'), ('ekran-czujniki', 'Czujniki oraz liczniki wody, gazu i energii'), ('ekran-sceny', 'Sceny i grupy z SUPLA'),
+     ('ekran-przypisane-klimat', 'Termostaty z pompą, piecem i oknem'), ('okno-licznika', 'Gniazdka z pomiarem prądu'),
+     ('ekran-czujniki-kafelki', 'Czujniki oraz liczniki wody, gazu i energii'), ('ekran-sceny', 'Sceny i grupy z SUPLA'),
      ('glos-slucha', 'Sterowanie głosem po polsku'), ('okienko-powiadomienia', 'Powiadomienia z historią'), ('wygaszacz-prognoza', 'Wygaszacz z zegarem i prognozą')]
 W, H, B = 960, 600, 56
 

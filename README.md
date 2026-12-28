@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.5.6):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16 oraz na panelu Dahua. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.5.9):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
 ## Co potrafi
@@ -19,24 +19,29 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 - **Bramy, furtki i drzwi** z potwierdzeniem, przytrzymanie wysyła impuls.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
 - **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
-- **Termostaty:** temperatura co 0,5°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają.
-- **Zawory:** widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
+- **Gniazdka z licznikiem:** stan licznika, moc, napięcie i natężenie na kafelku, a po przytrzymaniu wszystkie wartości w okienku.
+- **Termostaty:** temperatura co 0,5° albo 0,1°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają, także w procentach.
+- **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
+- **Zawory:** także na zwykłym przekaźniku. Widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
 - **Sceny i grupy** z SUPLA Cloud, w zakładkach i na ekranie głównym.
 
 <table>
 <tr><td><img src="docs/ekran-rolety-okna.png" alt="Okna z roletami"></td><td><img src="docs/okno-koloru.png" alt="Kolor światła"></td></tr>
-<tr><td><img src="docs/ekran-klimat.png" alt="Termostaty i temperatury"></td><td><img src="docs/ekran-grupy.png" alt="Grupy z SUPLA"></td></tr>
+<tr><td><img src="docs/ekran-przypisane-klimat.png" alt="Termostaty i temperatury"></td><td><img src="docs/ekran-grupy.png" alt="Grupy z SUPLA"></td></tr>
 </table>
 
 ### Odczyty
 
+- **Czujniki** otwarcia, ruchu i zalania na własnych kafelkach. Zadziałanie widać po kolorowej ramce, a brak łączności po pomarańczowym wykrzykniku.
 - **Liczniki energii:** moc, napięcie i prąd, każda faza osobno, energia pobrana i oddana.
 - **Woda, gaz i ciepło** oraz kanały ogólnego przeznaczenia z jednostką z SUPLA Cloud.
 - **Temperatura i wilgotność.** Gdy czujnik milczy, widać ostatni odczyt z godziną.
 - **Bateria** czujników, które podają SUPLI jej poziom.
 - **Miasto i pogoda** na górze ekranu, z temperaturą z internetu albo z własnego termometru w SUPLA.
 
-![Czujniki i liczniki](docs/ekran-czujniki.png)
+<table>
+<tr><td><img src="docs/ekran-czujniki-kafelki.png" alt="Czujniki i liczniki"></td><td><img src="docs/okno-licznika.png" alt="Gniazdko z licznikiem"></td></tr>
+</table>
 
 ### Powiadomienia i ostrzeżenia
 
@@ -61,11 +66,14 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 - **Wygaszacz:** zegar, zegar z pogodą albo z prognozą na 5 dni.
 - **Przygaszanie** po ustawionym czasie, także do czarnego ekranu. Pierwszy dotyk tylko rozjaśnia ekran i niczego nie naciska.
+- **Rozjaśnianie bez dotyku:** czujnikiem z SUPLA albo ruchem przed przednią kamerą tabletu.
+- **Ochrona baterii tabletu** (funkcja eksperymentalna): ładowanie między wybranymi progami, przez gniazdko SUPLA, które umie wyłączyć się na czas.
 - Pełny ekran, ekran stale włączony, start po włączeniu tabletu, powrót na ekran główny po wybranym czasie.
 - Obsługa dotykiem, pilotem i klawiaturą. Układ poziomy, skaluje się do wielkości ekranu.
 
 <table>
 <tr><td><img src="docs/wygaszacz-prognoza.png" alt="Wygaszacz z prognozą"></td><td><img src="docs/glos-slucha.png" alt="Sterowanie głosem"></td></tr>
+<tr><td><img src="docs/panel-ochrona-baterii.png" alt="Ochrona baterii tabletu"></td><td><img src="docs/panel-rozjasnianie.png" alt="Rozjaśnianie bez dotyku"></td></tr>
 </table>
 
 ### Dopasowanie
@@ -91,7 +99,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 4. W **Panel → Kanały** wybierz kanały, sceny i grupy na ekran główny oraz to, o czym panel ma ostrzegać i powiadamiać.
 5. W **Panel → Ekran i dźwięk** wybierz miasto do pogody, wygaszacz i czas przygaszania.
 
-Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zgodzie.
+Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zgodzie. Po minucie w tle rozłącza się z SUPLA, więc ostrzeżenia działają tylko, gdy jest na ekranie.
 
 ## Bezpieczeństwo
 
@@ -103,17 +111,6 @@ Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zg
 - Pogoda jest pobierana tylko po wybraniu miasta. Serwis Open-Meteo dostaje nazwę i położenie miasta, bez danych konta i kanałów.
 - Ustawienia nie są chronione hasłem: kto ma dostęp do tabletu, może je zmienić.
 
-## Suplus a SupLans
-
-Suplus powstał jako odpowiednik firmware'u SupLans dla ESP32-P4 i ma dziś więcej funkcji. Najważniejsze różnice:
-
-- Ustawienia są w aplikacji (zakładka Panel), a nie na stronie WWW. Nie ma konfiguracji Wi-Fi, hasła do strony ani klawisza BOOT.
-- Panel sam znajduje i pobiera nową wersję, ale nic nie instaluje się bez zgody użytkownika.
-- „Zamknij wszystkie” rolety i otwarcie furtki pytają o potwierdzenie.
-- Zawory pokazują właściwy stan, ciepła woda użytkowa ma zakres 5–80°, a kilka szybkich dotknięć − / + wysyła jedno polecenie.
-- Po minucie w tle aplikacja rozłącza się z SUPLA. Ostrzeżenia działają tylko, gdy Suplus jest na ekranie.
-- W SupLans nie ma jeszcze między innymi: głosu, powiadomień z historią, scen i grup, pogody i wygaszacza z zegarem.
-
 ## Źródła danych
 
 [Weather data by Open-Meteo.com](https://open-meteo.com/) i nazwy miast z [GeoNames](https://www.geonames.org/), na licencji [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -124,7 +121,6 @@ Android Studio (otwórz folder) albo `./gradlew :app:assembleProba`. Testy: `./g
 
 - `core/` – protokół SUPLA i logika bez zależności od Androida
 - `app/` – aplikacja (Jetpack Compose)
-- `narzedzia/wzorce.sh <folder SupLans>` – odświeża wzorce testów z kodu SupLans
 - zrzuty w `docs/` rysują testy, a Actions dopisuje je do repozytorium po każdej zmianie na `main`
 
 ### Wydanie nowej wersji
@@ -142,7 +138,7 @@ Baner odświeża `python3 narzedzia/baner.py`, a animację z tego opisu `python3
 
 ## Podziękowania
 
-Za kod: [Goral64](https://github.com/Goral64) (ukrywanie kanałów offline). Za testy i pomysły: osobom z [wątku na forum SUPLA](https://forum.supla.org/viewtopic.php?t=19324).
+Za kod: [Goral64](https://github.com/Goral64) (ukrywanie kanałów offline, rozjaśnianie ekranu bez dotyku). Za testy i pomysły: osobom z [wątku na forum SUPLA](https://forum.supla.org/viewtopic.php?t=19324).
 
 ## Wesprzyj projekt
 
@@ -155,5 +151,5 @@ Wpłata jest dobrowolna i niczego nie odblokowuje. Pomaga też zgłoszenie błę
 
 ## Licencja
 
-GPL-2.0 (plik [LICENSE](LICENSE)), jak SupLans i biblioteki SUPLA. Czcionka Montserrat: OFL. Ikony Font Awesome Free: CC BY 4.0. Hasło „OK Supla”: sherpa-onnx i model gigaspeech KWS, Apache-2.0 (`licencje/`).
+GPL-2.0 (plik [LICENSE](LICENSE)), jak biblioteki SUPLA. Czcionka Montserrat: OFL. Ikony Font Awesome Free: CC BY 4.0. Hasło „OK Supla”: sherpa-onnx i model gigaspeech KWS, Apache-2.0 (`licencje/`).
 Suplus nie jest oficjalnym produktem SUPLA; nazwa SUPLA należy do jej właściciela.

@@ -131,7 +131,7 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Wydania z opisem zmian pojawiają się w Releases automatycznie po zmianie numeru wersji.
 
 ## 0.1.0
-- Pierwsza wersja: odpowiednik panelu SupLans na tablety z Androidem 8.0 i nowszym.
+- Pierwsza wersja: panel SUPLA na tablety z Androidem 8.0 i nowszym.
 - Połączenie z SUPLA jako aplikacja kliencka. Serwer można znaleźć automatycznie po adresie e-mail.
 - Ekran główny i zakładki tworzone z rodzajów kanałów: bramy, rolety, klimat, światło, czujniki, inne.
 - Ostrzeżenie o długim otwarciu z sygnałem i ciszą nocną.
