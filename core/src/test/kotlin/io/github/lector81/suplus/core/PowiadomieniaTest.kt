@@ -49,13 +49,38 @@ class PowiadomieniaTest {
         assertEquals(listOf("Zawór otwarty."), n.say(valve(0, 0)))
         fun gate(c: Int, p: Int = 0) = SuplaChannel(2, 20, true, true, sub0 = c, sub1 = p)
         n.say(gate(1))
-        assertEquals(listOf("Częściowo otwarta."), n.say(gate(0, 1)))
-        assertEquals(emptyList(), n.say(gate(0)))                                  // dalej otwarta
+        assertEquals(listOf("Otwiera się."), n.say(gate(0, 1)))
+        assertEquals(listOf("Otwarta."), n.say(gate(0)))
         assertEquals(listOf("Zamknięta."), n.say(gate(1)))
         n.say(SuplaChannel(3, 140, true))
         assertEquals(listOf("Włączone."), n.say(SuplaChannel(3, 140, true, value = 1)))
         n.say(SuplaChannel(4, 60, true, value = 1, parentId = 2))
         assertEquals(emptyList(), n.say(SuplaChannel(4, 60, true, parentId = 2)))   // czujnik bramy: mowi o niej brama
+    }
+
+    @Test
+    fun bramaZDwomaCzujnikami() {
+        val n = Notices()
+        fun gate(c: Int, p: Int = 0, on: Boolean = true) = SuplaChannel(2, 30, on, true, sub0 = c, sub1 = p, caption = "Garaż")
+        fun after(sec: Int, c: SuplaChannel): List<String> { now += sec * 1000L; return n.say(c) }
+        n.say(gate(1))
+        assertEquals(listOf("Otwiera się."), after(500, gate(0, 1)))
+        assertEquals(emptyList(), after(5, gate(0, 1)))
+        assertEquals(listOf("Otwarta."), after(15, gate(0)))
+        assertEquals(listOf("Zamyka się."), after(300, gate(0, 1)))
+        assertEquals(listOf("Zamknięta."), after(15, gate(1)))
+        assertEquals(emptyList(), n.tick(rules(), now + Notices.HALF))
+        after(100, gate(0, 1))                                                     // stanela w polowie: jedno przypomnienie
+        assertEquals(emptyList(), n.tick(rules(), now + 60_000))
+        assertEquals(listOf("Nadal częściowo otwarta."), n.tick(rules(), now + Notices.HALF).map { it.text })
+        assertEquals(emptyList(), n.tick(rules(), now + 3 * Notices.HALF))
+        assertEquals(listOf("Zamknięta."), after(300, gate(1)))
+        // czujnik srodkowy dziala dopiero w polowie drogi: otwieranie nie moze brzmiec jak zamykanie
+        assertEquals(listOf("Otwarta."), after(100, gate(0)))
+        assertEquals(listOf("Częściowo otwarta."), after(8, gate(0, 1)))
+        assertEquals(listOf("Otwarta."), after(2, gate(0)))
+        assertEquals(emptyList(), Notices(n.save()).say(gate(0)))
+        assertEquals(emptyList(), after(5, gate(0, 1, on = false)) + after(5, gate(0)))
     }
 
     @Test

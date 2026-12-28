@@ -62,6 +62,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lector81.suplus.core.Away
 import io.github.lector81.suplus.core.Assigned
 import io.github.lector81.suplus.core.Battery
+import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
 import io.github.lector81.suplus.core.Meter
@@ -815,7 +816,34 @@ class EkranyTest {
         assertEquals("grupa A 7 0", sent.last())
     }
 
-    @Test fun zakladkaBram() { show(gates, Tab.GATES); shot("ekran-bramy") }
+    private val bramy = viewsOf(listOf(
+        SuplaChannel(1, 20, true, true, sub0 = 1, caption = "Brama wjazdowa", links = listOf(Assigned(60, 1), Assigned(61, 2))),
+        SuplaChannel(60, 60, true, value = 1, parentId = 1, caption = "Czujnik bramy zamkniętej"), SuplaChannel(61, 60, true, value = 0, parentId = 1, caption = "Czujnik bramy uchylonej"),
+        SuplaChannel(2, 20, true, true, sub1 = 1, caption = "Brama od pola", icon = 1), SuplaChannel(3, 30, true, true, caption = "Garaż"),
+        SuplaChannel(4, 20, true, caption = "Szlaban", icon = 2), SuplaChannel(5, 30, false, caption = "Garaż dziadka"), SuplaChannel(6, 20, true, true, sub0 = 1, caption = "Brama tylna", icon = 1),
+        SuplaChannel(7, 30, true, true, sub1 = 1, caption = "Garaż duży"), SuplaChannel(8, 20, true, true, sub1 = 1, caption = "Brama boczna"), SuplaChannel(9, 20, true, true, caption = "Wjazd od lasu"),
+        SuplaChannel(10, 20, true, true, caption = "Szlaban parking", icon = 2), SuplaChannel(11, 20, true, true, sub1 = 1, caption = "Szlaban osiedle", icon = 2), SuplaChannel(12, 20, true, true, caption = "Brama do sadu", icon = 1),
+        SuplaChannel(13, 10, true, true, sub0 = 1, caption = "Furtka"), SuplaChannel(14, 90, true, true, caption = "Drzwi wejściowe"), SuplaChannel(15, 10, true, caption = "Furtka od pola"),
+        SuplaChannel(16, 60, true, value = 0, caption = "Czujnik wjazdu"), SuplaChannel(17, 70, true, value = 1, caption = "Czujnik garażu"),
+    ), emptySet())
+
+    @Test fun zakladkaBram() { show(state.copy(channels = bramy), Tab.GATES); rule.onNodeWithContentDescription("Garaż: otwarta").assertIsDisplayed(); rule.onNodeWithText("zamknięta").assertDoesNotExist(); shot("ekran-bramy") }
+    @Test fun czujnikiBram() { show(state.copy(channels = bramy), Tab.SENSORS); shot("ekran-czujniki-bram") }
+
+    @Test
+    fun rodzajBramy() {
+        val ui = live(state.copy(channels = bramy), Tab.GATES)
+        rule.onNodeWithText("Brama wjazdowa").performTouchInput { longClick() }
+        rule.onNodeWithText("Dwuskrzydłowa").performScrollTo()
+        shot("okno-rodzaj-bramy")
+        rule.onNodeWithText("Dwuskrzydłowa").performClick()
+        assertEquals(mapOf(1 to GateLook.WING), ui().settings.gateLooks)
+        rule.onNodeWithText("Jak w SUPLA").performClick()
+        assertEquals(emptyMap<Int, GateLook>(), ui().settings.gateLooks)
+        rule.onNodeWithText("Gotowe").performClick()
+        assertEquals(emptyList<String>(), sent)
+    }
+
 
     @Test
     fun potwierdzeniePieca() {

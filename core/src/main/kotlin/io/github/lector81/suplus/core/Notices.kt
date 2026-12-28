@@ -23,7 +23,10 @@ val DEFAULT_NOTICES = setOf(NoticeType.FLOOD, NoticeType.VALVE)
 
 /** Porownuje kolejne stany kanalow i zamienia zmiany na powiadomienia. Pamiec przetrwa ponowne uruchomienie, wiec nic sie nie powtarza. */
 class Notices(saved: String = "") {
-    private class Memo(var event: Event = Event.NONE, var valve: ValveAlert = ValveAlert.NONE, var low: Boolean = false, var side: Int = 0, var gone: Boolean = false)
+    private class Memo(var event: Event = Event.NONE, var valve: ValveAlert = ValveAlert.NONE, var low: Boolean = false, var side: Int = 0, var gone: Boolean = false) {
+        var since = 0L                                       // brama: od kiedy jest w tym polozeniu
+        var half = false                                     // stoi w polowie, jeszcze o tym nie mowilismy
+    }
 
     private val memos = HashMap<Int, Memo>()
     private val offlineSince = HashMap<Int, Long>()
@@ -70,8 +73,14 @@ class Notices(saved: String = "") {
             if (c.parentId != 0 && c.func != 1000 && !watchable(c, byId[c.parentId]) || !canNotify(c.func)) continue
             val on = rules.on(c)
             val before = m.event
-            val event = eventOf(c, c.id in inverted).let { if (it == Event.PARTIAL) Event.ON else it }
+            // brama z dwoma czujnikami zglasza kazde polozenie, przy pozostalych liczy sie tylko otwarte i zamkniete
+            val event = eventOf(c, c.id in inverted).let { if (it == Event.PARTIAL && kindOf(c.func) != Kind.GATE) Event.ON else it }
             if (event != Event.NONE) m.event = event
+            val stood = now - m.since
+            if (event != before) {
+                m.since = now
+                m.half = event == Event.PARTIAL && before != Event.NONE
+            }
             if (kindOf(c.func) == Kind.VALVE) {
                 val alert = valveAlert(c)
                 val old = m.valve
@@ -99,6 +108,12 @@ class Notices(saved: String = "") {
                         lastMove[c.id] = now
                     } else add(if (canWarn(c.func) || c.func == 120) "Otwarte." else "Czujnik został aktywowany.")
                 }
+                Kind.GATE -> add(
+                    if (event != Event.PARTIAL) stateText(c, c.id in inverted).first + "."
+                    else if (before == Event.OFF) "Otwiera się."
+                    // czujnik w polowie drogi potrafi zadzialac tuz po ruszeniu: to jeszcze nie zamykanie
+                    else if (stood >= OPEN_FOR) "Zamyka się." else "Częściowo otwarta.".also { m.half = false },
+                )
                 else -> add(stateText(c, c.id in inverted).first + ".")
             }
         }
@@ -126,10 +141,14 @@ class Notices(saved: String = "") {
         return "$now, ${if (side == 1) "powyżej" else "poniżej"} ustawionego progu $at."
     }
 
-    /** Wolane co jakis czas: urzadzenia, ktore od dawna milcza. */
+    /** Wolane co jakis czas: urzadzenia, ktore od dawna milcza, i bramy, ktore stanely w polowie. */
     fun tick(rules: NoticeRules, now: Long): List<Notice> {
-        if (!rules.offline) return emptyList()
-        return latest.filter { c -> !c.online && c.func != 0 && offlineSince[c.id].let { it != null && now - it >= GONE } && memos[c.id]?.gone == false && (rules.on(c) || c.id in rules.limits) }.map { c ->
+        val half = latest.filter { c -> val m = memos[c.id]; c.online && m != null && m.half && now - m.since >= HALF && rules.on(c) }.map { c ->
+            memos.getValue(c.id).half = false
+            Notice(now, c.id, c.func, c.caption.ifBlank { funcName(c.func) }, "Nadal częściowo otwarta.")
+        }
+        if (!rules.offline) return half
+        return half + latest.filter { c -> !c.online && c.func != 0 && offlineSince[c.id].let { it != null && now - it >= GONE } && memos[c.id]?.gone == false && (rules.on(c) || c.id in rules.limits) }.map { c ->
             memos.getValue(c.id).gone = true
             Notice(now, c.id, c.func, c.caption.ifBlank { funcName(c.func) }, "Urządzenie jest offline od 10 minut.")
         }
@@ -137,6 +156,8 @@ class Notices(saved: String = "") {
 
     companion object {
         const val GONE = 10 * 60_000L
+        const val HALF = 2 * 60_000L
+        const val OPEN_FOR = 60_000L
         const val MOVE_GAP = 5 * 60_000L
         const val KEEP = 1000
 

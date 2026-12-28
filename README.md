@@ -9,14 +9,14 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.5.11):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.5.12):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
 ## Co potrafi
 
 ### Sterowanie
 
-- **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls.
+- **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
 - **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
 - **Gniazdka z licznikiem:** stan licznika, moc, napięcie i natężenie na kafelku, a po przytrzymaniu wszystkie wartości w okienku.

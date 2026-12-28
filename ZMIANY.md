@@ -22,6 +22,12 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.12
+- **Bramy z dwoma czujnikami** zgłaszają cały ruch, na ekranie i na głos: „Otwiera się”, „Otwarta”, „Zamyka się”, „Zamknięta”. Gdy brama stanie w połowie, po około 2 minutach przyjdzie przypomnienie.
+- **Ikony bram, furtek i drzwi pokazują położenie:** zielona to zamknięta, pomarańczowa to uchylona albo otwarta, szara to brak czujnika. Napisy ze stanem zniknęły z kafelków, a pełny stan jest w oknie po przytrzymaniu.
+- **Osobne ikony** bramy przesuwnej, dwuskrzydłowej, garażowej i szlabanu. Suplus bierze rodzaj z ikony wybranej w SUPLA Cloud, a zmienisz go w oknie po przytrzymaniu kafelka.
+- Czujniki przypisane do bramy nie zajmują już miejsca na jej kafelku, a osobne czujniki bramy i garażu mają ikonę bramy zamiast drzwi.
+
 ## 0.5.11
 - **Bramy, furtki i drzwi:** dotykasz całego kafelka i potwierdzasz w oknie, także przy zamykaniu. W tym samym oknie jest impuls, wcześniej ukryty pod przytrzymaniem.
 - **Grupy bram:** okno pokazuje stan każdej bramy oraz „Zamknij otwarte” i „Otwórz zamknięte”. Polecenie dostają tylko te bramy, których dotyczy, także głosem.

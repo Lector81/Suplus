@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import io.github.lector81.suplus.core.Gate
+import io.github.lector81.suplus.core.GateLook
 
 /** Ikony Font Awesome Free 6 (CC BY 4.0, licencje/FontAwesome.txt) */
 object Icons {
@@ -51,8 +53,9 @@ object Icons {
 
     /** Rodzaj urzadzenia. */
     fun of(func: Int): ImageVector = when (func) {
-        20, 30, 950 -> Garage
-        10, 90, 50, 60, 70, 100 -> Door
+        20, 60 -> GateIcons.of(GateLook.SLIDING, Gate.CLOSED)
+        30, 70, 950 -> Garage
+        10, 90, 50, 100 -> Door
         80, 1000, 42, 330, 500, 510 -> Drop
         230, 120, 125, 115 -> Window
         130 -> Plug
