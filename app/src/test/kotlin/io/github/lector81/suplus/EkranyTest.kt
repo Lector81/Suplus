@@ -824,7 +824,8 @@ class EkranyTest {
         SuplaChannel(7, 30, true, true, sub1 = 1, caption = "Garaż duży"), SuplaChannel(8, 20, true, true, sub1 = 1, caption = "Brama boczna"), SuplaChannel(9, 20, true, true, caption = "Wjazd od lasu"),
         SuplaChannel(10, 20, true, true, caption = "Szlaban parking", icon = 2), SuplaChannel(11, 20, true, true, sub1 = 1, caption = "Szlaban osiedle", icon = 2), SuplaChannel(12, 20, true, true, caption = "Brama do sadu", icon = 1),
         SuplaChannel(13, 10, true, true, sub0 = 1, caption = "Furtka"), SuplaChannel(14, 90, true, true, caption = "Drzwi wejściowe"), SuplaChannel(15, 10, true, caption = "Furtka od pola"),
-        SuplaChannel(16, 60, true, value = 0, caption = "Czujnik wjazdu"), SuplaChannel(17, 70, true, value = 1, caption = "Czujnik garażu"),
+        SuplaChannel(16, 60, true, value = 0, caption = "Czujnik wjazdu"), SuplaChannel(17, 70, true, value = 1, caption = "Czujnik garażu"), SuplaChannel(18, 10, true, true, caption = "Furtka boczna"), SuplaChannel(19, 10, true, true, sub1 = 1, caption = "Furtka tylna"),
+        SuplaChannel(20, 50, true, value = 0, caption = "Czujnik furtki"), SuplaChannel(21, 100, true, value = 1, caption = "Czujnik drzwi"),
     ), emptySet())
 
     @Test fun zakladkaBram() { show(state.copy(channels = bramy), Tab.GATES); rule.onNodeWithContentDescription("Garaż: otwarta").assertIsDisplayed(); rule.onNodeWithText("zamknięta").assertDoesNotExist(); shot("ekran-bramy") }

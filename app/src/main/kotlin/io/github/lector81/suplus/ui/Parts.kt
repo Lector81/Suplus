@@ -204,7 +204,7 @@ private fun LookChoice(v: ChannelView, own: GateLook?, actions: Actions) = Colum
     Txt("Rodzaj bramy", T.s20)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val shape = RoundedCornerShape(12.dp)
-        for (x in listOf<GateLook?>(null) + GateLook.entries) {
+        for (x in listOf<GateLook?>(null) + (GateLook.entries - GateLook.WICKET)) {
             val fg = if (own == x) C.OnAcc else C.Fg
             Column(
                 Modifier.weight(if (x == GateLook.WING) 1.35f else 1f).height(76.dp).ring(shape).clip(shape).background(if (own == x) C.Acc else C.Btn)

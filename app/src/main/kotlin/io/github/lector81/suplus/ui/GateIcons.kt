@@ -15,10 +15,10 @@ internal object GateIcons {
     private const val H = 40f
     private val made = HashMap<Pair<GateLook?, Int>, ImageVector>()
 
-    /** look = null: furtka albo drzwi. Nieznane polozenie i brak lacznosci wygladaja jak zamkniete, rozni je kolor. */
+    /** look = null: drzwi. Nieznane polozenie i brak lacznosci wygladaja jak zamkniete, rozni je kolor. */
     fun of(look: GateLook?, gate: Gate): ImageVector {
         val step = if (gate == Gate.OPEN) 2 else if (gate == Gate.PARTIAL) 1 else 0
-        return made.getOrPut(look to step) { if (look == null) image(40f, door(step)) else image(W, when (look) { GateLook.GARAGE -> garage(step); GateLook.SLIDING -> sliding(step); GateLook.WING -> wings(step); GateLook.BARRIER -> barrier(step) }) }
+        return made.getOrPut(look to step) { if (look == null) image(40f, door(step)) else image(if (look == GateLook.WICKET) 40f else W, when (look) { GateLook.GARAGE -> garage(step); GateLook.SLIDING -> sliding(step); GateLook.WING -> wings(step); GateLook.BARRIER -> barrier(step); GateLook.WICKET -> wicket(step) }) }
     }
 
     private fun image(w: Float, path: String): ImageVector =
@@ -77,6 +77,20 @@ internal object GateIcons {
         out.append(bar(0f, long, -3f, -1.6f)).append(bar(0f, long, 1.6f, 3f)).append(bar(long - 1.4f, long, -3f, 3f))
         var u = 6f
         while (u + 5 < long) { out.append(bar(u, u + 5, -3f, 3f)); u += 11f }
+        return out.toString()
+    }
+
+    /** Furtka: jedno skrzydlo ze sztachetami miedzy slupkami, zawias po lewej. */
+    private fun wicket(step: Int): String {
+        val w = listOf(18f, 12f, 6f)[step]
+        val k = listOf(0f, 3f, 5f)[step]
+        val bars = 4 - step
+        val b = if (step == 2) 1f else 1.3f
+        fun x(t: Float) = 11f + w * t
+        fun quad(x0: Float, a0: Float, b0: Float, x1: Float, a1: Float, b1: Float) = "M$x0 ${a0}L$x1 ${a1}L$x1 ${b1}L$x0 ${b0}Z"
+        val out = StringBuilder("M4 6H9V38H4ZM31 6H36V38H31Z")
+        out.append(quad(x(0f), 12f, 15f, x(1f), 12f + k, 15f + k)).append(quad(x(0f), 31f, 34f, x(1f), 31f - k, 34f - k))
+        for (i in 0 until bars) (i / (bars - 1f)).let { t -> out.append(quad(x(t) - b, 9f + k * t, 34f - k * t, x(t) + b, 9f + k * t, 34f - k * t)) }
         return out.toString()
     }
 

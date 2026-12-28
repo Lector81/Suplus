@@ -25,6 +25,8 @@ val DEFAULT_NOTICES = setOf(NoticeType.FLOOD, NoticeType.VALVE)
 class Notices(saved: String = "") {
     private class Memo(var event: Event = Event.NONE, var valve: ValveAlert = ValveAlert.NONE, var low: Boolean = false, var side: Int = 0, var gone: Boolean = false) {
         var since = 0L                                       // brama: od kiedy jest w tym polozeniu
+        var early = false                                    // srodkowy czujnik dziala zaraz po ruszeniu: zapamietana kolejnosc czujnikow tej bramy
+        var gap = false                                      // byla przerwa w lacznosci, kolejnosc jest niepewna
         var half = false                                     // stoi w polowie, jeszcze o tym nie mowilismy
     }
 
@@ -36,11 +38,11 @@ class Notices(saved: String = "") {
     init {
         for (row in saved.split(';')) {
             val p = row.split(',').mapNotNull { it.toIntOrNull() }
-            if (p.size == 6) memos[p[0]] = Memo(Event.entries.getOrElse(p[1]) { Event.NONE }, ValveAlert.entries.getOrElse(p[2]) { ValveAlert.NONE }, p[3] == 1, p[4], p[5] == 1)
+            if (p.size in 6..7) memos[p[0]] = Memo(Event.entries.getOrElse(p[1]) { Event.NONE }, ValveAlert.entries.getOrElse(p[2]) { ValveAlert.NONE }, p[3] == 1, p[4], p[5] == 1).apply { early = p.getOrNull(6) == 1 }
         }
     }
 
-    fun save(): String = memos.entries.joinToString(";") { (id, m) -> "$id,${m.event.ordinal},${m.valve.ordinal},${if (m.low) 1 else 0},${m.side},${if (m.gone) 1 else 0}" }
+    fun save(): String = memos.entries.joinToString(";") { (id, m) -> "$id,${m.event.ordinal},${m.valve.ordinal},${if (m.low) 1 else 0},${m.side},${if (m.gone) 1 else 0},${if (m.early) 1 else 0}" }
 
     fun clear() {
         memos.clear()
@@ -64,6 +66,7 @@ class Notices(saved: String = "") {
             }
             if (!c.online) {
                 offlineSince.putIfAbsent(c.id, now)
+                m.gap = true
                 continue
             }
             offlineSince.remove(c.id)
@@ -80,7 +83,9 @@ class Notices(saved: String = "") {
             if (event != before) {
                 m.since = now
                 m.half = event == Event.PARTIAL && before != Event.NONE
+                if (before == Event.OFF && !m.gap) m.early = event == Event.PARTIAL
             }
+            m.gap = false
             if (kindOf(c.func) == Kind.VALVE) {
                 val alert = valveAlert(c)
                 val old = m.valve
@@ -111,8 +116,8 @@ class Notices(saved: String = "") {
                 Kind.GATE -> add(
                     if (event != Event.PARTIAL) stateText(c, c.id in inverted).first + "."
                     else if (before == Event.OFF) "Otwiera się."
-                    // czujnik w polowie drogi potrafi zadzialac tuz po ruszeniu: to jeszcze nie zamykanie
-                    else if (stood >= OPEN_FOR) "Zamyka się." else "Częściowo otwarta.".also { m.half = false },
+                    // przy nieznanej kolejnosci czujnik w polowie drogi moze zadzialac jeszcze podczas otwierania
+                    else if (m.early || stood >= OPEN_FOR) "Zamyka się." else "Częściowo otwarta.".also { m.half = false },
                 )
                 else -> add(stateText(c, c.id in inverted).first + ".")
             }

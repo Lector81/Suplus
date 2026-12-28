@@ -78,7 +78,7 @@ class CzujnikiTest {
             })
             return one.look
         }
-        assertEquals(listOf(GateLook.SLIDING, GateLook.WING, GateLook.BARRIER, GateLook.GARAGE, null), listOf(gate(20, 0), gate(20, 1), gate(20, 2), gate(30, 1), gate(140, 1)))
+        assertEquals(listOf(GateLook.SLIDING, GateLook.WING, GateLook.BARRIER, GateLook.GARAGE, GateLook.WICKET, null), listOf(gate(20, 0), gate(20, 1), gate(20, 2), gate(30, 1), gate(10, 0), gate(140, 1)))
     }
 
     @Test
