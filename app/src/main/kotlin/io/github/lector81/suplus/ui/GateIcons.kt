@@ -38,7 +38,7 @@ internal object GateIcons {
     }
 
     private fun sliding(step: Int): String {
-        val x = 11f + listOf(0f, 22f, 45f)[step]
+        val x = 11f + listOf(0f, 20f, 38f)[step]
         return POSTS + "M4 36.5H60V38H4Z" + rect(x, 12f, 42f, 3f) + rect(x, 31f, 42f, 3f) + (0..6).joinToString("") { rect(x + it * 6.5f, 12f, 3f, 22f) }
     }
 
@@ -69,11 +69,11 @@ internal object GateIcons {
         val a = Math.toRadians(listOf(0.0, 38.0, 78.0)[step])
         val cos = Math.cos(a).toFloat()
         val sin = Math.sin(a).toFloat()
-        val long = if (step == 2) 19f else 46f
-        val k = if (step == 1) 0.62f else 1f                       // uniesione ramie ma zmiescic sie w rysunku
-        fun p(u: Float, v: Float) = "${14f + (u * cos + v * sin) * k} ${20f + (-u * sin + v * cos) * k}"
+        val long = if (step == 2) 28f else 46f
+        val k = if (step == 1) 0.9f else 1f                       // uniesione ramie ma zmiescic sie w rysunku
+        fun p(u: Float, v: Float) = "${14f + (u * cos + v * sin) * k} ${30f + (-u * sin + v * cos) * k}"
         fun bar(u0: Float, u1: Float, v0: Float, v1: Float) = "M${p(u0, v0)}L${p(u1, v0)}L${p(u1, v1)}L${p(u0, v1)}Z"
-        val out = StringBuilder("M8 16H16V38H8ZM5 36H19V38.5H5Z")
+        val out = StringBuilder("M8 25H16V38H8ZM5 36H19V38.5H5Z")
         out.append(bar(0f, long, -3f, -1.6f)).append(bar(0f, long, 1.6f, 3f)).append(bar(long - 1.4f, long, -3f, 3f))
         var u = 6f
         while (u + 5 < long) { out.append(bar(u, u + 5, -3f, 3f)); u += 11f }

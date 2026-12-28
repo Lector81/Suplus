@@ -162,6 +162,7 @@ internal fun PartsBox(v: ChannelView, asks: Asks, looks: Map<Int, GateLook>, act
     ) {
         Txt(v.name, T.s24, lines = 2)
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (v.kind == Kind.GATE || v.kind == Kind.LOCK) Value("Stan", v.state.ifEmpty { "Bez czujnika położenia" })
         if (v.counter != null || v.parts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (v.counter != null) {
                 val m = v.meter
@@ -188,7 +189,6 @@ internal fun PartsBox(v: ChannelView, asks: Asks, looks: Map<Int, GateLook>, act
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
         }
-        if (v.kind == Kind.GATE || v.kind == Kind.LOCK) Value("Stan", v.state.ifEmpty { "Bez czujnika położenia" })
         askOf(v.func)?.let { AskChoice(asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
         if (v.kind == Kind.GATE) LookChoice(v, looks[v.id], actions)
         // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
@@ -208,11 +208,11 @@ private fun LookChoice(v: ChannelView, own: GateLook?, actions: Actions) = Colum
             val fg = if (own == x) C.OnAcc else C.Fg
             Column(
                 Modifier.weight(1f).height(76.dp).ring(shape).clip(shape).background(if (own == x) C.Acc else C.Btn)
-                    .clickable(role = Role.Button) { actions.change { it.copy(gateLooks = if (x == null) it.gateLooks - v.id else it.gateLooks + (v.id to x)) } }.padding(horizontal = 4.dp),
+                    .clickable(role = Role.Button) { actions.change { it.copy(gateLooks = if (x == null) it.gateLooks - v.id else it.gateLooks + (v.id to x)) } }.padding(horizontal = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(GateIcons.of(x ?: v.look, Gate.CLOSED), null, Modifier.size(45.dp, 28.dp), tint = fg)
-                Txt(x?.title ?: "Jak w SUPLA", T.s16.copy(fontSize = 14.sp), fg, lines = 1)
+                Txt(x?.title ?: "Jak w SUPLA", T.s16.copy(fontSize = 13.sp), fg, lines = 1)
             }
         }
     }
