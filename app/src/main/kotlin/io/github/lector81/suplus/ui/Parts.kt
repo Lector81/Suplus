@@ -207,7 +207,7 @@ private fun LookChoice(v: ChannelView, own: GateLook?, actions: Actions) = Colum
         for (x in listOf<GateLook?>(null) + GateLook.entries) {
             val fg = if (own == x) C.OnAcc else C.Fg
             Column(
-                Modifier.weight(1f).height(76.dp).ring(shape).clip(shape).background(if (own == x) C.Acc else C.Btn)
+                Modifier.weight(if (x == GateLook.WING) 1.35f else 1f).height(76.dp).ring(shape).clip(shape).background(if (own == x) C.Acc else C.Btn)
                     .clickable(role = Role.Button) { actions.change { it.copy(gateLooks = if (x == null) it.gateLooks - v.id else it.gateLooks + (v.id to x)) } }.padding(horizontal = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
