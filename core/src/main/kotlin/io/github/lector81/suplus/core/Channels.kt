@@ -39,6 +39,8 @@ data class SuplaChannel(
     /** Lokalizacja z SUPLA Cloud, np. "Salon". */
     val locationId: Int = 0,
     val location: String = "",
+    /** Numer ikony wybranej w SUPLA Cloud. */
+    val icon: Int = 0,
 ) {
     fun byte(i: Int): Int = (value ushr (8 * i) and 255).toInt()
     fun s8(i: Int): Int = byte(i).toByte().toInt()
@@ -70,6 +72,16 @@ fun isOnline(state: Int): Boolean = state == 1 || state == 4   // tak samo jak w
 
 enum class Kind { READONLY, GATE, LOCK, SWITCH, SHUTTER, VALVE, HVAC }
 enum class Gate { UNKNOWN, CLOSED, OPEN, PARTIAL, OFFLINE }
+/** Wyglad bramy na ikonie. */
+enum class GateLook(val title: String) { SLIDING("Przesuwna"), WING("Dwuskrzydłowa"), BARRIER("Szlaban"), GARAGE("Garażowa") }
+
+/** Rodzaj bramy wedlug ikony z SUPLA Cloud; null = to nie brama. */
+fun gateLook(func: Int, icon: Int): GateLook? = when (func) {
+    20, 60 -> if (icon == 1) GateLook.WING else if (icon == 2) GateLook.BARRIER else GateLook.SLIDING
+    30, 70 -> GateLook.GARAGE
+    else -> null
+}
+
 enum class Tone { GREY, GREEN, RED, ORANGE, YELLOW, CYAN }
 enum class HvacMode { OFF, MANUAL, PROGRAM }
 
@@ -514,6 +526,7 @@ data class ChannelView(
     val owner: String? = null,
     /** Nazwa termostatu glownego, gdy ten jest podrzedny. */
     val master: String? = null,
+    val look: GateLook? = null,
 )
 
 data class Old(val at: Long, val state: String, val temp: Double?, val hum: Double?)
@@ -539,7 +552,7 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         meter = if (c.online) meter else null,
         light = lightOf(c),
         counter = counter?.takeIf { c.online }?.let { stateText(it, false).first }?.ifEmpty { null },
-        timer = c.timer,
+        timer = c.timer, look = gateLook(c.func, c.icon),
         opening = if (kind == Kind.HVAC && c.online && c.byte(0) in 3..102) c.byte(0) - 2 else null,
         watchable = watchable(c, owner), owner = owner?.let { it.caption.ifBlank { funcName(it.func) } },
         valve = valveAlert(c),

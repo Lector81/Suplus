@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -46,6 +48,8 @@ import io.github.lector81.suplus.Settings
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Event
 import io.github.lector81.suplus.core.Gate
+import io.github.lector81.suplus.core.GateLook
+import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.HvacMode
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Op
@@ -155,8 +159,13 @@ internal fun TileBox(frame: Color? = null, content: @Composable () -> Unit) =
 private fun Modifier.frame(color: Color?, radius: Int) = if (color == null) this else border(2.dp, color, RoundedCornerShape(radius.dp))
 
 @Composable
-private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) = Box(Modifier.size((size + 2).dp).drawWithContent { drawContent(); if (!v.online) drawOffline() }, contentAlignment = Alignment.Center) {
-    Icon(Icons.of(v.func), null, Modifier.height(size.dp).widthIn(max = (size + 2).dp), tint = color)
+private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) {
+    // osobny czujnik bramy: ta sama ikona co brama, zamknieta albo otwarta
+    val gate = if (v.kind == Kind.READONLY && v.look != null) GateIcons.of(v.look, if (v.event == Event.ON) Gate.OPEN else Gate.CLOSED) else null
+    val wide = if (gate != null) size + 10 else size + 2
+    Box(Modifier.size(wide.dp, (size + 2).dp).drawWithContent { drawContent(); if (!v.online) drawOffline() }, contentAlignment = Alignment.Center) {
+        Icon(gate ?: Icons.of(v.func), null, Modifier.height(size.dp).widthIn(max = wide.dp), tint = color)
+    }
 }
 
 private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
@@ -171,31 +180,36 @@ private fun GateTile(v: ChannelView, roomy: Boolean, env: TileEnv) {
         else -> Op.HOLD                                      // stan nieznany albo brama w polowie: impuls
     }
     val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Tile).frame(if (v.gate == Gate.OPEN || v.gate == Gate.PARTIAL) colorOf(v.tone) else null, 16)
+    val color = gateColor(v)
+    Row(
+        Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Tile).frame(color.takeIf { it == C.Orange }, 16)
             .combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${v.name}", onLongClick = { env.details(v.id) }) { env.actions.send(op, v.id) }
-            .heightIn(min = 102.dp).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            .heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (roomy) 16.dp else 12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (roomy) Box(Modifier.padding(top = 2.dp)) { KindIcon(v, if (v.online) colorOf(v.tone) else C.Mut) }
-            if (!roomy && !v.online) Box(Modifier.padding(top = 4.dp)) { OfflineMark() }
-            Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 2)
-            PartIcons(v, env.details)
-            if (v.battery != null) Box(Modifier.padding(top = 7.dp)) { BatteryIcon(v.battery) }
-            val short = if (v.gate == Gate.PARTIAL) (if (v.func == 90) "uchylone" else "uchylona") else stateOf(v).lowercase()
-            Chip(short, colorOf(v.tone))
-        }
-        if (v.online) Txt(
-            when {
-                v.kind == Kind.GATE && v.gate == Gate.UNKNOWN -> "Bez czujnika. Dotknij: impuls"
-                op == Op.A -> "Dotknij, aby otworzyć"
-                op == Op.B -> "Dotknij, aby zamknąć"
-                else -> "Dotknij, aby wysłać impuls"
-            },
-            T.s16, C.Mut, lines = 1,
-        )
+        GateIcon(v, env.settings.gateLooks[v.id] ?: v.look, if (roomy) 40 else 32)
+        Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 2)
+        BatteryIcon(v.battery)
     }
+}
+
+/** Zielona = zamknieta, pomaranczowa = uchylona albo otwarta, szara = panel nie zna polozenia. */
+internal fun gateColor(v: ChannelView): Color = when (v.gate) {
+    Gate.CLOSED -> C.Green
+    Gate.OPEN, Gate.PARTIAL -> C.Orange
+    else -> C.Mut
+}
+
+/** Ksztalt i kolor zastepuja napis ze stanem; wykrzyknik takze wtedy, gdy milczy sam czujnik. */
+@Composable
+internal fun GateIcon(v: ChannelView, look: GateLook?, height: Int) {
+    val image = GateIcons.of(look, v.gate)
+    val away = !v.online || v.parts.any { it.role == PartRole.SENSOR && !it.online }
+    Box(
+        Modifier.size((height * 1.6f).dp, height.dp).semantics { contentDescription = "${v.name}: ${if (!v.online) "offline" else v.state.ifEmpty { "bez czujnika" }.lowercase()}" }
+            .drawWithContent { drawContent(); if (away) drawOffline() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(image, null, Modifier.height(height.dp).width((height * image.viewportWidth / image.viewportHeight).dp), tint = gateColor(v)) }
 }
 
 @Composable
