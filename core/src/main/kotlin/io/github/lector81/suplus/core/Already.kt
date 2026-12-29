@@ -35,19 +35,8 @@ fun already(v: ChannelView, op: Op, param: Int = 0): String? {
     }
 }
 
-/**
- * Pytanie przed poleceniem dla bramy: to samo po dotknieciu i po glosie. Zamknieta stoi, kazda inna moze jeszcze jechac
- * (przy jednym czujniku brama jest "otwarta" od razu po ruszeniu), a impuls ja wtedy zatrzyma.
- */
-fun gateQuestion(v: ChannelView): String {
-    val moving = "Brama może jeszcze jechać, a impuls ją wtedy zatrzyma."
-    return when (v.gate) {
-        Gate.CLOSED -> "Otworzyć?"
-        Gate.OPEN -> "Otwarta. $moving Zamknąć?"
-        Gate.PARTIAL -> "Częściowo otwarta. $moving Gdy stoi, impuls ją otworzy albo zamknie."
-        else -> "Panel nie zna położenia tej bramy. $moving Gdy stoi, impuls ją otworzy albo zamknie."
-    }
-}
+/** Brama w polowie drogi: to samo ostrzezenie po dotknieciu i po poleceniu glosowym. */
+const val HALF_OPEN = "Częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie."
 
 /** Zdanie o kanalach, ktore juz sa w zadanym stanie, np. "Salon: już włączone." Przy wielu kanalach tylko wtedy, gdy dotyczy wszystkich. */
 fun alreadyText(commands: List<VoiceCommand>, channels: List<ChannelView>): String {

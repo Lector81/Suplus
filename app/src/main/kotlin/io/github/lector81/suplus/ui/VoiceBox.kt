@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lector81.suplus.VoiceState
-import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.VoiceReply
 import kotlinx.coroutines.delay
 
@@ -66,7 +65,7 @@ private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions) {
         if (heard.isNotEmpty()) Txt("„$heard”", T.s20, C.Mut, align = TextAlign.Center)
         when (reply) {
             is VoiceReply.Confirm -> {
-                val yes = if ('\n' !in reply.question) "Tak" else if (reply.commands.singleOrNull()?.op == Op.HOLD) "Wyślij impuls" else "Zamknij"
+                val yes = if ('\n' in reply.question) "Wyślij impuls" else "Tak"
                 Txt(reply.question.substringBefore('\n'), T.s24, align = TextAlign.Center)
                 if ('\n' in reply.question) Txt(reply.question.substringAfter('\n'), T.s20, C.Mut, align = TextAlign.Center)
                 if (hearing) Hearing("Powiedz „tak” albo „nie”.")
