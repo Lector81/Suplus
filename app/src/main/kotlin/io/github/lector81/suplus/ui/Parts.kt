@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import java.time.Instant
 import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.amountText
+import io.github.lector81.suplus.core.awayText
 import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.core.CounterRef
 import io.github.lector81.suplus.Usage
