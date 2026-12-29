@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 0.6.2
+- **Głos sprawdza stan, zanim odpowie:** gdy roleta jest już otwarta, usłyszysz „Roleta salon: już otwarta”, a nie „Otwieram”. Tak samo bramy, drzwi, zawory, światła, gniazdka i termostaty, jeśli panel zna ich stan.
+- **Brama częściowo otwarta:** przed wysłaniem impulsu panel ostrzega, że brama może jeszcze jechać i impuls ją wtedy zatrzyma. To samo okno po poleceniu głosowym i po dotknięciu kafelka.
+
 ## 0.6.1
 - **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
 - **Kolejność pomiarów na kafelku gniazdka z licznikiem:** przytrzymaj kafelek i przesuń licznik, moc, napięcie i natężenie w górę lub w dół. Pierwszą wartość widać także na małym kafelku, więc mogą to być na przykład waty.

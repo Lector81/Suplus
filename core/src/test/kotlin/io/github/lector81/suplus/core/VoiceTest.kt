@@ -87,10 +87,40 @@ class VoiceTest {
         asks("otwórz furtkę", VoiceCommand(Op.A, 3))
         asks("zamknij garaż", VoiceCommand(Op.B, 2))
         asks("zamknij bramę garażową", VoiceCommand(Op.B, 2))
-        asks("otwórz zawór wody", VoiceCommand(Op.A, 30))
-        nothing("zamknij bramę wjazdową", "otwórz wszystkie bramy", "otwórz furtkę i bramę")
+        asks("zamknij zawór wody", VoiceCommand(Op.B, 30))
+        nothing("otwórz wszystkie bramy", "otwórz furtkę i bramę")
         val hidden = VoiceParser(raw.map { c -> viewOf(c, false) { null } }).parse("otwórz bramę bez czujnika")
         assertEquals(VoiceReply.Confirm("Wysłać impuls do: Brama bez czujnika?", listOf(VoiceCommand(Op.HOLD, 50))), hidden)
+    }
+
+    /** Kanal jest juz w zadanym stanie: panel mowi prawde zamiast "Otwieram". */
+    @Test
+    fun juzZrobione() {
+        says("zamknij bramę wjazdową", "Brama wjazdowa: już zamknięta.")
+        says("otwórz garaż", "Garaż: już otwarta.")
+        val half = viewsOf(listOf(SuplaChannel(1, 20, true, true, sub1 = 1, caption = "Brama wjazdowa")), emptySet())
+        val v = views
+        fun after(text: String, p: VoiceParser = parser): String = when (val r = p.parse(text)) { is VoiceReply.Run -> answerTo(r.commands, v); is VoiceReply.Confirm -> r.question; is VoiceReply.Answer -> r.text; else -> "$r" }
+        assertEquals("Brama wjazdowa\nCzęściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie.", after("otwórz bramę wjazdową", VoiceParser(half)))
+        assertEquals("Zamknąć: Garaż?", after("zamknij garaż"))
+        assertEquals("Otworzyć: Brama wjazdowa?", after("otwórz bramę wjazdową"))
+        assertEquals("Roleta kuchnia: już otwarta.", after("otwórz roletę w kuchni"))
+        assertEquals("Roleta salon: już zamknięta.", after("zamknij roletę w salonie"))
+        assertEquals("Otwieram: Roleta salon.", after("otwórz roletę w salonie"))
+        assertEquals("Roleta kuchnia: już na tej pozycji.", after("ustaw roletę w kuchni na 0 procent"))
+        assertEquals("Salon: już włączone.", after("zapal światło w salonie"))
+        assertEquals("Kuchnia: już wyłączone.", after("zgaś światło w kuchni"))
+        assertEquals("Salon: już ustawiony na 21 stopni.", after("ustaw 21 stopni w salonie"))
+        assertEquals("Zamknąć: Roleta kuchnia?", after("zamknij wszystkie rolety"))              // salon jest juz zamkniety
+        assertEquals("Zamykam: Roleta kuchnia. Roleta salon: już zamknięta.", after("zamknij wszystkie rolety", VoiceParser(v, setOf(50), asks = Asks().allOff())))
+        // kanal, o ktory panel zawsze pyta: nic nie wysyla
+        val own = VoiceParser(v, setOf(50), asks = Asks().withOwn(P.SUBJECT_CHANNEL, 20, true))
+        assertEquals(VoiceReply.Answer("Gniazdko biurko: już wyłączone."), own.parse("wyłącz gniazdko biurko"))
+        says("otwórz zawór wody", "Zawór wody: już otwarty.")
+        // zawor zamkniety w polowie nadal mozna domknac, a rolety bez pozycji nie oceniamy
+        val some = viewsOf(listOf(SuplaChannel(1, 510, true, value = 40, caption = "Z"), SuplaChannel(2, 110, true, value = 255, caption = "R"), SuplaChannel(3, 510, true, value = 100, caption = "Z")), emptySet())
+        assertEquals(listOf(null, null, null, "już zamknięty"), listOf(already(some[0], Op.B), already(some[1], Op.A), already(some[1], Op.B), already(some[2], Op.B)))
+        assertEquals("Grupa Rolety: już otwarta.", answerTo(g(5, Op.A), v, scenes, listOf(groupView(Group(5, 110, "Rolety", setOf(7)), v.associateBy { it.id }))))
     }
 
     @Test
@@ -202,7 +232,7 @@ class VoiceTest {
         assertIs<VoiceReply.Confirm>(p("zamknij garaż", Asks().withOwn(P.SUBJECT_CHANNEL, 1, false)))
         // gniazdko od pieca
         val own = Asks().withOwn(P.SUBJECT_CHANNEL, 20, true)
-        assertEquals(VoiceReply.Confirm("Wyłączyć: Gniazdko biurko?", listOf(VoiceCommand(Op.B, 20))), p("wyłącz gniazdko biurko", own))
+        assertEquals(VoiceReply.Confirm("Włączyć: Gniazdko biurko?", listOf(VoiceCommand(Op.A, 20))), p("włącz gniazdko biurko", own))
         assertIs<VoiceReply.Run>(p("wyłącz ekspres", own))
         assertEquals("Offline: Ogród.", assertIs<VoiceReply.Run>(p("zgaś wszystkie światła", off)).note)
         assertIs<VoiceReply.Confirm>(p("zgaś wszystkie światła", off.withOwn(P.SUBJECT_CHANNEL, 12, true)))

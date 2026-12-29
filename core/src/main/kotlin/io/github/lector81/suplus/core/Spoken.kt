@@ -64,9 +64,15 @@ fun answerTo(commands: List<VoiceCommand>, channels: List<ChannelView>, scenes: 
             Op.STOP -> "Zatrzymuję grupę"
             else -> "Wysyłam impuls do grupy"
         }
+        if (g.members.isNotEmpty() && g.members.all { already(it, first.op, first.param) != null }) {
+            val switch = g.kind == Kind.SWITCH || g.kind == Kind.HVAC
+            return spoken("Grupa ${g.name}: już ${if (first.op == Op.A) (if (switch) "włączona" else "otwarta") else if (switch) "wyłączona" else "zamknięta"}.")
+        }
         return spoken("$does: ${g.name}. ${offlineNames(g.members)}")
     }
-    val views = commands.mapNotNull { c -> channels.firstOrNull { it.id == c.id } }
+    val done = alreadyText(commands, channels)
+    val views = commands.mapNotNull { c -> channels.firstOrNull { it.id == c.id && already(it, c.op, c.param) == null } }
+    if (views.isEmpty()) return spoken(done)
     val v = views.firstOrNull() ?: return ""
     val shutter = v.kind == Kind.SHUTTER
     val switch = v.kind == Kind.SWITCH || v.kind == Kind.HVAC
@@ -87,5 +93,5 @@ fun answerTo(commands: List<VoiceCommand>, channels: List<ChannelView>, scenes: 
         first.op == Op.SET -> ", ${first.param}%"
         else -> ""
     }
-    return spoken("$verb: $names$to.")
+    return spoken("$verb: $names$to. $done".trim())
 }
