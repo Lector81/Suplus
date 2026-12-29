@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val askWake = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) panel.store.update { it.copy(voice = true, wakeWord = true) } else panel.say("Bez zgody na mikrofon panel nie usłyszy hasła.")
+        if (ok) panel.store.update { it.copy(voice = true, wakeWord = true, wakeNote = "") } else panel.say("Bez zgody na mikrofon panel nie usłyszy hasła.")
     }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
             else askMic.launch(Manifest.permission.RECORD_AUDIO)
         }
         override fun closeVoice() = panel.closeVoice()
+        override fun pickVoice(r: io.github.lector81.suplus.core.VoiceReply) = panel.pickVoice(r)
         override fun runVoice(commands: List<VoiceCommand>) = panel.runVoice(commands)
         override fun send(op: io.github.lector81.suplus.core.Op, id: Int, param: Int) = panel.send(op, id, param)
         override fun change(f: (Settings) -> Settings) = panel.store.update(f)

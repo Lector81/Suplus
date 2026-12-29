@@ -103,6 +103,8 @@ data class Settings(
 
     val voice: Boolean = true,                               // ikona mikrofonu
     val wakeWord: Boolean = false,                           // nasluch hasla "OK Supla"
+    val wakeApart: Boolean = false,                          // nasluch w osobnym procesie, bo raz zamknal aplikacje
+    val wakeNote: String = "",                               // dlaczego nasluch sie wylaczyl
     val voiceInfo: Boolean = false,                          // pokazano juz informacje o rozpoznawaniu mowy
     val checkUpdates: Boolean = true,
 ) {
@@ -224,6 +226,8 @@ class SettingsStore(context: Context) : PinStore {
             putBoolean("byloc", s.byLocation)
             putBoolean("voice", s.voice)
             putBoolean("wake", s.wakeWord)
+            putBoolean("wapart", s.wakeApart)
+            putString("wnote", s.wakeNote)
             putBoolean("vinfo", s.voiceInfo)
             putBoolean("upd", s.checkUpdates)
         }
@@ -360,6 +364,8 @@ class SettingsStore(context: Context) : PinStore {
             byLocation = prefs.getBoolean("byloc", d.byLocation),
             voice = prefs.getBoolean("voice", d.voice),
             wakeWord = prefs.getBoolean("wake", d.wakeWord),
+            wakeApart = prefs.getBoolean("wapart", d.wakeApart),
+            wakeNote = prefs.getString("wnote", "").orEmpty(),
             voiceInfo = prefs.getBoolean("vinfo", d.voiceInfo),
             checkUpdates = prefs.getBoolean("upd", d.checkUpdates),
         )

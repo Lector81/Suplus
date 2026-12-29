@@ -186,6 +186,7 @@ class EkranyTest {
         override fun enableWakeWord() { sent += "wake" }
         override fun enableCamera() { sent += "kamera" }
         override fun closeVoice() { sent += "close" }
+        override fun pickVoice(r: VoiceReply) { if (r is VoiceReply.Run) runVoice(r.commands) else sent += "wybor $r" }
         override fun runVoice(commands: List<VoiceCommand>) { commands.forEach { sent += "${it.op} ${it.id} ${it.param}" } }
     }
     private val state = UiState(
@@ -995,7 +996,7 @@ class EkranyTest {
     @Test
     fun panelPotwierdzenia() {
         val ui = live(more.copy(settings = state.settings.copy(asks = Asks().withOwn(P.SUBJECT_CHANNEL, 19, true).withOwn(P.SUBJECT_SCENE, 1, false))), Tab.PANEL, Page.CONFIRM)
-        rule.onNodeWithText("Konto SUPLA").assertIsDisplayed()
+        rule.onNodeWithText("Sterowanie").assertIsDisplayed()
         shot("panel-potwierdzenia")
         rule.onNodeWithText("Wyłącz wszystkie").performScrollTo().performClick()
         rule.onNodeWithText("Wyłącz").performClick()
@@ -1359,7 +1360,7 @@ class EkranyTest {
         shot("panel-stan")
         for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk i bateria", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
             rule.onNodeWithText(group).performClick()
-            rule.onNodeWithText(page).performClick()
+            rule.onAllNodesWithText(page).onFirst().performClick()
         }
         rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
     }

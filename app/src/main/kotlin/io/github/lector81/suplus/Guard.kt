@@ -16,8 +16,8 @@ import java.util.Locale
  * Pilnuje pierwszych chwil nasluchu "OK Supla". Rozpoznawanie dziala w bibliotece natywnej, a jej awarii nie da sie przechwycic:
  * zamyka cala aplikacje. Znacznik zostaje wtedy w pamieci i przy nastepnym otwarciu wiadomo, co sie stalo.
  */
-class Guard(private val context: Context) {
-    private val prefs = context.getSharedPreferences("nasluch", Context.MODE_PRIVATE)
+class Guard(private val context: Context, file: String = "nasluch") {
+    private val prefs = context.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     /** Zapis musi trafic na dysk, zanim biblioteka ruszy. */
     @android.annotation.SuppressLint("ApplySharedPref")

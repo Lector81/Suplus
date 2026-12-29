@@ -53,6 +53,8 @@
             </intent-filter>
         </receiver>
 
+        <!-- nasluch „OK Supla” osobno: awaria biblioteki nie zamyka panelu -->
+        <service android:name=".WakeService" android:exported="false" android:process=":nasluch" />
         <receiver android:name=".InstallReceiver" android:exported="false" />
     </application>
 </manifest>

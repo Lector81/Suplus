@@ -81,7 +81,7 @@ class SuplusApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        panel = Panel(this)
+        if (isMainProcess(this)) panel = Panel(this)
     }
 }
 
@@ -171,17 +171,26 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val voiceStateFlow = MutableStateFlow<VoiceState>(VoiceState.Off)
     val voiceState: StateFlow<VoiceState> get() = voiceStateFlow
     private val guard = Guard(app)
+    private var asked: VoiceReply? = null                    // pytanie, na ktore panel teraz slucha odpowiedzi
     private val voice = Voice(
         app, guard,
-        onPartial = { voiceStateFlow.value = VoiceState.Listening(it); wake.value++ },
-        onText = ::heard,
-        onError = { voiceStateFlow.value = VoiceState.Reply("", VoiceReply.Unknown(it)); wake.value++ },
+        onPartial = { if (asked == null) voiceStateFlow.value = VoiceState.Listening(it); wake.value++ },
+        onText = { if (asked == null) heard(it) else answered(it) },
+        onError = { if (asked != null) notAnswered() else voiceStateFlow.value = VoiceState.Reply("", VoiceReply.Unknown(it)); wake.value++ },
     )
 
-    private val wakeWord = WakeWord(
+    /** Aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu. */
+    private val crashed = guard.failed() && settings.value.wakeWord
+    init { if (crashed) store.update { it.copy(wakeApart = true) } }
+    // na telewizorach i po awarii nasluch dziala w osobnym procesie, zeby nie zamknal panelu
+    private val wakeWord: Wake = if (settings.value.wakeApart || isTelevision(app)) RemoteWake(
+        app, onHeard = { wake.value++; listen() },
+        onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
+        onLost = { step -> store.update { s -> s.copy(wakeWord = false, wakeNote = "„OK Supla” przestało działać na tym urządzeniu" + (if (step.isEmpty()) "" else " (etap: $step)") + ", więc jest wyłączone. Ikona mikrofonu działa dalej.") }; say("„OK Supla” przestało działać. Szczegóły są w Panel → Sterowanie → Głos.") },
+    ) else WakeWord(
         app.assets, guard,
         onHeard = { wake.value++; listen() },
-        onError = { store.update { s -> s.copy(wakeWord = false) }; say(it) },
+        onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
     )
     /** Glos panelu. Gdy mowi, nie slucha hasla, zeby sam siebie nie wywolal. */
     val speech = Speech(app, scope) { updateWakeWord() }
@@ -193,7 +202,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     /** Panel jest na wierzchu albo zaslonilo go cos innego, np. rozmowa z domofonu: wtedy od razu oddaje mikrofon. */
     fun front(on: Boolean) {
         front = on
-        if (!on && voiceStateFlow.value is VoiceState.Listening) closeVoice()
+        if (!on && voiceStateFlow.value.let { it is VoiceState.Listening || it is VoiceState.Reply && it.listening }) closeVoice()
         updateWakeWord()
         updateEye()
     }
@@ -228,13 +237,86 @@ class Panel(private val app: Application) : SuplaClient.Listener {
 
     fun listen() {
         speech.stop()
+        asked = null
+        asking?.cancel()
+        val wait = wakeWord.running && wakeWord.slow
         wakeWord.stop()
         voiceStateFlow.value = VoiceState.Listening()
-        voice.start()
+        if (!wait) return voice.start()
+        asking = scope.launch {
+            delay(300)                                       // osobny proces musi oddac mikrofon
+            if (voiceStateFlow.value is VoiceState.Listening) voice.start()
+        }
+    }
+
+    // ---- odpowiedz glosem na pytanie panelu ----
+    private var asking: Job? = null
+    private var again = false
+
+    /** Pokazuje pytanie, a gdy panel mowi, zadaje je tez glosem i slucha odpowiedzi. */
+    private fun show(text: String, reply: VoiceReply) {
+        asked = null
+        asking?.cancel()
+        voice.stop()
+        voiceStateFlow.value = VoiceState.Reply(text, reply)
+        val hear = settings.value.voiceAnswer && speech.status.value == SpeechStatus.READY && VoiceParser.byVoice(reply, channels.value, groupViews())
+        answer(spoken(when (reply) {
+            is VoiceReply.Confirm -> reply.question
+            is VoiceReply.Choose -> if (hear) "Które: " + reply.options.joinToString(", ") { it.first } + "?" else "Co masz na myśli?"
+            is VoiceReply.Answer -> reply.text
+            is VoiceReply.Unknown -> reply.text
+            is VoiceReply.Run -> ""
+        }))
+        if (!hear) return
+        again = false
+        hearAnswer(text, reply)
+    }
+
+    private fun hearAnswer(text: String, reply: VoiceReply) {
+        asking?.cancel()
+        asking = scope.launch {
+            while (speech.speaking) delay(100)
+            delay(250)                                       // zeby panel nie uslyszal konca wlasnego pytania
+            if ((voiceStateFlow.value as? VoiceState.Reply)?.reply != reply || !front) return@launch
+            asked = reply
+            voiceStateFlow.value = VoiceState.Reply(text, reply, listening = true)
+            voice.start()
+        }
+    }
+
+    private fun answered(texts: List<String>) {
+        val q = asked ?: return
+        val heard = (voiceStateFlow.value as? VoiceState.Reply)?.heard.orEmpty()
+        wake.value++
+        when (val r = VoiceParser.follow(q, texts)) {
+            is VoiceReply.Run -> runVoice(r.commands, r.note)
+            is VoiceReply.Answer -> closeVoice()
+            is VoiceReply.Unknown -> notAnswered()
+            else -> show(heard, r)
+        }
+    }
+
+    /** Jedna powtorka, potem okno czeka juz tylko na dotkniecie. */
+    private fun notAnswered() {
+        val q = asked ?: return
+        val s = voiceStateFlow.value as? VoiceState.Reply ?: return
+        asked = null
+        voiceStateFlow.value = s.copy(listening = false)
+        if (again) return
+        again = true
+        answer(if (q is VoiceReply.Confirm) "Nie zrozumiałem. Tak czy nie?" else "Nie zrozumiałem. Które?")
+        hearAnswer(s.heard, q)
+    }
+
+    /** Wybor z listy dotknieciem. */
+    fun pickVoice(r: VoiceReply) {
+        if (r is VoiceReply.Run) runVoice(r.commands, r.note) else show((voiceStateFlow.value as? VoiceState.Reply)?.heard.orEmpty(), r)
     }
 
     fun closeVoice() {
         if (voiceStateFlow.value != VoiceState.Off) speech.stop()
+        asked = null
+        asking?.cancel()
         voice.stop()
         voiceStateFlow.value = VoiceState.Off
     }
@@ -312,14 +394,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         val (text, reply) = replies[best]
         if (reply is VoiceReply.Run && best == 0) return runVoice(reply.commands, reply.note)
         val shown = if (reply is VoiceReply.Run) VoiceReply.Confirm("Wykonać: „$text”?", reply.commands) else reply
-        voiceStateFlow.value = VoiceState.Reply(text, shown)
-        answer(spoken(when (shown) {
-            is VoiceReply.Confirm -> shown.question
-            is VoiceReply.Choose -> "Co masz na myśli?"
-            is VoiceReply.Answer -> shown.text
-            is VoiceReply.Unknown -> shown.text
-            is VoiceReply.Run -> ""
-        }))
+        show(text, shown)
     }
 
     private val client = SuplaClient(
@@ -378,11 +453,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private var soundAt = 0L
 
     init {
-        // aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu
-        if (guard.failed() && settings.value.wakeWord) {
-            store.update { it.copy(wakeWord = false) }
-            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Sterowanie → Głos, a przyczyna jest w Panel → System.")
-        }
+        if (crashed) say("Suplus zamknął się podczas nasłuchu „OK Supla”. Od teraz nasłuch działa osobno i nie zamknie panelu.")
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = client.retryNow()
         })

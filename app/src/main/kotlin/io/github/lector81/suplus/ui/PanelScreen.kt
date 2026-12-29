@@ -90,6 +90,7 @@ import io.github.lector81.suplus.core.Room
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.VoiceCommand
+import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.channelsFor
 import io.github.lector81.suplus.core.channelsIn
 import io.github.lector81.suplus.core.fmt
@@ -157,6 +158,7 @@ interface Actions {
     fun enableWakeWord()
     fun enableCamera()
     fun runVoice(commands: List<VoiceCommand>)
+    fun pickVoice(r: VoiceReply)                             // pozycja wybrana z listy
     fun checkUpdate()
     fun installUpdate()
     fun withOverlay(f: (Settings) -> Settings)             // zmiana dopiero po zgodzie na wyswietlanie nad innymi aplikacjami

@@ -244,4 +244,34 @@ class VoiceTest {
     @Test
     fun odmianaPowiadomien() = assertEquals(
         listOf("Dwa nowe powiadomienia", "Cztery nowe powiadomienia", "5 nowych powiadomień", "12 nowych powiadomień", "23 nowe powiadomienia"), listOf(2, 4, 5, 12, 23).map(::newNotices))
+
+    @Test
+    fun odpowiedzGlosem() {
+        fun run(id: Int) = VoiceReply.Run(listOf(VoiceCommand(Op.A, id)))
+        val q = VoiceReply.Choose(listOf("Roleta salon" to run(1), "Roleta salon taras" to run(2), "Roleta kuchnia" to run(3)))
+        fun say(vararg t: String) = VoiceParser.follow(q, t.toList())
+        assertEquals(run(2), say("tą na taras"))
+        assertEquals(run(2), say("salon taras"))
+        assertEquals(run(1), say("roleta salon"))
+        assertEquals(run(3), say("w kuchni"))
+        assertEquals(run(2), say("druga"))
+        assertEquals(run(3), say("hmm", "trzecią"))
+        assertIs<VoiceReply.Unknown>(say("roleta"))
+        assertIs<VoiceReply.Unknown>(say("tak"))
+        assertEquals(VoiceReply.Answer(""), say("nie, zostaw"))
+        val c = VoiceReply.Confirm("Uruchomić?", listOf(VoiceCommand(Op.A, 1, subject = P.SUBJECT_SCENE)))
+        assertEquals(VoiceReply.Run(c.commands), VoiceParser.follow(c, listOf("tak")))
+        assertEquals(VoiceReply.Answer(""), VoiceParser.follow(c, listOf("nie")))
+        assertEquals(VoiceReply.Answer(""), VoiceParser.follow(c, listOf("nie, dobrze, nie")))
+        assertIs<VoiceReply.Unknown>(VoiceParser.follow(c, listOf("jutro pada")))
+    }
+
+    @Test
+    fun bramTylkoNaEkranie() {
+        val v = viewsOf(listOf(SuplaChannel(1, 20, true), SuplaChannel(2, 90, true), SuplaChannel(3, 140, true), SuplaChannel(4, 500, true)), emptySet())
+        fun ok(id: Int) = VoiceParser.byVoice(VoiceReply.Confirm("?", listOf(VoiceCommand(Op.A, id))), v, emptyList())
+        assertEquals(listOf(false, false, true, false, false), listOf(1, 2, 3, 4, 99).map(::ok))
+        assertEquals(false, VoiceParser.byVoice(VoiceReply.Confirm("?", listOf(VoiceCommand(Op.A, 3), VoiceCommand(Op.A, 1))), v, emptyList()))
+        assertEquals(true, VoiceParser.byVoice(VoiceReply.Confirm("?", listOf(VoiceCommand(Op.A, 5, subject = P.SUBJECT_SCENE))), v, emptyList()))
+    }
 }

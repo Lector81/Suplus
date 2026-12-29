@@ -531,9 +531,10 @@ private fun VoicePage(ui: UiState, actions: Actions) {
             },
             T.s16, C.Mut,
         )
+        if (s.wakeNote.isNotEmpty() && !s.wakeWord) Txt(s.wakeNote, T.s16, C.Orange)
     }
     Card("ODPOWIEDZI") {
-        Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”, i czyta odpowiedzi na pytania.") { v -> actions.change { it.copy(voiceAnswer = v) } }
+        Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”. Gdy o coś pyta, możesz odpowiedzieć głosem: „tak”, „nie” albo nazwą. Bramy, drzwi i zawory potwierdzasz tylko na ekranie.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)
     }
     Card("CO MOŻNA POWIEDZIEĆ") {
