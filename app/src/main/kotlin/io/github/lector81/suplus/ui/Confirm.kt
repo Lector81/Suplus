@@ -62,7 +62,7 @@ class Asking(val direct: Actions, private val ui: UiState, private val ask: (Que
             else -> "Ustaw"
         }
         val text = when {
-            real == Op.HOLD && v.gate == Gate.PARTIAL -> "Brama jest uchylona. Impuls może ją otworzyć albo zamknąć."
+            real == Op.HOLD && v.gate == Gate.PARTIAL -> "Częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie."
             real == Op.HOLD -> "Panel nie zna położenia tej bramy. Impuls może ją otworzyć albo zamknąć."
             op == Op.TEMP -> "Ustawić ${fmt("%.1f°", param / 10.0)}?"
             op == Op.PROGRAM -> "Włączyć program tygodniowy?"

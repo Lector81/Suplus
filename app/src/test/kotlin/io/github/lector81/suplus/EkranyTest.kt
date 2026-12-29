@@ -1359,9 +1359,19 @@ class EkranyTest {
         open(state.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Answer("Brama garażowa: już otwarta."))))
         rule.onNodeWithText("Brama garażowa: już otwarta.").assertIsDisplayed()
         shot("glos-juz-otwarta")
-        ui = ui.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Confirm("Brama garażowa: częściowo otwarta. Wysłać impuls?", listOf(VoiceCommand(Op.HOLD, 1)))))
+        ui = ui.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Confirm("Brama garażowa: częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Wysłać impuls?", listOf(VoiceCommand(Op.HOLD, 1)))))
         rule.waitForIdle()
         shot("glos-czesciowo")
+    }
+
+    /** Uchylona brama moze jeszcze jechac: okno po dotknieciu ostrzega, ze impuls ja zatrzyma. */
+    @Test
+    fun bramaWPolowie() {
+        open(state.copy(channels = viewsOf(listOf(SuplaChannel(1, 20, true, true, sub1 = 1, caption = "Brama wjazdowa")), emptySet())), Tab.GATES)
+        rule.onNodeWithText("Brama wjazdowa").performClick()
+        rule.onNodeWithText("Brama może jeszcze jechać, a impuls ją wtedy zatrzyma.", substring = true).assertIsDisplayed()
+        assertEquals(emptyList<String>(), sent)
+        shot("brama-w-polowie")
     }
 
     // ---- kopia wygladu ----
