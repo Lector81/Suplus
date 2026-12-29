@@ -1,5 +1,7 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.Series
+import io.github.lector81.suplus.core.chartEdges
 import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.Span
@@ -14,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import io.github.lector81.suplus.ui.ChartBox
+import io.github.lector81.suplus.ui.Shade
 import io.github.lector81.suplus.ui.WeatherIcon
 import io.github.lector81.suplus.ui.cityLines
 import io.github.lector81.suplus.ui.C
@@ -169,6 +173,7 @@ class EkranyTest {
         override fun group(op: Op, id: Int, param: Int) { sent += "grupa $op $id $param" }
         override fun scene(id: Int, run: Boolean) { sent += "scena $id $run" }
         override fun history(id: Int?) = Unit
+        override fun chart(what: Pair<io.github.lector81.suplus.core.CounterRef, Period>?) { viewed = what?.let { it.first.id to it.second } }
         override fun keepLook() { sent += "zapamietaj" }
         override fun undoLook() { sent += "cofnij" }
         override fun saveLook(then: () -> Unit) { sent += "zapisz"; then() }
@@ -381,6 +386,88 @@ class EkranyTest {
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithText("0,84 kWh / 24 h").assertIsDisplayed()
         assertEquals(emptyList<String>(), sent)
+    }
+
+    private var viewed: Pair<Int, Period>? = null
+
+    @Test
+    fun wykresy() {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = state.now.atZone(zone).toEpochSecond()
+        fun data(p: Period, bars: Boolean, vararg k: Pair<Series, (Int) -> Double?>) = chartEdges(p, bars, at, zone).let { e -> ChartData(e, k.associate { (s, f) -> s to (0 until e.size - 1).map(f) }, at = 1) }
+        val use = { i: Int -> listOf(0.12, 0.1, 0.09, 0.31, 0.74, 0.42, 0.2, 0.18, 0.55, 1.24, 1.02, 0.4)[i % 12] }
+        val charts = mapOf(
+            (36 to Period.DAY) to data(Period.DAY, true, Series.USE to use), (36 to Period.WEEK) to data(Period.WEEK, true, Series.USE to { i -> 6.0 + use(i) * 4 }),
+            (36 to Period.MONTH) to data(Period.MONTH, true, Series.USE to { i -> if (i < 4) null else 5.0 + use(i) * 5 }),
+        )
+        val ui = live(state.copy(channels = viewsOf(counted, emptySet()), usage = used, charts = charts), Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithText("Wykres zużycia").performScrollTo()
+        shot("okno-wykres")
+        rule.onNodeWithText("Wykres zużycia").performClick()
+        rule.onNodeWithText("Wróć").assertIsDisplayed()
+        assertEquals(36 to Period.DAY, viewed)
+        shot("wykres-doba")
+        rule.onNodeWithText("7 dni").performClick()
+        rule.waitForIdle()
+        assertEquals(36 to Period.WEEK, viewed)
+        shot("wykres-tydzien")
+        rule.onNodeWithText("30 dni").performClick()
+        rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.7f, height / 2f)); up() }
+        shot("wykres-miesiac")
+        rule.onNodeWithText("Wróć").performClick()
+        rule.waitForIdle()
+        assertEquals(null, viewed)
+        rule.onNodeWithText("Gotowe").assertIsDisplayed()
+        rule.onNodeWithText("Gotowe").performClick()
+        assertEquals(ui().settings.periods, emptyMap<Int, Period>())
+    }
+
+    /** Licznik z fotowoltaika (MEW-01): pobrana w gore, oddana w dol. */
+    @Test
+    fun wykresOddanej() {
+        val o = org.json.JSONObject("""{"date_timestamp":1000,"phase1_fae":200000,"phase2_fae":100000,"phase3_fae":null,"phase1_rae":50000,"phase2_rae":null}""")
+        assertEquals(io.github.lector81.suplus.core.Sample(1000, 3.0, given = 0.5, phases = listOf(2.0 to 0.5, 1.0 to null, null to null)), parseSample(310, o))
+        val e = chartEdges(Period.DAY, true, state.now.atZone(java.time.ZoneId.systemDefault()).toEpochSecond(), java.time.ZoneId.systemDefault())
+        val sun = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 2.6 * kotlin.math.sin((h - 7) * Math.PI / 9) else 0.0 }
+        val use = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 0.08 else listOf(0.9, 1.4, 1.1, 0.6, 0.3, 0.3)[i % 6] }
+        val v = viewsOf(listOf(SuplaChannel(36, 310, true, caption = "Licznik główny")), emptySet())[0]
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf((36 to Period.DAY) to ChartData(e, mapOf(Series.USE to use, Series.GIVEN to sun), (1..3).associateWith { n -> mapOf(Series.USE to use.map { it * n / 6 }) + if (n == 3) mapOf(Series.GIVEN to sun) else emptyMap() }, 1))), actions) {} } }
+        rule.onNodeWithText("Oddana").assertIsDisplayed()
+        shot("wykres-oddana")
+        rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.72f, height / 2f)); up() }
+        rule.onNodeWithText("oddana", substring = true).assertIsDisplayed()
+        shot("wykres-oddana-punkt")
+        rule.onNodeWithText("L2").performClick()
+        rule.onNodeWithText("Oddana").assertDoesNotExist()
+        shot("wykres-faza")
+    }
+
+    @Test
+    fun wykresTemperatury() {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = state.now.atZone(zone).toEpochSecond()
+        val ref = views.first { it.func == 45 }.chart!!
+        fun data(p: Period, t: (Int) -> Double?, h: (Int) -> Double?) = chartEdges(p, false, at, zone).let { e -> ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map(t), Series.HUM to (0 until e.size - 1).map(h)), at = 1) }
+        val warm = { i: Int -> if (i in 60..66) null else 20.6 + 1.4 * kotlin.math.sin(i / 23.0) + 0.15 * kotlin.math.sin(i / 2.0) }
+        val v = views.first { it.func == 45 }
+        val charts = mapOf(
+            (ref.id to Period.DAY) to data(Period.DAY, warm) { i -> 48 + 6 * kotlin.math.cos(i / 30.0) },
+            (ref.id to Period.WEEK) to data(Period.WEEK, { i -> 20 + 2 * kotlin.math.sin(i / 3.8) }, { null }),
+            (ref.id to Period.MONTH) to ChartData(error = "Nie udało się pobrać historii z SUPLA Cloud."),
+        )
+        rule.setContent { Shade({}) { ChartBox(v, ref, state.copy(charts = charts), actions) {} } }
+        shot("wykres-temperatura")
+        rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.3f, height / 2f)); up() }
+        shot("wykres-temperatura-punkt")
+        rule.onNodeWithText("Wilgotność").performClick()
+        shot("wykres-wilgotnosc")
+        rule.onNodeWithText("7 dni").performClick()
+        rule.onNodeWithText("Brak zapisów z tego okresu w SUPLA Cloud.").assertIsDisplayed()
+        rule.onNodeWithText("Temperatura").performClick()
+        shot("wykres-temperatura-tydzien")
+        rule.onNodeWithText("30 dni").performClick()
+        rule.onNodeWithText("Nie udało się pobrać historii z SUPLA Cloud.").assertIsDisplayed()
     }
 
     @Test
