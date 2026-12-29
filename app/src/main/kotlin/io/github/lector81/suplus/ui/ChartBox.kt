@@ -59,6 +59,7 @@ import io.github.lector81.suplus.core.tickText
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.abs
 
 /** Wykres z historii SUPLA Cloud: zuzycie w slupkach, temperatura i wilgotnosc jako linia. */
 @Composable
@@ -72,6 +73,7 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
     }
     val data = ui.charts[ref.id to period]
     val values = data?.lines?.get(kind)
+    val given = data?.lines?.get(Series.GIVEN)
     var chosen by remember(period, kind, data?.edges) { mutableStateOf<Int?>(null) }
     Column(
         Modifier.width(1120.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
@@ -81,13 +83,18 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
             Column(Modifier.weight(1f)) {
                 Txt(v.name, T.s24, lines = 1)
                 val per = if (kind != Series.USE) "" else if (period == Period.DAY) " na godzinę" else " na dzień"
-                Txt(kind.title + per + chartUnit(ref, kind).let { if (it.isEmpty()) "" else " · $it" }, T.s16, C.Mut, lines = 1)
+                Txt((if (given != null) "Energia" else kind.title) + per + chartUnit(ref, kind).let { if (it.isEmpty()) "" else " · $it" }, T.s16, C.Mut, lines = 1)
+            }
+            if (given != null) for ((color, name) in listOf(C.Green to "Pobrana", C.Orange to "Oddana")) {
+                Box(Modifier.size(14.dp).background(color, RoundedCornerShape(4.dp)))
+                Txt(name, T.s16, lines = 1)
+                Box(Modifier.width(8.dp))
             }
             for ((p, name) in listOf(Period.DAY to "24 h", Period.WEEK to "7 dni", Period.MONTH to "30 dni")) Choice(name, p == period) { period = p }
         }
         if (kinds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (k in kinds) Choice(k.title, k == kind) { kind = k } }
         Box(Modifier.fillMaxWidth().height(380.dp), contentAlignment = Alignment.Center) {
-            if (values != null && values.any { it != null }) Plot(ref, kind, period, data, values, ui.now, chosen) { chosen = it }
+            if (values != null && values.any { it != null }) Plot(ref, kind, period, data, values, given, ui.now, chosen) { chosen = it }
             else Txt(
                 data?.error?.ifEmpty { null } ?: if (data == null) "Pobieram historię z SUPLA Cloud..." else "Brak zapisów z tego okresu w SUPLA Cloud.",
                 T.s20, if (data?.error.isNullOrEmpty()) C.Mut else C.Orange,
@@ -112,6 +119,12 @@ private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, valu
     val bars = kind == Series.USE
     fun at(i: Int) = slotText(d.edges[i], d.edges[i + 1], p, bars, now, ZoneId.systemDefault())
     fun text(x: Double) = chartValue(ref, kind, x)
+    val given = d.lines[Series.GIVEN]
+    if (given != null) {
+        if (chosen != null && chosen in values.indices) return at(chosen) + ": " + if (values[chosen] == null && given[chosen] == null) "brak zapisu" else "pobrana ${text(values[chosen] ?: 0.0)}, oddana ${text(given[chosen] ?: 0.0)}"
+        fun top(l: List<Double?>) = l.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }?.let { "${text(it.value!!)}, ${at(it.index)}" } ?: "--"
+        return "Najwięcej pobrana: ${top(values)} · oddana: ${top(given)}"
+    }
     if (chosen != null && chosen in values.indices) return at(chosen) + ": " + (values[chosen]?.let(::text) ?: "brak zapisu")
     val known = values.withIndex().filter { it.value != null }
     if (known.isEmpty()) return " "
@@ -123,11 +136,11 @@ private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, valu
 }
 
 @Composable
-private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values: List<Double?>, now: LocalDateTime, chosen: Int?, choose: (Int?) -> Unit) {
+private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values: List<Double?>, given: List<Double?>?, now: LocalDateTime, chosen: Int?, choose: (Int?) -> Unit) {
     val bars = kind == Series.USE
-    val color = when (kind) { Series.USE -> C.Green; Series.TEMP -> C.Heat; Series.HUM -> C.Blue; Series.VALUE -> C.Yellow }
+    val color = when (kind) { Series.USE -> C.Green; Series.GIVEN -> C.Orange; Series.TEMP -> C.Heat; Series.HUM -> C.Blue; Series.VALUE -> C.Yellow }
     val known = values.filterNotNull()
-    val ticks = remember(values) { chartTicks(known.min(), known.max(), bars) }
+    val ticks = remember(values, given) { chartTicks(given?.maxOf { it ?: 0.0 }?.let { -it } ?: known.min(), known.max(), bars) }
     val step = ticks[1] - ticks[0]
     val measurer = rememberTextMeasurer()
     val style = T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp, color = C.Mut)
@@ -165,8 +178,8 @@ private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values:
         fun y(v: Double) = bottom - ((v - ticks.first()) / (ticks.last() - ticks.first())).toFloat() * (bottom - top)
         fun x(i: Int) = left + (i + 0.5f) * w
         for (t in ticks) {
-            drawLine(if (t == ticks.first()) C.Btn else C.Line, Offset(left, y(t)), Offset(size.width, y(t)), 1.dp.toPx())
-            val l = measurer.measure(tickText(t, step), style, maxLines = 1)
+            drawLine(if (t == if (bars) 0.0 else ticks.first()) C.Btn else C.Line, Offset(left, y(t)), Offset(size.width, y(t)), 1.dp.toPx())
+            val l = measurer.measure(tickText(if (bars) abs(t) else t, step), style, maxLines = 1)
             drawText(l, topLeft = Offset(left - 10.dp.toPx() - l.size.width, y(t) - l.size.height / 2))
         }
         // godziny co 3, dni pod kazdym slupkiem, a przy miesiacu co kilka dni
@@ -189,10 +202,18 @@ private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values:
         if (bars) {
             val wide = minOf(w - 2.dp.toPx(), 56.dp.toPx())
             for ((i, v) in values.withIndex()) if (v != null && v > 0) {
-                val up = minOf(y(v), bottom - 1.dp.toPx())
-                val r = CornerRadius(minOf(4.dp.toPx(), bottom - up))
-                val bar = Path().apply { addRoundRect(RoundRect(Rect(x(i) - wide / 2, up, x(i) + wide / 2, bottom), topLeft = r, topRight = r)) }
+                val up = minOf(y(v), y(0.0) - 1.dp.toPx())
+                val r = CornerRadius(minOf(4.dp.toPx(), y(0.0) - up))
+                val bar = Path().apply { addRoundRect(RoundRect(Rect(x(i) - wide / 2, up, x(i) + wide / 2, y(0.0)), topLeft = r, topRight = r)) }
                 drawPath(bar, if (chosen == null || chosen == i) color else color.copy(alpha = 0.45f))
+            }
+            given?.forEachIndexed { i, v ->
+                if (v == null || v <= 0) return@forEachIndexed
+                val zero = y(0.0) + 2.dp.toPx()                  // odstep miedzy pobrana i oddana
+                val down = maxOf(y(-v), zero + 1.dp.toPx())
+                val r = CornerRadius(minOf(4.dp.toPx(), down - zero))
+                val bar = Path().apply { addRoundRect(RoundRect(Rect(x(i) - wide / 2, zero, x(i) + wide / 2, down), bottomLeft = r, bottomRight = r)) }
+                drawPath(bar, if (chosen == null || chosen == i) C.Orange else C.Orange.copy(alpha = 0.45f))
             }
         } else {
             val line = Path()

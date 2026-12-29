@@ -423,6 +423,23 @@ class EkranyTest {
         assertEquals(ui().settings.periods, emptyMap<Int, Period>())
     }
 
+    /** Licznik z fotowoltaika (MEW-01): pobrana w gore, oddana w dol. */
+    @Test
+    fun wykresOddanej() {
+        val o = org.json.JSONObject("""{"date_timestamp":1000,"phase1_fae":200000,"phase2_fae":100000,"phase3_fae":null,"phase1_rae":50000,"phase2_rae":null}""")
+        assertEquals(io.github.lector81.suplus.core.Sample(1000, 3.0, given = 0.5), parseSample(310, o))
+        val e = chartEdges(Period.DAY, true, state.now.atZone(java.time.ZoneId.systemDefault()).toEpochSecond(), java.time.ZoneId.systemDefault())
+        val sun = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 2.6 * kotlin.math.sin((h - 7) * Math.PI / 9) else 0.0 }
+        val use = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 0.08 else listOf(0.9, 1.4, 1.1, 0.6, 0.3, 0.3)[i % 6] }
+        val v = viewsOf(listOf(SuplaChannel(36, 310, true, caption = "Licznik główny")), emptySet())[0]
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf((36 to Period.DAY) to ChartData(e, mapOf(Series.USE to use, Series.GIVEN to sun), 1))), actions) {} } }
+        rule.onNodeWithText("Oddana").assertIsDisplayed()
+        shot("wykres-oddana")
+        rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.72f, height / 2f)); up() }
+        rule.onNodeWithText("oddana", substring = true).assertIsDisplayed()
+        shot("wykres-oddana-punkt")
+    }
+
     @Test
     fun wykresTemperatury() {
         val zone = java.time.ZoneId.systemDefault()

@@ -58,6 +58,7 @@ internal fun parseSample(func: Int, o: JSONObject): Sample? {
     return when (func) {
         40, 42, 45 -> Sample(at, num("temperature")?.takeIf { it > -273 && it < 1000 }, num("humidity")?.takeIf { it in 0.0..100.0 })
         520 -> Sample(at, num("avg_value"))
+        310 -> parseLog(func, o)?.let { Sample(it.at, it.value, given = (1..3).mapNotNull { n -> num("phase${n}_rae") }.ifEmpty { null }?.let { l -> l.sum() / 100_000 }) }
         else -> parseLog(func, o)?.let { Sample(it.at, it.value) }
     }
 }
@@ -163,7 +164,10 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
                 after = rows.first.last().at
             }
             val lines = withContext(Dispatchers.Default) {
-                kinds.associateWith { k -> if (k == Series.USE) usePerSlot(all, edges) else avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } }
+                // oddana tylko wtedy, gdy cos oddano: bez fotowoltaiki wykres zostaje zwykly
+                val given = usePerSlot(all.map { it.copy(value = it.given) }, edges).takeIf { bars && it.any { v -> v != null && v >= 0.005 } }
+                kinds.associateWith { k -> if (k == Series.USE) usePerSlot(all, edges) else avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } } +
+                    if (given == null) emptyMap() else mapOf(Series.GIVEN to given)
             }
             ChartData(edges, lines, SystemClock.elapsedRealtime())
         } catch (e: IOException) {

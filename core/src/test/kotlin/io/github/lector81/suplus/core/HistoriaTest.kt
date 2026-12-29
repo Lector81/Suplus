@@ -74,6 +74,7 @@ class HistoriaTest {
         assertEquals(listOf(1.0, 2.0, 3.0, null), avgPerSlot(listOf(Sample(10, 1.0), Sample(250, 2.0), Sample(260, 4.0)), e) { it.value })
         assertEquals(listOf(1.0, null, null, 4.0), avgPerSlot(listOf(Sample(10, 1.0), Sample(350, 4.0)), e) { it.value })
         assertEquals(listOf(0.0, 0.5, 1.0, 1.5, 2.0), chartTicks(0.3, 1.9, true))
+        assertEquals(listOf(-2.0, -1.0, 0.0, 1.0), chartTicks(-1.8, 0.7, true))                     // energia oddana
         assertEquals("18 19 20 21 22", chartTicks(18.2, 21.6, false).joinToString(" ") { tickText(it, 1.0) })
         assertEquals(listOf("0,5", "0,25", "-10"), listOf(tickText(0.5, 0.5), tickText(0.25, 0.25), tickText(-10.0, 5.0)))
         for ((a, b) in listOf(0.0 to 0.0, -3.0 to -3.0, 0.0 to 123456.0)) assertEquals(true, chartTicks(a, b, a == 0.0).let { it.size in 2..7 && it.first() <= a && it.last() >= b })

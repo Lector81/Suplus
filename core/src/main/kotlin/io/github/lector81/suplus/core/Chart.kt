@@ -11,10 +11,10 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 /** Co pokazuje wykres. Zuzycie to slupki, reszta to linia. */
-enum class Series(val title: String) { USE("Zużycie"), TEMP("Temperatura"), HUM("Wilgotność"), VALUE("Pomiar") }
+enum class Series(val title: String) { USE("Zużycie"), GIVEN("Oddana"), TEMP("Temperatura"), HUM("Wilgotność"), VALUE("Pomiar") }
 
-/** Zapis z historii: stan licznika albo pomiar, a przy czujniku wilgotnosci takze ona. */
-data class Sample(val at: Long, val value: Double?, val hum: Double? = null)
+/** Zapis z historii: stan licznika albo pomiar, przy czujniku wilgotnosci takze ona, a przy liczniku energii stan energii oddanej. */
+data class Sample(val at: Long, val value: Double?, val hum: Double? = null, val given: Double? = null)
 
 /** Kanal, ktorego wykres mozna pokazac: licznik, termometr albo termometr przypisany do termostatu. */
 fun chartRef(c: SuplaChannel, find: (Int) -> SuplaChannel?): CounterRef? {
@@ -75,7 +75,7 @@ fun avgPerSlot(samples: List<Sample>, edges: List<Long>, pick: (Sample) -> Doubl
 
 /** Okragle wartosci na osi, od dolu do gory. */
 fun chartTicks(min: Double, max: Double, zero: Boolean): List<Double> {
-    val lo = if (zero) 0.0 else min
+    val lo = if (zero) minOf(0.0, min) else min            // energia oddana jest ponizej zera
     val span = maxOf(max - lo, if (zero) 1e-3 else 1.0)
     val raw = span / 4
     val base = 10.0.pow(floor(log10(raw)))
@@ -95,14 +95,14 @@ fun chartUnit(ref: CounterRef, s: Series): String = when (s) {
     Series.TEMP -> "°C"
     Series.HUM -> "%"
     Series.VALUE -> ref.units?.after?.trim().orEmpty()
-    Series.USE -> if (ref.func == 310) "kWh" else ref.units?.after?.trim()?.ifEmpty { null } ?: if (ref.func == 315) "kWh" else if (ref.func == 340) "" else "m³"
+    Series.USE, Series.GIVEN -> if (ref.func == 310) "kWh" else ref.units?.after?.trim()?.ifEmpty { null } ?: if (ref.func == 315) "kWh" else if (ref.func == 340) "" else "m³"
 }
 
 fun chartValue(ref: CounterRef, s: Series, v: Double): String = when (s) {
     Series.TEMP -> fmt("%.1f °C", v)
     Series.HUM -> fmt("%.0f%%", v)
     Series.VALUE -> (ref.units?.before ?: "") + fmt("%.${(ref.units?.precision ?: 2).coerceIn(0, 4)}f", v) + (ref.units?.after ?: "")
-    Series.USE -> amountText(ref, v)
+    Series.USE, Series.GIVEN -> amountText(ref, v)
 }
 
 private val SHORT = listOf("pn", "wt", "śr", "cz", "pt", "so", "nd")

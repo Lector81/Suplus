@@ -1,7 +1,7 @@
 # Co się zmieniło
 
 ## 0.6.3
-- **Wykresy** za 24 godziny, 7 i 30 dni z historii SUPLA Cloud: zużycie liczników w słupkach, a temperatura i wilgotność jako linia. Przytrzymaj kafelek licznika, gniazdka z licznikiem, termometru albo termostatu i wybierz „Wykres”. Dotknięcie wykresu pokazuje dokładną wartość.
+- **Wykresy** za 24 godziny, 7 i 30 dni z historii SUPLA Cloud: zużycie liczników w słupkach, a temperatura i wilgotność jako linia. Przy fotowoltaice widać też energię oddaną. Przytrzymaj kafelek licznika, gniazdka z licznikiem, termometru albo termostatu i wybierz „Wykres”. Dotknięcie wykresu pokazuje dokładną wartość.
 
 ## 0.6.2
 - **Głos sprawdza stan, zanim odpowie:** gdy roleta jest już otwarta, usłyszysz „Roleta salon: już otwarta”, a nie „Otwieram”. Tak samo bramy, drzwi, zawory, światła, gniazdka i termostaty, jeśli panel zna ich stan.
