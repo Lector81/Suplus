@@ -1354,6 +1354,16 @@ class EkranyTest {
         rule.onNodeWithText("Powiedz „tak” albo „nie”.").assertIsDisplayed()
     }
 
+    @Test
+    fun odpowiedzJuzOtwarta() {
+        open(state.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Answer("Brama garażowa: już otwarta."))))
+        rule.onNodeWithText("Brama garażowa: już otwarta.").assertIsDisplayed()
+        shot("glos-juz-otwarta")
+        ui = ui.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Confirm("Brama garażowa: częściowo otwarta. Wysłać impuls?", listOf(VoiceCommand(Op.HOLD, 1)))))
+        rule.waitForIdle()
+        shot("glos-czesciowo")
+    }
+
     // ---- kopia wygladu ----
     @Test
     fun kopiaWygladu() {

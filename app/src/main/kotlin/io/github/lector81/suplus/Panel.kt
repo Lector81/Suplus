@@ -26,6 +26,7 @@ import io.github.lector81.suplus.core.NoticeRules
 import io.github.lector81.suplus.core.Notices
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.Signals
+import io.github.lector81.suplus.core.alreadyText
 import io.github.lector81.suplus.core.answerTo
 import io.github.lector81.suplus.core.readAloud
 import io.github.lector81.suplus.core.spoken
@@ -290,7 +291,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         wake.value++
         when (val r = VoiceParser.follow(q, texts)) {
             is VoiceReply.Run -> runVoice(r.commands, r.note)
-            is VoiceReply.Answer -> closeVoice()
+            is VoiceReply.Answer -> if (r.text.isEmpty()) closeVoice() else show(heard, r)
             is VoiceReply.Unknown -> notAnswered()
             else -> show(heard, r)
         }
@@ -325,13 +326,16 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         closeVoice()
         said = commands.map { it.subject to it.id }.toSet()
         saidAt = SystemClock.elapsedRealtime()
+        // stan sprzed polecenia: po wyslaniu kanal moze go od razu zmienic
+        val spokenText = answerTo(commands, channels.value, scenes.value, groupViews()) + " " + note
+        val shown = "${alreadyText(commands, channels.value)} $note".trim()
         for (c in commands) when (c.subject) {
             P.SUBJECT_SCENE -> scene(c.id, c.op == Op.A)
             P.SUBJECT_GROUP -> group(c.op, c.id, c.param)
             else -> send(c.op, c.id, c.param)
         }
-        if (link.value.link == Link.OK) answer(spoken(answerTo(commands, channels.value, scenes.value, groupViews()) + " " + note))
-        if (note.isNotEmpty()) say(note)
+        if (link.value.link == Link.OK) answer(spoken(spokenText))
+        if (shown.isNotEmpty()) say(shown)
     }
 
     private fun groupViews(): List<GroupView> = channels.value.associateBy { it.id }.let { by -> groups.value.map { groupView(it, by) } }

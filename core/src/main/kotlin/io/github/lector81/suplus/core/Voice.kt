@@ -176,8 +176,16 @@ class VoiceParser(
             noun = p.firstNotNullOfOrNull { NOUNS[it] } ?: noun
         }
         if (replies.size == 1) return replies[0]
-        val commands = replies.flatMap { (it as? VoiceReply.Run)?.commands ?: (it as? VoiceReply.Confirm)?.commands ?: return it }
-        return confirm(v, value, commands.distinct().map { c -> all.first { it.id == c.id } to c })
+        // "wylacz salon i piec", gdy piec jest juz wylaczony: reszta polecenia nadal dziala
+        val (done, others) = replies.partition { it is VoiceReply.Answer }
+        val said = done.joinToString(" ") { (it as VoiceReply.Answer).text }
+        if (others.isEmpty()) return VoiceReply.Answer(said)
+        val commands = others.flatMap { (it as? VoiceReply.Run)?.commands ?: (it as? VoiceReply.Confirm)?.commands ?: return it }
+        return when (val r = confirm(v, value, commands.distinct().map { c -> all.first { it.id == c.id } to c })) {
+            is VoiceReply.Run -> r.copy(note = "${r.note} $said".trim())
+            is VoiceReply.Confirm -> r.copy(question = "${r.question} $said".trim())
+            else -> r
+        }
     }
 
     private fun unknown() = VoiceReply.Unknown("Nie rozumiem polecenia.")
@@ -323,8 +331,6 @@ class VoiceParser(
                     v.kind != Kind.GATE -> VoiceCommand(if (open) Op.A else Op.B, v.id) to ""
                     v.gate == Gate.UNKNOWN -> VoiceCommand(Op.HOLD, v.id) to ""                 // bez czujnika zostaje impuls, po potwierdzeniu
                     v.gate == Gate.PARTIAL -> VoiceCommand(Op.HOLD, v.id) to ""
-                    open && v.gate == Gate.OPEN -> no("już otwarta.")
-                    !open && v.gate == Gate.CLOSED -> no("już zamknięta.")
                     else -> VoiceCommand(if (open) Op.A else Op.B, v.id) to ""
                 }
             }
@@ -352,12 +358,15 @@ class VoiceParser(
     private fun single(v: ChannelView, verb: Verb, value: Value): VoiceReply {
         val (c, why) = command(v, verb, value)
         if (c == null) return VoiceReply.Unknown(why)
+        // polecenie, ktore niczego nie zmienia: bramy, drzwi, zawory i kanaly z pytaniem zostawiamy w spokoju
+        already(v, c.op, c.param)?.let { if (risky(v) || asks(v)) return VoiceReply.Answer("${v.name}: $it.") }
         // zawor po zalaniu i brama o nieznanym polozeniu pytaja zawsze: "zamknij" mogloby otworzyc
         val must = v.kind == Kind.VALVE && c.param == 1 || v.kind == Kind.GATE && c.op == Op.HOLD
         if (c.op == Op.STOP || !must && !asks(v)) return VoiceReply.Run(listOf(c))
         if (!risky(v)) return VoiceReply.Confirm("${what(verb, value)}: ${v.name}?", listOf(c))
         return VoiceReply.Confirm(
             when {
+                v.gate == Gate.PARTIAL -> "${v.name}: ${v.state.lowercase()}. Wysłać impuls?"
                 c.op == Op.HOLD -> "Wysłać impuls do: ${v.name}?"
                 verb == Verb.OPEN -> "${valveWarning(v.valve)} Otworzyć: ${v.name}?".trim()
                 else -> "Zamknąć: ${v.name}?"
@@ -382,8 +391,11 @@ class VoiceParser(
     private fun confirm(verb: Verb, value: Value, list: List<Pair<ChannelView, VoiceCommand>>): VoiceReply {
         if (list.any { risky(it.first) }) return VoiceReply.Unknown("Bramami, drzwiami i zaworami steruj pojedynczo.")
         val all = if (list.all { it.first.kind == Kind.SHUTTER }) Ask.SHUTTERS else Ask.MANY
+        // pytanie wymienia tylko to, co sie zmieni
+        val change = list.filter { (v, c) -> already(v, c.op, c.param) == null }
+        if (change.isEmpty()) return if (list.any { asks(it.first) }) VoiceReply.Answer(alreadyText(list.map { it.second }, list.map { it.first })) else VoiceReply.Run(list.map { it.second })
         if (verb == Verb.STOP || !asks.voice(all) && list.none { asks(it.first) }) return VoiceReply.Run(list.map { it.second })
-        val names = list.take(6).joinToString(", ") { it.first.name } + if (list.size > 6) " i ${list.size - 6} kolejnych" else ""
+        val names = change.take(6).joinToString(", ") { it.first.name } + if (change.size > 6) " i ${change.size - 6} kolejnych" else ""
         return VoiceReply.Confirm("${what(verb, value)}: $names?", list.map { it.second })
     }
 

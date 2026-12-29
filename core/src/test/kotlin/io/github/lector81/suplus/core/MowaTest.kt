@@ -36,7 +36,8 @@ class MowaTest {
         assertEquals("Ustawiam: Sypialnia, 21 stopni.", say(VoiceCommand(Op.TEMP, 3, 210)))
         assertEquals("Ustawiam: Sypialnia, 21,5 stopni.", say(VoiceCommand(Op.TEMP, 3, 215)))
         assertEquals("Wysyłam impuls: Garaż.", say(VoiceCommand(Op.HOLD, 4)))
-        assertEquals("Wyłączam: Salon, Hol i kolejne, razem 4.", say(VoiceCommand(Op.B, 1), VoiceCommand(Op.B, 5), VoiceCommand(Op.B, 6), VoiceCommand(Op.B, 7)))
+        assertEquals("Włączam: Salon, Hol i kolejne, razem 4.", say(VoiceCommand(Op.A, 1), VoiceCommand(Op.A, 5), VoiceCommand(Op.A, 6), VoiceCommand(Op.A, 7)))
+        assertEquals("Wszystko już wyłączone.", say(VoiceCommand(Op.B, 1), VoiceCommand(Op.B, 5), VoiceCommand(Op.B, 6), VoiceCommand(Op.B, 7)))
         assertEquals("", say())
     }
 
