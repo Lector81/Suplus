@@ -2,6 +2,7 @@ package io.github.lector81.suplus
 
 import android.content.Context
 import android.net.ConnectivityManager
+import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.HomeBox
@@ -34,6 +35,7 @@ object Appearance {
         put("ikonyPaska", JSONObject(s.sideIcons))
         put("bramy", JSONObject().also { o -> s.gateLooks.forEach { (k, v) -> o.put("$k", v.name) } })
         put("okresy", JSONObject().also { o -> s.periods.forEach { (k, v) -> o.put("$k", v.name) } })
+        put("pomiary", JSONObject().also { o -> s.measures.forEach { (k, v) -> o.put("$k", v.joinToString(".") { it.name }) } })
         put("ikonyCloud", JSONArray(s.cloudIcons.toList()))
         put("czujniki", JSONArray(s.asSensor.toList()))
         put("duze", s.bigTiles)
@@ -60,6 +62,7 @@ object Appearance {
             sideIcons = texts("ikonyPaska").filter { plain(it.key) && plain(it.value) },
             gateLooks = texts("bramy").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> GateLook.entries.firstOrNull { it.name == v }?.let { id to it } } }.toMap(),
             periods = texts("okresy").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> Period.entries.firstOrNull { it.name == v }?.let { id to it } } }.toMap(),
+            measures = texts("pomiary").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> readMeasures(v)?.let { id to it } } }.toMap(),
             cloudIcons = ints("ikonyCloud").toSet(), asSensor = ints("czujniki").toSet(),
             bigTiles = o.optBoolean("duze"), byLocation = o.optBoolean("lokalizacje"),
             shutterWindow = o.optBoolean("okna"), shutterHome = o.optBoolean("oknaDom", true), windowWeather = o.optBoolean("pogodaOkna", true),

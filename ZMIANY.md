@@ -2,6 +2,7 @@
 
 ## 0.6.1
 - **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
+- **Kolejność pomiarów na kafelku gniazdka z licznikiem:** przytrzymaj kafelek i przesuń licznik, moc, napięcie i natężenie w górę lub w dół. Pierwszą wartość widać także na małym kafelku, więc mogą to być na przykład waty.
 
 ## 0.6.0
 ### Ekran po swojemu

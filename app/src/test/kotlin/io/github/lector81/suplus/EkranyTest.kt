@@ -1,5 +1,6 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.Span
 import io.github.lector81.suplus.core.Period
@@ -338,6 +339,29 @@ class EkranyTest {
         rule.onNodeWithText("Napięcie").assertIsDisplayed()
         assertEquals(emptyList<String>(), sent)
         shot("okno-licznika")
+    }
+
+    /** Pomysl LukiSpajdera: na malym kafelku ma byc widac waty, a nie kWh. */
+    @Test
+    fun kolejnoscPomiarow() {
+        val ui = live(state.copy(channels = viewsOf(raw.map { if (it.id == 19) it.copy(meterId = 36) else it }, emptySet())), Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        shot("okno-kolejnosc-1")
+        rule.onNodeWithContentDescription("przeciągnij: Moc").performTouchInput { down(center); repeat(6) { moveBy(Offset(0f, -12f)) } }
+        shot("okno-kolejnosc-2")
+        rule.onNodeWithContentDescription("przeciągnij: Moc").performTouchInput { up() }
+        assertEquals(Measure.POWER, ui().settings.measures[19]?.first())
+        rule.onNodeWithContentDescription("niżej: Licznik").performClick()                                        // pilot: strzalki
+        assertEquals(listOf(Measure.POWER, Measure.VOLTS, Measure.COUNTER, Measure.AMPS), ui().settings.measures[19])
+        rule.onNodeWithContentDescription("wyżej: Licznik").performClick()
+        shot("okno-kolejnosc-3")
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithText("37 W").assertIsDisplayed()
+        shot("ekran-kolejnosc")
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("wyżej: Licznik").performClick()
+        assertEquals(emptyMap<Int, List<Measure>>(), ui().settings.measures)                                      // kolejnosc domyslna nie zajmuje miejsca
+        assertEquals(emptyList<String>(), sent)
     }
 
     // ---- 0.6.0: historia, ikony z Cloud, czujnik ----
@@ -1358,7 +1382,7 @@ class EkranyTest {
     fun plikWygladu() {
         val s = Settings(
             server = "svr5.supla.org", email = "jan@example.com", city = "Poznań", hidden = setOf(4), order = listOf(3, 2), favourites = listOf(1), homeScenes = listOf(5), sideOrder = listOf("GATES", "r12"),
-            sideIcons = mapOf("r12" to "bed"), gateLooks = mapOf(1 to GateLook.WING), periods = mapOf(39 to Period.WEEK), cloudIcons = setOf(2), asSensor = setOf(19), bigTiles = true, byLocation = true, shutterWindow = true,
+            sideIcons = mapOf("r12" to "bed"), gateLooks = mapOf(1 to GateLook.WING), periods = mapOf(39 to Period.WEEK), measures = mapOf(19 to listOf(Measure.POWER, Measure.COUNTER, Measure.VOLTS, Measure.AMPS)), cloudIcons = setOf(2), asSensor = setOf(19), bigTiles = true, byLocation = true, shutterWindow = true,
             boxes = listOf(HomeBox(1, "Żółty | boks", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 7)))), pages = mapOf("GATES" to listOf(HomeBox(2, "B", 1, 0, 2, 4, listOf(BoxItem(ItemKind.CHANNEL, 8))))), saver = 2,
         ).let { it.copy(boxes = Boxes.read(Boxes.write(it.boxes!!.map { b -> b.copy(title = Boxes.clip(b.title)) }))) }
         val text = Appearance.write(s, "0.6.0")

@@ -538,6 +538,8 @@ data class ChannelView(
     val sensorOnly: Boolean = false,
     /** Okres, z ktorego jest pokazany stan licznika, np. "24 h"; pusty = stan calkowity. */
     val span: String = "",
+    /** Kolejnosc pomiarow na kafelku wlacznika z licznikiem. */
+    val measures: List<Measure> = Measure.entries,
 )
 
 data class Old(val at: Long, val state: String, val temp: Double?, val hum: Double?)
@@ -599,12 +601,31 @@ fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Rea
 fun watchable(c: SuplaChannel, owner: SuplaChannel?): Boolean =
     c.parentId != 0 && kindOf(c.func) == Kind.READONLY && canInvert(c.func) && owner != null && kindOf(owner.func).let { it != Kind.GATE && it != Kind.LOCK }
 
-/** Pomiar przy wlaczniku, od najwazniejszego: stan licznika, moc, a przy jednej fazie napiecie i prad. */
-fun counterTexts(v: ChannelView): List<String> {
+/** Pomiary przy wlaczniku. Kolejnosc domyslna; uzytkownik moze ja zmienic dla kazdego kanalu. */
+enum class Measure(val title: String) { COUNTER("Licznik"), POWER("Moc"), VOLTS("Napięcie"), AMPS("Natężenie") }
+
+/** Pomiary, ktore ten wlacznik podaje, w kolejnosci z kafelka. Napiecie i prad tylko przy jednej fazie. */
+fun measuresOf(v: ChannelView): List<Pair<Measure, String>> {
     if (v.kind != Kind.SWITCH) return emptyList()
     val p = v.meter?.phases?.singleOrNull()
-    return listOfNotNull(v.counter, v.meter?.power?.let { powerText(it) }, p?.volts?.let { fmt("%.0f V", it) }, p?.amps?.let { fmt("%.2f A", it) })
+    return v.measures.mapNotNull { m ->
+        when (m) {
+            Measure.COUNTER -> v.counter
+            Measure.POWER -> v.meter?.power?.let { powerText(it) }
+            Measure.VOLTS -> p?.volts?.let { fmt("%.0f V", it) }
+            Measure.AMPS -> p?.amps?.let { fmt("%.2f A", it) }
+        }?.let { m to it }
+    }
 }
+
+fun counterTexts(v: ChannelView): List<String> = measuresOf(v).map { it.second }
+
+/** Zapis kolejnosci, np. "POWER.COUNTER.VOLTS.AMPS". Nieznane nazwy pomija, brakujace dopisuje na koncu; null = kolejnosc domyslna. */
+fun readMeasures(s: String): List<Measure>? =
+    (s.split('.').mapNotNull { n -> Measure.entries.firstOrNull { it.name == n } } + Measure.entries).distinct().takeIf { it != Measure.entries.toList() }
+
+/** Widoczne pomiary dostaja nowa kolejnosc, a te, ktorych kanal nie podaje, zostaja za nimi. */
+fun reorder(all: List<Measure>, shown: List<Measure>): List<Measure> = (shown + all).distinct()
 
 /** Moc do pokazania: "7,4 W", "1250 W", "12,3 kW". */
 fun powerText(w: Double): String {

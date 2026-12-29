@@ -3,6 +3,8 @@ package io.github.lector81.suplus
 import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
+import io.github.lector81.suplus.core.Measure
+import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.BoxItem
 import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.Ask
@@ -53,6 +55,7 @@ data class Settings(
     val cityLon: Float = 0f,
     val gateLooks: Map<Int, GateLook> = emptyMap(),          // rodzaj bramy zmieniony na panelu
     val periods: Map<Int, Period> = emptyMap(),              // licznik na kafelku pokazuje zuzycie z tego okresu zamiast stanu
+    val measures: Map<Int, List<Measure>> = emptyMap(),      // zmieniona kolejnosc pomiarow na kafelku gniazdka z licznikiem
     val cloudIcons: Set<Int> = emptySet(),                   // kanaly z wlasna ikona z SUPLA Cloud
     val asSensor: Set<Int> = emptySet(),                     // wlaczniki, ktore tylko pokazuja stan
     val asks: Asks = Asks(),                                 // o co pytac przed wykonaniem
@@ -185,6 +188,7 @@ class SettingsStore(context: Context) : PinStore {
             putString("asks", s.asks.save())
             putString("glook", s.gateLooks.entries.joinToString(",") { "${it.key}:${it.value.name}" })
             putString("per", s.periods.entries.joinToString(",") { "${it.key}:${it.value.name}" })
+            putString("pom", s.measures.entries.joinToString(",") { (k, v) -> "$k:${v.joinToString(".") { it.name }}" })
             putString("cico", s.cloudIcons.joinToString(","))
             putString("asens", s.asSensor.joinToString(","))
             putString("warn", s.warn.joinToString(","))
@@ -318,6 +322,10 @@ class SettingsStore(context: Context) : PinStore {
             periods = prefs.getString("per", "").orEmpty().split(',').mapNotNull { row ->
                 val id = row.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
                 Period.entries.firstOrNull { it.name == row.substringAfter(':') }?.let { id to it }
+            }.toMap(),
+            measures = prefs.getString("pom", "").orEmpty().split(',').mapNotNull { row ->
+                val id = row.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                readMeasures(row.substringAfter(':'))?.let { id to it }
             }.toMap(),
             cloudIcons = ids("cico").toSet(),
             asSensor = ids("asens").toSet(),
