@@ -44,7 +44,7 @@ class VoiceParser(
     fun parse(text: String): VoiceReply {
         heard = Regex("\\p{L}+").findAll(text.lowercase()).map { it.value }.associateBy { words(it).firstOrNull().orEmpty() }
         val words = words(text)
-        if (words.isEmpty()) return VoiceReply.Unknown("Nic nie usłyszałem.")
+        if (words.isEmpty()) return VoiceReply.Unknown("Nic nie słychać.")
         if ("nie" in words) return VoiceReply.Unknown("Polecenie z „nie” – nic nie wysłano.")
         named(words)?.let { return it }
         if (words[0] in QUESTION) return answer(words.drop(1))
@@ -541,7 +541,7 @@ class VoiceParser(
                 if (w.any { it in NO }) return VoiceReply.Answer("")
                 if (asked is VoiceReply.Confirm && w.any { it in YES }) return VoiceReply.Run(asked.commands)
             }
-            return VoiceReply.Unknown("Nie zrozumiałem odpowiedzi.")
+            return VoiceReply.Unknown("Nie rozumiem odpowiedzi.")
         }
 
         /** Jedna, wyraznie najlepsza pozycja: po nazwie albo po numerze. */

@@ -332,7 +332,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         voiceStateFlow.value = s.copy(listening = false)
         if (again) return
         again = true
-        answer(if (q is VoiceReply.Confirm) "Nie zrozumiałem. Tak czy nie?" else "Nie zrozumiałem. Które?")
+        answer(if (q is VoiceReply.Confirm) "Nie rozumiem. Tak czy nie?" else "Nie rozumiem. Które?")
         hearAnswer(s.heard, q)
     }
 

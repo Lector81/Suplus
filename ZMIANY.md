@@ -6,6 +6,7 @@
 - **Słupki godzinowe jak w aplikacji Supla:** zużycie jest dzielone na godziny w ten sam sposób, więc wykresy łatwo porównać.
 - **Ikona kanału do wyboru:** jedna z ikon Suplus pasujących do rodzaju kanału, np. pralka albo telewizor dla gniazdka, lub własna, wgrana do SUPLA Cloud. Czujnik poczty ma teraz ikonę skrzynki na listy.
 - **Podgląd mikrofonu** w Sterowanie → Głos: pasek siły głosu, licznik usłyszanych „OK Supla” i wzmocnienie dla cichych mikrofonów.
+- Poprawka: odpowiedzi głosem nie mają już formy męskiej, więc pasują do każdego głosu.
 - Poprawka: na niskich ekranach okno wykresu nie jest już ucięte na dole.
 
 ## 0.6.3

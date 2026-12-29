@@ -23,7 +23,7 @@ sealed interface VoiceState {
 class Voice(private val context: Context, private val guard: Guard, private val onPartial: (String) -> Unit, private val onText: (List<String>) -> Unit, private val onError: (String) -> Unit) {
     private var recognizer: SpeechRecognizer? = null
     private val main = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { fail("Nic nie usłyszałem.") }
+    private val timeout = Runnable { fail("Nic nie słychać.") }
 
     fun start() {
         stop()
@@ -46,7 +46,7 @@ class Voice(private val context: Context, private val guard: Guard, private val 
                 if (recognizer !== r) return
                 val t = texts(b).filter { it.isNotBlank() }
                 stop()
-                if (t.isEmpty()) onError("Nic nie usłyszałem.") else onText(t)
+                if (t.isEmpty()) onError("Nic nie słychać.") else onText(t)
             }
 
             override fun onError(error: Int) {
@@ -54,7 +54,7 @@ class Voice(private val context: Context, private val guard: Guard, private val 
                 Log.w("Suplus", "rozpoznawanie mowy: $error")
                 fail(
                     when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nic nie usłyszałem."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nic nie słychać."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Rozpoznawanie mowy wymaga internetu."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Zezwól na mikrofon także aplikacji Google w ustawieniach Androida."
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mikrofon jest zajęty. Spróbuj jeszcze raz."
