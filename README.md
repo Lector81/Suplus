@@ -46,7 +46,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ### Wykresy
 
-Przytrzymaj kafelek i wybierz **Wykres**. Dane za 24 godziny, 7 albo 30 dni pochodzą z historii w SUPLA Cloud.
+Przytrzymaj kafelek i wybierz **Wykres**. Zakresy: 24 godziny, 7, 30 i 90 dni oraz rok, a strzałki przechodzą do wcześniejszych okresów. Dane pochodzą z historii w SUPLA Cloud.
 
 - **Zużycie liczników** w słupkach: co godzinę albo co dzień. Także z gniazdka z przypisanym licznikiem.
 - **Energia pobrana i oddana** na jednym wykresie, dla domu z fotowoltaiką.
@@ -99,7 +99,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 ### Dopasowanie
 
 - **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
-- **Własne ikony kanałów** z SUPLA Cloud oraz ikony i kolejność zakładek.
+- **Ikony kanałów** z bazy 80 rysunków albo własne z SUPLA Cloud oraz ikony i kolejność zakładek.
 - **Kopia wyglądu** do pliku albo na drugie urządzenie: [jak to zrobić](#ten-sam-układ-na-kilku-urządzeniach).
 - Lupka do szukania kanałów, scen i grup.
 - Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.

@@ -498,5 +498,5 @@ private fun describe(p: Part): String = when (p.role) {
     PartRole.AUX -> "Termometr dodatkowy: ${p.label.lowercase()}"
     PartRole.PUMP -> "Pompa"
     PartRole.SOURCE -> "Źródło ciepła lub chłodu"
-    PartRole.SENSOR -> if (p.flood) "Czujnik zalania" else if (p.func == 990) "Czujnik poziomu" else if (p.label == "Czujnik") "Czujnik" else "Czujnik otwarcia"
+    PartRole.SENSOR -> if (p.label == "Zamek") "Czujnik zamka" else if (p.flood) "Czujnik zalania" else if (p.func == 990) "Czujnik poziomu" else if (p.label == "Czujnik") "Czujnik" else "Czujnik otwarcia"
 }
