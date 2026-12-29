@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -140,7 +139,7 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
     }
 
     private fun latest(): Release? {
-        val c = open("https://api.github.com/repos/${BuildConfig.REPO}/releases" + if (BuildConfig.BETA) "?per_page=30" else "/latest")
+        val c = open("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest")
         try {
             when (val code = c.responseCode) {
                 200 -> Unit
@@ -148,16 +147,11 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
                 else -> throw IOException("GitHub odpowiedział kodem $code.")
             }
             val text = c.inputStream.bufferedReader().use { it.readText() }
-            return if (BuildConfig.BETA) newestBeta(text) else release(JSONObject(text))
+            return assetOf(JSONObject(text))?.let { (v, url) -> Release(v, url) }
         } finally {
             c.disconnect()
         }
     }
-
-    private fun release(o: JSONObject): Release? = assetOf(o)?.let { (v, url) -> Release(v, url) }
-
-    /** Wydania sa posortowane od najnowszego, ale o kolejnosci decyduje numer. Zwykle wydania i szkice pomijamy. */
-    private fun newestBeta(text: String): Release? = betas(text).maxWithOrNull { a, b -> compareVersions(a.first, b.first) }?.let { (v, url) -> Release(v, url) }
 
     private fun download(r: Release): File {
         val dir = File(context.cacheDir, "aktualizacja").apply { mkdirs() }
@@ -195,12 +189,6 @@ internal fun assetOf(o: JSONObject, file: String = BuildConfig.PLIK): Pair<Strin
         if (a.getString("name") == file) return o.getString("tag_name").removePrefix("v") to a.getString("browser_download_url")
     }
     return null
-}
-
-/** Wersje probne z listy wydan GitHuba. */
-internal fun betas(text: String, file: String = BuildConfig.PLIK): List<Pair<String, String>> {
-    val all = JSONArray(text)
-    return (0 until all.length()).map { all.getJSONObject(it) }.filter { it.optBoolean("prerelease") && !it.optBoolean("draft") }.mapNotNull { assetOf(it, file) }
 }
 
 class InstallReceiver : BroadcastReceiver() {

@@ -1,26 +1,7 @@
 # Co się zmieniło
 
-## 0.6.0-beta2
-Ta beta dostaje wszystko z wersji 0.5.7. Układ boksów i ustawienia z beta1 zostają.
-
-- **Liczniki przypisane do gniazdek i świateł** są znowu widoczne, także do wyboru w boksach, a włączone gniazdko lub światło pokazuje pobieraną moc.
-- **Rozjaśnianie ekranu bez dotyku** czujnikiem z SUPLA albo ruchem przed kamerą tabletu. Autor: [Goral64](https://github.com/Goral64), dziękujemy!
-- **Nowe uprawnienie do kamery:** kamera jest domyślnie wyłączona, a obraz nie jest zapisywany ani wysyłany.
-- **Zawór na zwykłym przekaźniku** pokazuje właściwy stan i reaguje na polecenia.
-- **Pilot w telewizorze** potwierdza pytania po poleceniu głosowym, a „OK Supla” wyłącza się samo, jeśli zamyka aplikację.
-
-## 0.6.0-beta1
-Wersja próbna nowego układu ekranu. To **osobna aplikacja „Suplus beta”**: stoi obok zwykłego Suplusa, ma własne ustawienia i własne aktualizacje.
-W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączenia włącz rejestrację, a potem przypisz jej identyfikator dostępu.
-
-- **Boksy na ekranie głównym.** Przytrzymaj puste miejsce, aby dodać boks, albo tytuł boksu, aby otworzyć jego menu. Boks ma własną nazwę, można go przeciągnąć i rozciągnąć.
-- **W jednym boksie różne rzeczy:** dowolne kanały, sceny i grupy. Gdy wszystko się nie mieści, przycisk „jeszcze 3” pokazuje resztę.
-- **Duże albo małe kafelki** świateł, włączników i zaworów wybierasz osobno dla każdego boksu, w jego menu.
-- **Lewy pasek:** Dom jest zawsze na górze, reszta się przewija. Przytrzymanie zakładki zmienia jej ikonę (54 do wyboru) albo kolejność. Pomieszczenia dostają ikonę według nazwy, a pasek nie pokazuje odczytów temperatury.
-- **Ustawienia są pod logo**, bez trybika na dole.
-- **Blokada układu i powrót do domyślnego** w ustawieniach, na stronie Ekran i dźwięk.
-- Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
-- Na razie boksy są tylko na ekranie głównym.
+## 0.6.0
+W przygotowaniu.
 
 ## 0.5.14
 - **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.

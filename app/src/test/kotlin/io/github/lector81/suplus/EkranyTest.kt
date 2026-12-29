@@ -1247,22 +1247,22 @@ class EkranyTest {
     @Test
     fun boksOdPoczatkuDoKonca() {
         open(more)
-        shot("beta-01")
+        shot("boksy-01")
         rule.onNodeWithText("CZUJNIKI").performTouchInput { longClick() }
         rule.onNodeWithText("Zmień nazwę").assertIsDisplayed()
-        shot("beta-02")
+        shot("boksy-02")
         rule.onNodeWithText("Usuń boks").performClick()
         rule.onNodeWithText("Usuń").performClick()
         assertEquals(listOf("BRAMY", "TERMOSTATY", "ROLETY", "ŚWIATŁO"), saved.map { it.title })
         rule.onNodeWithText("CZUJNIKI").assertDoesNotExist()
         hold(820f, 500f)                                                         // wolne miejsce po usunietym boksie
-        shot("beta-03")
+        shot("boksy-03")
         rule.onNodeWithText("Dodaj boks").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("WIECZÓR")
-        shot("beta-04")
+        shot("boksy-04")
         rule.onNodeWithText("Zapisz").performClick()
         assertEquals(listOf(2, 3, 1, 3), place(saved.named("WIECZÓR")))
-        shot("beta-05")
+        shot("boksy-05")
         rule.onNodeWithText("Dodaj kanały").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("sto")
         rule.onNodeWithContentDescription("dodaj: Stół").performClick()
@@ -1272,26 +1272,26 @@ class EkranyTest {
         rule.onNodeWithContentDescription("dodaj: Gabinet").performClick()
         rule.onNodeWithContentDescription("wyczyść").performClick()
         rule.onNodeWithText("W BOKSIE · 3").assertIsDisplayed()
-        shot("beta-06")
+        shot("boksy-06")
         rule.onNodeWithContentDescription("wyżej: Kino domowe").performClick()
         assertEquals(listOf("s3", "c33", "c8"), saved.named("WIECZÓR").items.map { it.toString() })
         rule.onAllNodesWithText("Gotowe").onLast().performClick()
-        shot("beta-07")
+        shot("boksy-07")
         // dolny bok o dwa wiersze nizej
         rule.onNodeWithContentDescription("dolny bok: WIECZÓR").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 21f)) } }
-        shot("beta-08")
+        shot("boksy-08")
         rule.onRoot().performTouchInput { up() }
         assertEquals(listOf(2, 3, 1, 5), place(saved.named("WIECZÓR")))
         // przeciagniecie na sasiada zamienia boksy miejscami
         rule.onNodeWithContentDescription("przesuń boks: WIECZÓR").performTouchInput { down(center); repeat(10) { moveBy(Offset(30f, 0f)) } }
-        shot("beta-09")
+        shot("boksy-09")
         assertEquals(2, saved.named("WIECZÓR").x)                                // zapis dopiero po puszczeniu
         rule.onRoot().performTouchInput { up() }
         assertEquals(3, saved.named("WIECZÓR").x)
         assertEquals(2, saved.named("ŚWIATŁO").x)
         assertEquals(emptyList<String>(), sent)                                  // ukladanie niczego nie wlacza
         rule.onNodeWithText("Gotowe").performClick()
-        shot("beta-10")
+        shot("boksy-10")
         rule.onNodeWithText("Stół").performClick()
         rule.onNodeWithContentDescription("uruchom: Kino domowe").performClick()
         assertEquals(listOf("HOLD 33 0", "scena 3 true"), sent)
@@ -1415,11 +1415,4 @@ class EkranyTest {
         shot("pasek-6")
     }
 
-    @Test
-    fun wersjeProbne() {
-        val text = """[{"tag_name":"v0.6.0","prerelease":false,"assets":[{"name":"Suplus-beta.apk","browser_download_url":"z"}]},
-            {"tag_name":"v0.6.0-beta2","prerelease":true,"assets":[{"name":"Suplus-beta.apk","browser_download_url":"b2"}]},{"tag_name":"v0.6.0-beta1","prerelease":true,"assets":[{"name":"Suplus.apk","browser_download_url":"x"}]}]"""
-        assertEquals(listOf("0.6.0-beta2" to "b2"), betas(text, "Suplus-beta.apk"))
-        assertEquals(true, io.github.lector81.suplus.core.compareVersions("0.6.0-beta2", "0.6.0-beta1") > 0)
-    }
 }

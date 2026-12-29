@@ -4,9 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val wersja = "0.6.0"
-val beta = 2                                                 // numer wersji probnej "Suplus beta": 0.6.0-beta2. Wydaje ja galaz "beta"
-// nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
+val wersja = "0.6.0"                                          // nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
 
 fun numer(v: String) = v.split('.').map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
@@ -22,7 +20,6 @@ android {
         versionCode = numer(v)
         versionName = v
         buildConfigField("String", "REPO", "\"Lector81/Suplus\"")
-        buildConfigField("boolean", "BETA", "false")
         buildConfigField("String", "PLIK", "\"Suplus.apk\"")    // plik wydania, ktory pobiera aktualizacja
     }
 
@@ -56,16 +53,6 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "Suplus test")
             buildConfigField("String", "PLIK", "\"Suplus-test.apk\"")
-            matchingFallbacks += "release"
-        }
-        // Suplus beta: osobna aplikacja obok zwyklej, ze stalym kluczem i wlasnymi aktualizacjami
-        create("beta") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta$beta"
-            resValue("string", "app_name", "Suplus beta")
-            buildConfigField("boolean", "BETA", "true")
-            buildConfigField("String", "PLIK", "\"Suplus-beta.apk\"")
             matchingFallbacks += "release"
         }
         debug { resValue("string", "app_name", "Suplus debug"); applicationIdSuffix = ".debug" }
@@ -105,11 +92,6 @@ android {
             }
         }
     }
-}
-
-// kazda beta ma wyzszy numer niz poprzednia, takze przy tym samym 0.6.0
-androidComponents.onVariants(androidComponents.selector().withBuildType("beta")) { v ->
-    v.outputs.forEach { it.versionCode.set(numer(wersja) * 100 + beta) }
 }
 
 dependencies {
