@@ -19,7 +19,7 @@ sealed interface VoiceState {
 }
 
 /** Zamienia mowe na tekst usluga rozpoznawania z tabletu (zwykle Google). Slucha tylko po dotknieciu mikrofonu. Wolac na glownym watku. */
-class Voice(private val context: Context, private val onPartial: (String) -> Unit, private val onText: (List<String>) -> Unit, private val onError: (String) -> Unit) {
+class Voice(private val context: Context, private val guard: Guard, private val onPartial: (String) -> Unit, private val onText: (List<String>) -> Unit, private val onError: (String) -> Unit) {
     private var recognizer: SpeechRecognizer? = null
     private val main = Handler(Looper.getMainLooper())
     private val timeout = Runnable { fail("Nic nie usłyszałem.") }
@@ -27,6 +27,16 @@ class Voice(private val context: Context, private val onPartial: (String) -> Uni
     fun start() {
         stop()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) return onError("Ten tablet nie ma rozpoznawania mowy. Zainstaluj lub włącz aplikację Google.")
+        guard.step(this, "rozpoznawanie mowy")
+        try {
+            open()
+        } catch (e: RuntimeException) {                      // np. telewizor odmawia dostepu do uslugi
+            Log.w("Suplus", "rozpoznawanie mowy", e)
+            fail("To urządzenie nie pozwala aplikacjom na rozpoznawanie mowy.")
+        }
+    }
+
+    private fun open() {
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
@@ -73,10 +83,11 @@ class Voice(private val context: Context, private val onPartial: (String) -> Uni
 
     fun stop() {
         main.removeCallbacks(timeout)
-        val r = recognizer ?: return
+        val r = recognizer ?: return guard.done(this)
         recognizer = null
         runCatching { r.cancel() }
         runCatching { r.destroy() }
+        guard.done(this)
     }
 
     private fun fail(text: String) {

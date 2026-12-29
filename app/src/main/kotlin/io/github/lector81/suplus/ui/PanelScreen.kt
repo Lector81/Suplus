@@ -240,7 +240,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                         if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...",
                                         T.s24, C.Mut, Modifier.padding(20.dp),
                                     )
-                                    else Sections(list, tab == Tab.HOME || tab == Tab.ROOM, width, TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME) { hold(P.SUBJECT_CHANNEL, it) })
+                                    else Sections(list, tab == Tab.HOME || tab == Tab.ROOM, width, TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }) { hold(P.SUBJECT_CHANNEL, it) })
                                 }
                             }
                         }

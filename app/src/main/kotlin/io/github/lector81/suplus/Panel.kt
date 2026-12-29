@@ -164,15 +164,16 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     // ---- sterowanie glosem ----
     private val voiceStateFlow = MutableStateFlow<VoiceState>(VoiceState.Off)
     val voiceState: StateFlow<VoiceState> get() = voiceStateFlow
+    private val guard = Guard(app)
     private val voice = Voice(
-        app,
+        app, guard,
         onPartial = { voiceStateFlow.value = VoiceState.Listening(it); wake.value++ },
         onText = ::heard,
         onError = { voiceStateFlow.value = VoiceState.Reply("", VoiceReply.Unknown(it)); wake.value++ },
     )
 
     private val wakeWord = WakeWord(
-        app.assets, Guard(app),
+        app.assets, guard,
         onHeard = { wake.value++; listen() },
         onError = { store.update { s -> s.copy(wakeWord = false) }; say(it) },
     )
@@ -180,7 +181,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     val speech = Speech(app, scope) { updateWakeWord() }
     private var front = false
     /** Ostatnie zamkniecie aplikacji, do pokazania w Stanie. */
-    val lastExit: String = exitText(app)
+    val lastExit: String = guard.report()
     val listeningForWakeWord get() = wakeWord.running
 
     /** Panel jest na wierzchu albo zaslonilo go cos innego, np. rozmowa z domofonu: wtedy od razu oddaje mikrofon. */
@@ -368,9 +369,9 @@ class Panel(private val app: Application) : SuplaClient.Listener {
 
     init {
         // aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu
-        if (Guard(app).failed() && settings.value.wakeWord) {
+        if (guard.failed() && settings.value.wakeWord) {
             store.update { it.copy(wakeWord = false) }
-            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Głos.")
+            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Głos, a przyczyna jest w Panel → Stan.")
         }
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = client.retryNow()

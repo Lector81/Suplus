@@ -33,8 +33,9 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
         guard.begin()
         main.postDelayed({ if (my == turn) guard.end() }, Guard.TRIAL)
         worker = thread(name = "haslo", isDaemon = true, priority = Thread.NORM_PRIORITY - 1) {
+            val me = Any()
             try {
-                listen(my)
+                listen(my, me)
             } catch (e: Throwable) {                          // takze brak biblioteki dla procesora tabletu
                 Log.w("Suplus", "haslo", e)
                 main.post {
@@ -44,6 +45,8 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
                         onError("Nasłuch hasła „OK Supla” nie działa na tym tablecie.")
                     }
                 }
+            } finally {
+                guard.done(me)
             }
         }
     }
@@ -58,9 +61,12 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
     }
 
     @SuppressLint("MissingPermission")
-    private fun listen(my: Int) {
+    private fun listen(my: Int, me: Any) {
+        guard.step(me, "ładowanie rozpoznawania „OK Supla”")
         val detector = Detector(assets)
         try {
+            if (my != turn) return
+            guard.step(me, "włączanie mikrofonu dla „OK Supla”")
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val rec = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE),
@@ -68,6 +74,7 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
             try {
                 check(rec.state == AudioRecord.STATE_INITIALIZED) { "mikrofon niedostepny" }
                 rec.startRecording()
+                guard.step(me, "nasłuch „OK Supla”")
                 val buf = ShortArray(RATE / 10)
                 while (my == turn) {
                     val n = rec.read(buf, 0, buf.size)
@@ -78,6 +85,7 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
                     }
                 }
             } finally {
+                guard.step(me, "wyłączanie mikrofonu po „OK Supla”")
                 runCatching { rec.stop() }
                 rec.release()
             }

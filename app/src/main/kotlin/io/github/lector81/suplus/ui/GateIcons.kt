@@ -90,7 +90,7 @@ internal object GateIcons {
         fun quad(x0: Float, a0: Float, b0: Float, x1: Float, a1: Float, b1: Float) = "M$x0 ${a0}L$x1 ${a1}L$x1 ${b1}L$x0 ${b0}Z"
         val out = StringBuilder("M4 6H9V38H4ZM31 6H36V38H31Z")
         out.append(quad(x(0f), 12f, 15f, x(1f), 12f + k, 15f + k)).append(quad(x(0f), 31f, 34f, x(1f), 31f - k, 34f - k))
-        for (i in 0 until bars) (i / (bars - 1f)).let { t -> out.append(quad(x(t) - b, 9f + k * t, 34f - k * t, x(t) + b, 9f + k * t, 34f - k * t)) }
+        for (i in 0 until bars) (i / (bars - 1f)).let { t -> out.append(quad(x(t) - b, 12f + k * t, 34f - k * t, x(t) + b, 12f + k * t, 34f - k * t)) }
         return out.toString()
     }
 
