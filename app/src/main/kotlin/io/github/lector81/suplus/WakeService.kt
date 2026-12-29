@@ -34,14 +34,14 @@ interface Wake {
 class WakeService : Service() {
     private var client: Messenger? = null
     private val guard by lazy { Guard(this, STEPS) }
-    private val wake by lazy { WakeWord(assets, guard, onHeard = { stopWake(); tell(HEARD) }, onError = { tell(FAILED) }) }
+    private val wake: WakeWord by lazy { WakeWord(assets, guard, onHeard = { stopWake(); tell(HEARD) }, onError = { tell(FAILED) }) }
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { m ->
         client = m.replyTo
         if (m.what == START) wake.start() else stopWake()
         true
     })
 
-    private fun stopWake() = wake.stop()
+    private fun stopWake() { wake.stop() }
     private fun tell(what: Int) { try { client?.send(Message.obtain(null, what)) } catch (e: RemoteException) { stopWake() } }
 
     override fun onBind(intent: Intent?): IBinder = inbox.binder
