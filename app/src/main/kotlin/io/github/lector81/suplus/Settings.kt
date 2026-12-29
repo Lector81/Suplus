@@ -92,6 +92,7 @@ data class Settings(
     val bigTiles: Boolean = false,                           // swiatla, wlaczniki i zawory: duze kafelki
     val byLocation: Boolean = false,                         // zakladki wedlug lokalizacji z SUPLA zamiast rodzaju
     val shutterHome: Boolean = true,                         // okno takze na ekranie glownym; false = tam zostaje pasek
+    val windowWeather: Boolean = true,                       // za oknem z roleta widac pogode i pore dnia
     val shutterWindow: Boolean = false,                      // rolety: false = pasek, true = okno z roleta
 
     val voice: Boolean = true,                               // ikona mikrofonu
@@ -207,6 +208,7 @@ class SettingsStore(context: Context) : PinStore {
             putBoolean("openupd", s.reopen)
             putBoolean("swin", s.shutterWindow)
             putBoolean("swhome", s.shutterHome)
+            putBoolean("swsky", s.windowWeather)
             putBoolean("big", s.bigTiles)
             putBoolean("byloc", s.byLocation)
             putBoolean("voice", s.voice)
@@ -327,6 +329,7 @@ class SettingsStore(context: Context) : PinStore {
             fullscreen = prefs.getBoolean("full", d.fullscreen),
             autostart = prefs.getBoolean("auto", d.autostart),
             reopen = prefs.getBoolean("openupd", d.reopen),
+            windowWeather = prefs.getBoolean("swsky", d.windowWeather),
             shutterHome = prefs.getBoolean("swhome", d.shutterHome),
             shutterWindow = prefs.getBoolean("swin", d.shutterWindow),
             bigTiles = prefs.getBoolean("big", d.bigTiles),

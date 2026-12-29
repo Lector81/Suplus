@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
+import io.github.lector81.suplus.Weather
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Op
 import kotlinx.coroutines.delay
@@ -74,7 +75,7 @@ internal fun ShutterButtons(v: ChannelView, actions: Actions, wide: Int = 44) {
 
 /** Roleta jako okno, w ktorym przesuwa sie jej dolna krawedz. */
 @Composable
-internal fun ShutterTile(v: ChannelView, actions: Actions, details: (Int) -> Unit = {}) = TileBox {
+internal fun ShutterTile(v: ChannelView, actions: Actions, weather: Weather? = null, details: (Int) -> Unit = {}) = TileBox {
     val p = rememberPosition(v.level)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!v.online) OfflineMark()
@@ -82,7 +83,7 @@ internal fun ShutterTile(v: ChannelView, actions: Actions, details: (Int) -> Uni
         PartIcons(v, details)
         BatteryIcon(v.battery)
     }
-    ShutterWindow(v, p) {
+    ShutterWindow(v, p, weather) {
         p.target = it
         actions.send(Op.SET, v.id, it)
     }
@@ -95,7 +96,7 @@ internal fun ShutterTile(v: ChannelView, actions: Actions, details: (Int) -> Uni
 private fun sideways(func: Int) = func == 930 || func == 940   // zaslona i zaluzja pionowa zamykaja sie od bokow
 
 @Composable
-private fun ShutterWindow(v: ChannelView, p: Position, onSet: (Int) -> Unit) {
+private fun ShutterWindow(v: ChannelView, p: Position, weather: Weather?, onSet: (Int) -> Unit) {
     val side = sideways(v.func)
     val set by rememberUpdatedState(onSet)
     val touch = if (!v.online) Modifier else Modifier.pointerInput(side) {
@@ -139,7 +140,7 @@ private fun ShutterWindow(v: ChannelView, p: Position, onSet: (Int) -> Unit) {
         },
     ) {
         val dim = if (v.online) 1f else 0.4f
-        backdrop(v.func, dim)
+        backdrop(v.func, dim, weather)
         cover(v.func, (shown ?: 0) / 100f, dim)
         if (v.online) handles(side, (shown ?: 0) / 100f)
         drawRoundRect(Color(0xFF3A4852), size = size, cornerRadius = CornerRadius(10.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()))
@@ -147,16 +148,13 @@ private fun ShutterWindow(v: ChannelView, p: Position, onSet: (Int) -> Unit) {
 }
 
 /** To, co widac za roleta: szyba, a dla ekranu i bramy ciemne tlo. */
-private fun DrawScope.backdrop(func: Int, dim: Float) {
+private fun DrawScope.backdrop(func: Int, dim: Float, weather: Weather?) {
     if (func == 920 || func == 950) {
         drawRect(Color(0xFF11181D))
         return
     }
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF5B8DB3), Color(0xFF9CC3DB))), alpha = 0.75f * dim)
-    drawCircle(Color(0xFFF4E3A1), size.height * 0.09f, Offset(size.width * 0.78f, size.height * 0.24f), alpha = 0.8f * dim)
-    val hill = size.height * 0.80f
-    drawOval(Color(0xFF3E6B4F), Offset(-size.width * 0.2f, hill), Size(size.width * 0.9f, size.height * 0.6f), alpha = dim)
-    drawOval(Color(0xFF335A43), Offset(size.width * 0.35f, hill + size.height * 0.03f), Size(size.width, size.height * 0.6f), alpha = dim)
+    outside(weather)
+    if (dim < 1f) drawRect(C.Tile, alpha = 1f - dim)
     val bar = 5.dp.toPx()
     drawRect(Color(0xFF3A4852), Offset(size.width / 2 - bar / 2, 0f), Size(bar, size.height))
     if (func != 910) drawRect(Color(0xFF3A4852), Offset(0f, size.height * 0.42f), Size(size.width, bar * 0.8f))

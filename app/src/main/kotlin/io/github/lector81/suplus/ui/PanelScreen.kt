@@ -198,7 +198,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
                 if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
                 val items = sideItems(tabs, rooms, ui.settings.sideOrder)
-                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, hold) { hold(P.SUBJECT_CHANNEL, it) }
+                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold) { hold(P.SUBJECT_CHANNEL, it) }
                 LaunchedEffect(tab, ui.settings.layoutLock) { if (tab != Tab.HOME || ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny

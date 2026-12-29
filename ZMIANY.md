@@ -22,6 +22,12 @@ W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączen
 - Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
 - Na razie boksy są tylko na ekranie głównym.
 
+## 0.5.14
+- **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.
+- **Pogoda za oknem rolety:** słońce albo księżyc, chmury, deszcz, śnieg, burza i mgła, takie jak w wybranym mieście. Wyłączysz ją obok wyglądu rolet.
+- **Rozpoznawanie mowy na telewizorach:** gdy urządzenie go odmówi, pojawi się komunikat zamiast zamknięcia aplikacji.
+- **Panel → Stan** pokazuje, na jakim etapie nasłuchu „OK Supla” aplikacja się zamknęła, także na Androidzie starszym niż 11.
+
 ## 0.5.13
 - **Zamykanie bramy z dwoma czujnikami:** Suplus zapamiętuje kolejność czujników i od razu mówi „Zamyka się”, także gdy brama była otwarta krótko. Wystarczy jedno pełne otwarcie po aktualizacji.
 - **Furtka ma własną ikonę** w stylu bram, zamkniętą i otwartą. Tak samo osobny czujnik furtki.

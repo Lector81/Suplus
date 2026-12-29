@@ -121,6 +121,46 @@ class StartTest {
         rule.runOnUiThread { assertTrue("wylaczony w ustawieniach", !panel.listeningForWakeWord) }
     }
 
+    /** Etap zostaje po awarii, znika po zwyklym koncu, a stary watek nie kasuje etapu nowego. */
+    @Test
+    fun etapPoAwarii() {
+        val app = rule.activity.application
+        val prefs = app.getSharedPreferences("nasluch", android.content.Context.MODE_PRIVATE)
+        val g = Guard(app)
+        g.step("stary", "nasłuch")
+        g.step("nowy", "rozpoznawanie mowy")
+        g.done("stary")
+        assertEquals("rozpoznawanie mowy", prefs.getString("etap", null))
+        g.done("nowy")
+        assertEquals(null, prefs.getString("etap", null))
+        g.step("a", "nasłuch „OK Supla”")
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.VERSION::class.java, "SDK_INT", 28)
+        try {
+            assertTrue(Guard(app).report().startsWith("nasłuch „OK Supla” od "))
+            assertTrue("zostaje po kolejnym otwarciu", Guard(app).report().startsWith("nasłuch „OK Supla” od "))
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.VERSION::class.java, "SDK_INT", 34)
+            prefs.edit().clear().commit()
+        }
+    }
+
+    /** Usluga rozpoznawania mowy odmawia dostepu: komunikat zamiast zamkniecia aplikacji. */
+    @Test
+    fun odmowaRozpoznawaniaMowy() {
+        val app = rule.activity.application
+        shadowOf(app.packageManager).addServiceIfNotPresent(android.content.ComponentName("test", "test.Mowa"))
+        shadowOf(app.packageManager).addIntentFilterForService(android.content.ComponentName("test", "test.Mowa"), android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
+        val refusing = object : android.content.ContextWrapper(app) {
+            override fun getSystemService(name: String): Any? = throw SecurityException("odmowa")
+            override fun bindService(i: Intent, c: android.content.ServiceConnection, f: Int): Boolean = throw SecurityException("odmowa")
+            override fun getMainExecutor(): java.util.concurrent.Executor = throw SecurityException("odmowa")
+            override fun getPackageName(): String = throw SecurityException("odmowa")
+        }
+        var error = ""
+        rule.runOnUiThread { Voice(refusing, Guard(app), {}, {}, { error = it }).start() }
+        assertEquals("To urządzenie nie pozwala aplikacjom na rozpoznawanie mowy.", error)
+    }
+
     @Test
     fun zgodaNaOtwieranie() {
         val app = rule.activity.application as SuplusApp
