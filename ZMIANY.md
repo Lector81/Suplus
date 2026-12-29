@@ -2,7 +2,7 @@
 
 ## 0.6.2
 - **Głos sprawdza stan, zanim odpowie:** gdy roleta jest już otwarta, usłyszysz „Roleta salon: już otwarta”, a nie „Otwieram”. Tak samo bramy, drzwi, zawory, światła, gniazdka i termostaty, jeśli panel zna ich stan.
-- **Brama w połowie drogi:** przed wysłaniem impulsu panel mówi, że jest częściowo otwarta, może jeszcze jechać i impuls ją wtedy zatrzyma. Tak samo po dotknięciu kafelka.
+- **Brama, która może jeszcze jechać:** przed zamknięciem albo impulsem panel ostrzega, że impuls może ją zatrzymać. To samo okno po poleceniu głosowym i po dotknięciu kafelka, dla każdej bramy, która nie jest zamknięta.
 
 ## 0.6.1
 - **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.

@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.lector81.suplus.core.impulseText
+import io.github.lector81.suplus.core.gateQuestion
 import io.github.lector81.suplus.core.Ask
 import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
@@ -62,7 +62,7 @@ class Asking(val direct: Actions, private val ui: UiState, private val ask: (Que
             else -> "Ustaw"
         }
         val text = when {
-            real == Op.HOLD -> impulseText(v)
+            v.kind == Kind.GATE && (real == Op.HOLD || real == Op.B) -> gateQuestion(v)
             op == Op.TEMP -> "Ustawić ${fmt("%.1f°", param / 10.0)}?"
             op == Op.PROGRAM -> "Włączyć program tygodniowy?"
             op == Op.MANUAL -> "Przełączyć na tryb ręczny?"

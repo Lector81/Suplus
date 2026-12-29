@@ -66,11 +66,11 @@ private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions) {
         if (heard.isNotEmpty()) Txt("„$heard”", T.s20, C.Mut, align = TextAlign.Center)
         when (reply) {
             is VoiceReply.Confirm -> {
-                val impulse = reply.commands.singleOrNull()?.op == Op.HOLD
+                val yes = if ('\n' !in reply.question) "Tak" else if (reply.commands.singleOrNull()?.op == Op.HOLD) "Wyślij impuls" else "Zamknij"
                 Txt(reply.question.substringBefore('\n'), T.s24, align = TextAlign.Center)
                 if ('\n' in reply.question) Txt(reply.question.substringAfter('\n'), T.s20, C.Mut, align = TextAlign.Center)
                 if (hearing) Hearing("Powiedz „tak” albo „nie”.")
-                Buttons(actions, if (impulse) "Wyślij impuls" else "Tak", "Anuluj") { actions.runVoice(reply.commands) }
+                Buttons(actions, yes, "Anuluj") { actions.runVoice(reply.commands) }
             }
 
             is VoiceReply.Choose -> {

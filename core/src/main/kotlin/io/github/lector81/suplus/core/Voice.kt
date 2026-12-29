@@ -366,7 +366,7 @@ class VoiceParser(
         if (!risky(v)) return VoiceReply.Confirm("${what(verb, value)}: ${v.name}?", listOf(c))
         return VoiceReply.Confirm(
             when {
-                c.op == Op.HOLD -> "${v.name}\n${impulseText(v)}"   // pierwszy wiersz to tytul okna
+                v.kind == Kind.GATE && v.gate != Gate.CLOSED -> "${v.name}\n${gateQuestion(v)}"   // pierwszy wiersz to tytul okna
                 verb == Verb.OPEN -> "${valveWarning(v.valve)} Otworzyć: ${v.name}?".trim()
                 else -> "Zamknąć: ${v.name}?"
             },

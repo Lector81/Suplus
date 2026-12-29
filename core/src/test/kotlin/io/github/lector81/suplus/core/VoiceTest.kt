@@ -90,7 +90,7 @@ class VoiceTest {
         asks("zamknij zawór wody", VoiceCommand(Op.B, 30))
         nothing("otwórz wszystkie bramy", "otwórz furtkę i bramę")
         val hidden = VoiceParser(raw.map { c -> viewOf(c, false) { null } }).parse("otwórz bramę bez czujnika")
-        assertEquals(VoiceReply.Confirm("Brama bez czujnika\nPanel nie zna położenia tej bramy. Impuls może ją otworzyć albo zamknąć.", listOf(VoiceCommand(Op.HOLD, 50))), hidden)
+        assertEquals(VoiceReply.Confirm("Brama bez czujnika\nPanel nie zna położenia tej bramy. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie.", listOf(VoiceCommand(Op.HOLD, 50))), hidden)
     }
 
     /** Kanal jest juz w zadanym stanie: panel mowi prawde zamiast "Otwieram". */
@@ -102,6 +102,8 @@ class VoiceTest {
         val v = views
         fun after(text: String, p: VoiceParser = parser): String = when (val r = p.parse(text)) { is VoiceReply.Run -> answerTo(r.commands, v); is VoiceReply.Confirm -> r.question; is VoiceReply.Answer -> r.text; else -> "$r" }
         assertEquals("Brama wjazdowa\nCzęściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie.", after("otwórz bramę wjazdową", VoiceParser(half)))
+        assertEquals("Garaż\nOtwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Zamknąć?", after("zamknij garaż"))
+        assertEquals("Otworzyć: Brama wjazdowa?", after("otwórz bramę wjazdową"))
         assertEquals("Roleta kuchnia: już otwarta.", after("otwórz roletę w kuchni"))
         assertEquals("Roleta salon: już zamknięta.", after("zamknij roletę w salonie"))
         assertEquals("Otwieram: Roleta salon.", after("otwórz roletę w salonie"))

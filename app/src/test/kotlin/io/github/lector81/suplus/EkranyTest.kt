@@ -1363,6 +1363,9 @@ class EkranyTest {
         rule.waitForIdle()
         rule.onNodeWithText("Wyślij impuls").assertIsDisplayed()
         shot("glos-czesciowo")
+        ui = ui.copy(voice = VoiceState.Reply("zamknij garaż", VoiceReply.Confirm("Garaż\nOtwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Zamknąć?", listOf(VoiceCommand(Op.B, 1)))))
+        rule.waitForIdle()
+        shot("glos-zamknij-garaz")
     }
 
     /** Uchylona brama moze jeszcze jechac: okno po dotknieciu ostrzega, ze impuls ja zatrzyma. */
