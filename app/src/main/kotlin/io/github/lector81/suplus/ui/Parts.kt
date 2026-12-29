@@ -1,5 +1,18 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import io.github.lector81.suplus.core.Measure
+import io.github.lector81.suplus.core.measuresOf
+import io.github.lector81.suplus.core.reorder
+import kotlin.math.roundToInt
 import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.BoxItem
@@ -193,9 +206,11 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
             else if (v.kind == Kind.READONLY && v.meterRef == null) Value(if (v.online) "Stan" else "Offline", if (v.online) v.state.ifEmpty { "--" } else v.old?.let { "ostatnio ${it.state}" } ?: "--")
             val m = v.meter
             if (v.meterRef == null || v.kind == Kind.SWITCH && v.counter == null) Unit else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                m?.power?.let { Value("Moc", powerText(it)) }
+                val tile = ui.forTile(v)
+                val order = measuresOf(tile)
+                if (order.size > 1) MeasureOrder(tile, order, actions) else m?.power?.let { Value("Moc", powerText(it)) }
                 val one = m?.phases?.singleOrNull()
-                if (one != null) {
+                if (one != null && order.size > 1) Unit else if (one != null) {
                     one.volts?.let { Value("Napięcie", fmt("%.0f V", it)) }
                     one.amps?.let { Value("Natężenie", fmt("%.2f A", it)) }
                 } else for (p in m?.phases ?: emptyList()) Value("Faza L${p.number}", phaseText(p, true))
@@ -225,6 +240,53 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
         }
         Btn(close, Modifier.fillMaxWidth().height(56.dp), "Gotowe", style = T.s24, bg = C.Acc, fg = C.OnAcc)
     }
+}
+
+/** Pomiary gniazdka z licznikiem: przeciaganie albo strzalki (pilot) zmieniaja kolejnosc na kafelku. */
+@Composable
+private fun MeasureOrder(v: ChannelView, list: List<Pair<Measure, String>>, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    fun save(l: List<Measure>) = actions.change { s ->
+        val all = reorder(v.measures, l)
+        s.copy(measures = if (all == Measure.entries.toList()) s.measures - v.id else s.measures + (v.id to all))
+    }
+    val now by rememberUpdatedState(list.map { it.first })
+    val store by rememberUpdatedState(::save)
+    var held by remember { mutableStateOf<Measure?>(null) }
+    var shift by remember { mutableStateOf(0f) }
+    val pitch = with(LocalDensity.current) { 56.dp.toPx() }
+    Txt("Na kafelku · przeciągnij za uchwyt, aby zmienić kolejność", T.s16, C.Mut)
+    list.forEachIndexed { n, (m, value) ->
+        key(m) {
+            val lift = held == m
+            val shape = RoundedCornerShape(12.dp)
+            fun swap(d: Int) = save(list.map { it.first }.toMutableList().apply { add(n + d, removeAt(n)) })
+            Row(
+                Modifier.fillMaxWidth().zIndex(if (lift) 1f else 0f).graphicsLayer { translationY = if (lift) shift else 0f }.background(C.Btn, shape)
+                    .then(if (lift) Modifier.border(2.dp, C.Green, shape) else Modifier).height(48.dp).padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "przeciągnij: ${m.title}" }.pointerInput(m) {
+                        detectDragGestures(onDragStart = { held = m; shift = 0f }, onDragEnd = { held = null }, onDragCancel = { held = null }) { ch, by ->
+                            ch.consume()
+                            shift += by.y
+                            val at = now.indexOf(m)
+                            val to = (at + (shift / pitch).roundToInt()).coerceIn(0, now.size - 1)
+                            if (at >= 0 && to != at) { shift -= (to - at) * pitch; store(now.toMutableList().apply { add(to, removeAt(at)) }) }
+                        }
+                    }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.UpDown, null, Modifier.size(20.dp), tint = C.Mut)
+                    Txt(m.title, T.s20, C.Mut, Modifier.weight(1f), lines = 1)
+                    Txt(value, T.s20, lines = 1)
+                }
+                Spacer(Modifier.width(8.dp))
+                Btn({ swap(-1) }, Modifier.size(44.dp), icon = Icons.Up, label = "wyżej: ${m.title}", enabled = n > 0, pad = PaddingValues(0.dp))
+                Btn({ swap(1) }, Modifier.size(44.dp), icon = Icons.Down, label = "niżej: ${m.title}", enabled = n < list.size - 1, pad = PaddingValues(0.dp))
+            }
+        }
+    }
+    Txt("Gdy na kafelku brakuje miejsca, widać tylko pierwszą wartość.", T.s16, C.Mut)
 }
 
 /** Stan licznika i zuzycie z historii SUPLA Cloud. Wybrany wiersz widac na kafelku. */

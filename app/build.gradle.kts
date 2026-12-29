@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val wersja = "0.6.0"                                          // nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
+val wersja = "0.6.1"                                          // nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
 
 fun numer(v: String) = v.split('.').map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
@@ -96,7 +96,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:1.12.40@aar")
+    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:1.13.8@aar")
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

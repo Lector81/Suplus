@@ -134,11 +134,13 @@ data class UiState(
     val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
     val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
-    /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu. */
-    fun forTiles(): UiState = if (settings.periods.isEmpty()) this else copy(channels = channels.map { v ->
+    /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu, a pomiary sa w kolejnosci uzytkownika. */
+    fun forTiles(): UiState = if (settings.periods.isEmpty() && settings.measures.isEmpty()) this else copy(channels = channels.map(::forTile))
+    fun forTile(v: ChannelView): ChannelView {
         val p = settings.periods[v.id] ?: Period.TOTAL
-        withPeriod(v, p, usage[v.meterRef?.id]?.spans?.get(p))
-    })
+        val order = settings.measures[v.id]
+        return withPeriod(if (order == null) v else v.copy(measures = order), p, usage[v.meterRef?.id]?.spans?.get(p))
+    }
     /** Ukryte recznie i te, ktore sa za dlugo offline. */
     val hidden: Set<Int> get() = settings.hidden + hiddenOffline
     val hiddenOffline: Set<Int> get() = hiddenAway(away, settings.hideOffline, settings.watched(channels), now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
