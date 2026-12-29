@@ -1,7 +1,8 @@
 package io.github.lector81.suplus.core
 
 import java.net.URL
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** Dostep do SUPLA Cloud, o ktory panel prosi serwer: haslo na chwile i adres, pod ktorym dziala. Nigdy nie jest zapisywany. */
 class CloudToken(val token: String, val url: String, val seconds: Int) {
@@ -9,8 +10,9 @@ class CloudToken(val token: String, val url: String, val seconds: Int) {
 
     companion object {
         /** Adres jest zakodowany po ostatniej kropce. Haslo wolno wyslac tylko szyfrowanym polaczeniem. */
+        @OptIn(ExperimentalEncodingApi::class)                // java.util.Base64 jest dopiero od Androida 8
         fun of(token: String, seconds: Int): CloudToken? {
-            val url = runCatching { URL(String(Base64.getDecoder().decode(token.substringAfterLast('.', "")), Charsets.UTF_8).trim()) }.getOrNull() ?: return null
+            val url = runCatching { URL(String(Base64.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(token.substringAfterLast('.', "")), Charsets.UTF_8).trim()) }.getOrNull() ?: return null
             if (url.protocol != "https" || url.host.isNullOrEmpty()) return null
             return CloudToken(token, "https://" + url.host + if (url.port > 0) ":${url.port}" else "", seconds)
         }

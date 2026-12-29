@@ -10,6 +10,8 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -81,6 +83,7 @@ class SuplusApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT < 26) addRoots(this)
         if (isMainProcess(this)) panel = Panel(this)
     }
 }
@@ -402,7 +405,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         identity = {
             val s = store.value
             if (!s.configured) null
-            else Identity(s.server, s.email, store.password, store.guid, store.authKey, "Suplus " + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
+            else Identity(s.server, s.email, store.password, store.guid, store.authKey, (if (BuildConfig.BETA) "Suplus beta " else "Suplus ") + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
         },
         inverted = { it in store.value.inverted },
         listener = this,
@@ -454,9 +457,13 @@ class Panel(private val app: Application) : SuplaClient.Listener {
 
     init {
         if (crashed) say("Suplus zamknął się podczas nasłuchu „OK Supla”. Od teraz nasłuch działa osobno i nie zamknie panelu.")
-        app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = client.retryNow()
-        })
+        app.getSystemService(ConnectivityManager::class.java)?.let { m ->
+            val back = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = client.retryNow()
+            }
+            if (Build.VERSION.SDK_INT >= 24) m.registerDefaultNetworkCallback(back)
+            else m.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), back)
+        }
         scope.launch { settings.map { it.voiceAnswer || it.noticeRead > 0 }.distinctUntilChanged().collect { if (it) speech.prepare() } }
         scope.launch { combine(settings.map { it.voice && it.wakeWord }.distinctUntilChanged(), voiceState.map { it == VoiceState.Off }.distinctUntilChanged()) { _, _ -> }.collect { updateWakeWord() } }
     }

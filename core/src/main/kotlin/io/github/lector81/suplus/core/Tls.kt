@@ -9,6 +9,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -66,7 +67,7 @@ class TlsConnector(private val pins: PinStore, private val port: Int = 2016) : C
     private fun verify(host: String, tls: SSLSocket, chain: Array<X509Certificate>) {
         val leaf = chain.firstOrNull() ?: throw SSLException("serwer nie podał certyfikatu")
         val trusted = runCatching {
-            systemTrust().checkServerTrusted(chain, "ECDHE_RSA")
+            Trust.manager().checkServerTrusted(chain, "ECDHE_RSA")
             HttpsURLConnection.getDefaultHostnameVerifier().verify(host, tls.session)
         }.getOrDefault(false)
         val pin = if (trusted) "system" else sha256(leaf.publicKey.encoded)
@@ -76,13 +77,40 @@ class TlsConnector(private val pins: PinStore, private val port: Int = 2016) : C
         if (known != pin) pins.set(host, pin)
     }
 
-    private fun systemTrust(): X509TrustManager {
-        val f = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        f.init(null as KeyStore?)
-        return f.trustManagers.filterIsInstance<X509TrustManager>().first()
+    private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Urzedy certyfikacji: systemowe, a na Androidzie 6 i 7 takze dolaczone do aplikacji. Tamte systemy nie znaja nowszych urzedow
+ * (np. Let's Encrypt) i odrzucalyby poprawne certyfikaty.
+ */
+object Trust {
+    @Volatile var extra: List<X509Certificate> = emptyList()
+
+    fun manager(): X509TrustManager {
+        val system = of(null)
+        val more = extra
+        if (more.isEmpty()) return system
+        val own = of(KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+            load(null, null)
+            more.forEachIndexed { i, c -> setCertificateEntry("u$i", c) }
+        })
+        return object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>, a: String) = system.checkClientTrusted(c, a)
+            override fun checkServerTrusted(c: Array<X509Certificate>, a: String) = try {
+                system.checkServerTrusted(c, a)
+            } catch (_: CertificateException) {
+                own.checkServerTrusted(c, a)
+            }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers + own.acceptedIssuers
+        }
     }
 
-    private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+    private fun of(keys: KeyStore?): X509TrustManager {
+        val f = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        f.init(keys)
+        return f.trustManagers.filterIsInstance<X509TrustManager>().first()
+    }
 }
 
 /** "https://svr5.supla.org/abc" -> "svr5.supla.org" */

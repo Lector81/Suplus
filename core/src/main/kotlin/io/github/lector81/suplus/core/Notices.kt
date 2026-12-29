@@ -65,7 +65,7 @@ class Notices(saved: String = "") {
                 m.low = low
             }
             if (!c.online) {
-                offlineSince.putIfAbsent(c.id, now)
+                if (c.id !in offlineSince) offlineSince[c.id] = now
                 m.gap = true
                 continue
             }

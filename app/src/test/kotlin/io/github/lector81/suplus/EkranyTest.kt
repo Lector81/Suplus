@@ -1644,4 +1644,14 @@ class EkranyTest {
         shot("pasek-6")
     }
 
+    /** Beta 0.7 widzi tylko swoje pliki, a bety 0.6.0 (szukaja "Suplus-beta.apk") jej nie widza. */
+    @Test
+    fun wersjeProbne() {
+        fun w(tag: String, file: String, pre: Boolean = true) = """{"tag_name":"$tag","prerelease":$pre,"assets":[{"name":"$file","browser_download_url":"$tag"}]}"""
+        val text = listOf(w("v0.7.0", "Suplus.apk", false), w("v0.7.0-beta2", "Suplus-beta-0.7.apk"), w("v0.7.0-beta1", "Suplus-beta-0.7.apk"), w("v0.6.0-beta2", "Suplus-beta.apk")).joinToString(",", "[", "]")
+        assertEquals(listOf("0.7.0-beta2", "0.7.0-beta1"), betas(text, "Suplus-beta-0.7.apk").map { it.first })
+        assertEquals(listOf("0.6.0-beta2"), betas(text, "Suplus-beta.apk").map { it.first })
+        assertEquals(true, io.github.lector81.suplus.core.compareVersions("0.7.0-beta2", "0.7.0-beta1") > 0)
+    }
+
 }

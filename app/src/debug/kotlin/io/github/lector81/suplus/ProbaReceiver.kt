@@ -12,10 +12,27 @@ class ProbaReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val wav = intent.getStringExtra("wav")
         if (wav != null) return proba(context, wav)
+        if (intent.hasExtra("siec")) return siec()
         if (intent.hasExtra("nasluch")) return nasluch(context.applicationContext)
         runCatching { (context.applicationContext as SuplusApp).panel.updater.commit(File(context.filesDir, "nowa.apk")) }
             .onFailure { Log.e("Suplus", "proba", it) }
     }
+
+    /** Prawdziwe polaczenia szyfrowane: stary Android nie zna nowszych urzedow certyfikacji. */
+    private fun siec() = thread {
+        for (h in listOf("autodiscover.supla.org/", "cloud.supla.org/", "api.open-meteo.com/v1/forecast?latitude=52&longitude=17", "geocoding-api.open-meteo.com/v1/search?name=Poznan", "api.github.com/", "github.com/Lector81/Suplus/releases/latest/download/Suplus.apk")) {
+            val c = java.net.URL("https://$h").openConnection() as javax.net.ssl.HttpsURLConnection
+            runCatching { c.connectTimeout = 15_000; c.readTimeout = 15_000; c.setRequestProperty("Range", "bytes=0-99"); c.responseCode }
+                .onSuccess { Log.i("Suplus", "SIEC ok $it ${c.url.host}") }.onFailure { Log.i("Suplus", "SIEC blad $h $it ${it.cause}") }
+            c.disconnect()
+        }
+        val pins = object : io.github.lector81.suplus.core.PinStore {
+            override fun get(host: String): String? = null
+            override fun set(host: String, pin: String) { Log.i("Suplus", "SIEC serwer $host ${if (pin == "system") "urzad ok" else "wlasny"}") }
+        }
+        runCatching { io.github.lector81.suplus.core.TlsConnector(pins).open("svr1.supla.org").close() }.onFailure { Log.i("Suplus", "SIEC blad svr1 $it ${it.cause}") }
+        Log.i("Suplus", "SIEC koniec")
+    }.let { }
 
     /** Nasluch w osobnym procesie: skrypt go ubija i sprawdza, czy panel zostal. */
     private fun nasluch(app: Context) {

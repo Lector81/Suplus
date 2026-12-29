@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 0.7.0-beta1
+- **Android 6 i 7:** Suplus działa teraz także na starszych tabletach, dotąd wymagał Androida 8.
+- **Bezpieczne połączenia na starych systemach:** aplikacja ma własną kopię nowszych certyfikatów, których Android 6 i 7 nie zna.
+- **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
+
 ## 0.6.1
 - **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
 
