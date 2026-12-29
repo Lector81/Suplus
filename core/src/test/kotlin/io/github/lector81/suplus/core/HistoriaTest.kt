@@ -54,6 +54,36 @@ class HistoriaTest {
     }
 
     @Test
+    fun wykres() {
+        val zone = java.time.ZoneId.of("Europe/Warsaw")
+        val now = java.time.LocalDateTime.of(2026, 12, 21, 18, 42).atZone(zone).toEpochSecond()
+        val day = chartEdges(Period.DAY, true, now, zone)
+        assertEquals(listOf(25, 8, 31), listOf(Period.DAY, Period.WEEK, Period.MONTH).map { chartEdges(it, true, now, zone).size })
+        assertEquals(true, day[23] <= now && now < day[24] && day[23] % 3600 == 0L)
+        assertEquals(listOf(145, 169, 181), listOf(Period.DAY, Period.WEEK, Period.MONTH).map { p -> chartEdges(p, false, now, zone).also { assertEquals(true, now < it.last() && now >= it[it.size - 2]) }.size })
+        // zmiana czasu: doba ma 25 godzin, ale nadal jest jednym slupkiem
+        val autumn = java.time.LocalDateTime.of(2026, 10, 26, 12, 0).atZone(zone).toEpochSecond()
+        assertEquals(25 * 3600L, chartEdges(Period.WEEK, true, autumn, zone).let { it[6] - it[5] })
+        // zuzycie rozlozone miedzy zapisy, licznik wyzerowany w trakcie
+        val e = listOf(0L, 100L, 200L, 300L, 400L)
+        fun u(vararg s: Pair<Long, Double>) = usePerSlot(s.map { Sample(it.first, it.second) }, e)
+        assertEquals(listOf(1.0, 2.0, null, null), u(0L to 5.0, 100L to 6.0, 200L to 8.0))
+        assertEquals(listOf(1.0, 1.0, 1.0, null), u(0L to 5.0, 300L to 8.0))
+        assertEquals(listOf(1.0, null, 2.0, null), u(0L to 5.0, 100L to 6.0, 200L to 0.0, 300L to 2.0))
+        // linia: pojedynczy brak nie przerywa, dluzszy tak
+        assertEquals(listOf(1.0, 2.0, 3.0, null), avgPerSlot(listOf(Sample(10, 1.0), Sample(250, 2.0), Sample(260, 4.0)), e) { it.value })
+        assertEquals(listOf(1.0, null, null, 4.0), avgPerSlot(listOf(Sample(10, 1.0), Sample(350, 4.0)), e) { it.value })
+        assertEquals(listOf(0.0, 0.5, 1.0, 1.5, 2.0), chartTicks(0.3, 1.9, true))
+        assertEquals("18 19 20 21 22", chartTicks(18.2, 21.6, false).joinToString(" ") { tickText(it, 1.0) })
+        assertEquals(listOf("0,5", "0,25", "-10"), listOf(tickText(0.5, 0.5), tickText(0.25, 0.25), tickText(-10.0, 5.0)))
+        for ((a, b) in listOf(0.0 to 0.0, -3.0 to -3.0, 0.0 to 123456.0)) assertEquals(true, chartTicks(a, b, a == 0.0).let { it.size in 2..7 && it.first() <= a && it.last() >= b })
+        val l = java.time.LocalDateTime.of(2026, 12, 21, 18, 42)
+        assertEquals(listOf("dziś 18:00–19:00", "wczoraj 19:00–20:00"), listOf(23, 0).map { slotText(day[it], day[it + 1], Period.DAY, true, l, zone) })
+        val c = viewsOf(listOf(SuplaChannel(1, 420, true, thermoId = 2), SuplaChannel(2, 45, true), SuplaChannel(3, 130, true, meterId = 4), SuplaChannel(4, 310, true), SuplaChannel(5, 140, true), SuplaChannel(6, 350, true)), emptySet())
+        assertEquals(listOf(2, 2, 4, 4, null, null), c.map { it.chart?.id })
+    }
+
+    @Test
     fun przekaznikJakoCzujnik() {
         val c = listOf(SuplaChannel(1, 130, true, value = 1), SuplaChannel(2, 130, true), SuplaChannel(3, 20, true))
         val v = viewsOf(c, setOf(2), emptyMap(), setOf(1, 2, 3))

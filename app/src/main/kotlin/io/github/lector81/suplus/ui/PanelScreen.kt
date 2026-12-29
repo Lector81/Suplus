@@ -1,7 +1,9 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.ChartData
 import io.github.lector81.suplus.ShareState
 import androidx.compose.ui.geometry.Offset
+import io.github.lector81.suplus.core.CounterRef
 import io.github.lector81.suplus.core.withPeriod
 import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.Usage
@@ -130,6 +132,7 @@ data class UiState(
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
     val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
+    val charts: Map<Pair<Int, Period>, ChartData> = emptyMap(),   // wykresy z historii, wedlug kanalu i okresu
     val share: ShareState = ShareState.Off,
     val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
     val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
@@ -180,6 +183,7 @@ interface Actions {
     fun shareLook(send: Boolean)
     fun shareCode(code: String)
     fun closeShare()
+    fun chart(what: Pair<CounterRef, Period>?)               // wykres, ktory jest teraz na ekranie
     fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 

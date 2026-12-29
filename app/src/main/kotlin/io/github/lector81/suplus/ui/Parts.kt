@@ -9,6 +9,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import io.github.lector81.suplus.core.Series
+import io.github.lector81.suplus.core.seriesOf
 import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.measuresOf
 import io.github.lector81.suplus.core.reorder
@@ -182,12 +184,21 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
 
 /** Okno po przytrzymaniu: stan i historia, wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) = Shade(close) {
+internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) {
+    var chart by remember { mutableStateOf(false) }
+    Shade({ if (chart) chart = false else close() }, step = chart) {
+        val ref = v.chart
+        if (chart && ref != null) ChartBox(v, ref, ui, actions) { chart = false } else HoldCard(v, ui, page, actions, close) { chart = true }
+    }
+}
+
+@Composable
+private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit, openChart: () -> Unit) {
     val s = ui.settings
     var moving by remember { mutableStateOf(false) }
     if (moving) {
         val own = ownPage(ui, v)
-        return@Shade TargetBox(ui, pagesOf(ui).filter { s.pickAny || it.main || it == own }, v, page?.takeIf { p -> Boxes.has(boxesOf(ui, p), BoxItem(ItemKind.CHANNEL, v.id)) }, actions, close)
+        return TargetBox(ui, pagesOf(ui).filter { s.pickAny || it.main || it == own }, v, page?.takeIf { p -> Boxes.has(boxesOf(ui, p), BoxItem(ItemKind.CHANNEL, v.id)) }, actions, close)
     }
     DisposableEffect(v.id) {
         if (v.meterRef != null) actions.history(v.id)
@@ -226,6 +237,7 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
                 BatteryIcon(p.battery, percent = true)
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
+            if (v.chart != null) Btn(openChart, Modifier.fillMaxWidth().height(52.dp), if (seriesOf(v.chart!!.func)[0] == Series.USE) "Wykres zużycia" else "Wykres")
             // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
             if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
             if (v.kind != Kind.READONLY) askOf(v.func)?.let { AskChoice(s.asks, P.SUBJECT_CHANNEL, v.id, it, actions) }

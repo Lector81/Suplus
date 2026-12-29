@@ -6,6 +6,12 @@ import android.util.Base64
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lector81.suplus.core.Sample
+import io.github.lector81.suplus.core.Series
+import io.github.lector81.suplus.core.avgPerSlot
+import io.github.lector81.suplus.core.chartEdges
+import io.github.lector81.suplus.core.seriesOf
+import io.github.lector81.suplus.core.usePerSlot
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.CloudToken
 import io.github.lector81.suplus.core.CounterRef
@@ -29,6 +35,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.ZoneId
 
 /** Zuzycie z historii w SUPLA Cloud. at = kiedy pobrane (zegar tabletu od startu). */
 data class Usage(val spans: Map<Period, Span> = emptyMap(), val at: Long = 0, val error: String = "", val loading: Boolean = false)
@@ -39,6 +46,20 @@ internal fun parseLog(func: Int, o: JSONObject): Entry? {
     fun num(key: String): Double? = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
     val v = if (func == 310) (1..3).mapNotNull { num("phase${it}_fae") }.ifEmpty { null }?.let { it.sum() / 100_000 } else num(if (func == 530) "value" else "calculated_value")
     return if (at == 0L || v == null) null else Entry(at, v)
+}
+
+/** Wykres: granice przedzialow i wartosci. at = kiedy pobrane (zegar tabletu od startu). */
+data class ChartData(val edges: List<Long> = emptyList(), val lines: Map<Series, List<Double?>> = emptyMap(), val at: Long = 0, val error: String = "")
+
+internal fun parseSample(func: Int, o: JSONObject): Sample? {
+    val at = o.optLong("date_timestamp", 0)
+    if (at == 0L) return null
+    fun num(key: String): Double? = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
+    return when (func) {
+        40, 42, 45 -> Sample(at, num("temperature")?.takeIf { it > -273 && it < 1000 }, num("humidity")?.takeIf { it in 0.0..100.0 })
+        520 -> Sample(at, num("avg_value"))
+        else -> parseLog(func, o)?.let { Sample(it.at, it.value) }
+    }
 }
 
 /**
@@ -57,6 +78,11 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
     private var iconJob: Job? = null
     private var iconAt = NEVER
     private val refused = HashSet<Int>()                     // ikony, ktorych Cloud nie oddal
+    private val chartState = MutableStateFlow<Map<Pair<Int, Period>, ChartData>>(emptyMap())
+    val charts: StateFlow<Map<Pair<Int, Period>, ChartData>> get() = chartState
+    private var chartJob: Job? = null
+    /** Wykres, ktory jest teraz na ekranie. */
+    var viewed: Pair<CounterRef, Period>? = null
     /** Licznik z otwartego okna: odswiezany od razu. */
     var watched: Int? = null
 
@@ -68,6 +94,8 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
     fun forget() {
         job?.cancel()
         iconJob?.cancel()
+        chartJob?.cancel()
+        chartState.value = emptyMap()
         access.value = null
         usageState.value = emptyMap()
         iconState.value = emptyMap()
@@ -86,6 +114,11 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
                 u == null || now - u.at > if (u.error.isNotEmpty()) RETRY else if (open) OPEN else REFRESH
             }?.first
             if (next != null) job = scope.launch { load(next) }
+        }
+        val v = viewed
+        if (v != null && chartJob?.isActive != true) {
+            val old = chartState.value[v.first.id to v.second]
+            if (old == null || now - old.at > if (old.error.isNotEmpty()) 30_000 else REFRESH) chartJob = scope.launch { loadChart(v.first, v.second) }
         }
         val missing = iconIds - iconState.value.keys - refused
         if (missing.isNotEmpty() && iconJob?.isActive != true && now - iconAt > (if (iconAt == NEVER) 0 else 30_000)) {
@@ -112,6 +145,34 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
             old.copy(at = SystemClock.elapsedRealtime(), error = "SUPLA Cloud odpowiedział nieprawidłowo.", loading = false)
         }
         usageState.value += r.id to result
+    }
+
+    private suspend fun loadChart(r: CounterRef, p: Period) {
+        val key = r.id to p
+        val kinds = seriesOf(r.func)
+        val bars = kinds[0] == Series.USE
+        val edges = chartEdges(p, bars, System.currentTimeMillis() / 1000, ZoneId.systemDefault())
+        val result = try {
+            val all = ArrayList<Sample>()
+            var after = edges.first() - if (bars) 2 * 3600 else 0    // stan licznika sprzed pierwszego slupka
+            for (page in 1..3) {
+                val text = get("/api/3/channels/${r.id}/measurement-logs?order=ASC&limit=$PAGE&afterTimestamp=$after")
+                val rows = withContext(Dispatchers.Default) { JSONArray(text).let { a -> (0 until a.length()).mapNotNull { parseSample(r.func, a.getJSONObject(it)) } to a.length() } }
+                all += rows.first
+                if (rows.second < PAGE || rows.first.isEmpty()) break
+                after = rows.first.last().at
+            }
+            val lines = withContext(Dispatchers.Default) {
+                kinds.associateWith { k -> if (k == Series.USE) usePerSlot(all, edges) else avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } }
+            }
+            ChartData(edges, lines, SystemClock.elapsedRealtime())
+        } catch (e: IOException) {
+            Log.w("Suplus", "wykres", e)
+            (chartState.value[key] ?: ChartData()).copy(at = SystemClock.elapsedRealtime(), error = "Nie udało się pobrać historii z SUPLA Cloud.")
+        } catch (e: JSONException) {
+            (chartState.value[key] ?: ChartData()).copy(at = SystemClock.elapsedRealtime(), error = "SUPLA Cloud odpowiedział nieprawidłowo.")
+        }
+        chartState.value = (chartState.value - key).entries.toList().takeLast(11).associate { it.key to it.value } + (key to result)
     }
 
     private suspend fun logs(r: CounterRef, query: String): List<Entry> {
@@ -191,6 +252,7 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
     }
 
     private companion object {
+        const val PAGE = 5000
         const val NEVER = -10_000_000L
         const val OPEN = 2 * 60_000L
         const val REFRESH = 10 * 60_000L                     // SUPLA zapisuje licznik co 10 minut

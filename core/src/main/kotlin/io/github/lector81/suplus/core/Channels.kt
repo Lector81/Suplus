@@ -532,6 +532,8 @@ data class ChannelView(
     val look: GateLook? = null,
     /** Licznik z historia: ten kanal albo przypisany do niego. */
     val meterRef: CounterRef? = null,
+    /** Kanal, ktorego wykres mozna pokazac: ten albo przypisany licznik lub termometr. */
+    val chart: CounterRef? = null,
     /** Numer wlasnej ikony z SUPLA Cloud, 0 = brak. */
     val userIcon: Int = 0,
     /** Kanal umie tylko pokazywac stan, bo tak wybral uzytkownik. */
@@ -566,6 +568,7 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         light = lightOf(c),
         counter = counter?.takeIf { c.online }?.let { stateText(it, false).first }?.ifEmpty { null },
         timer = c.timer, look = gateLook(c.func, c.icon), userIcon = c.userIcon,
+        chart = chartRef(c, find),
         meterRef = counterRef(c) ?: if (c.meterId == 0) null else find(c.meterId)?.let { counterRef(it) },
         opening = if (kind == Kind.HVAC && c.online && c.byte(0) in 3..102) c.byte(0) - 2 else null,
         watchable = watchable(c, owner), owner = owner?.let { it.caption.ifBlank { funcName(it.func) } },
