@@ -1,26 +1,34 @@
 # Co się zmieniło
 
-## 0.6.0-beta2
-Ta beta dostaje wszystko z wersji 0.5.7. Układ boksów i ustawienia z beta1 zostają.
+## 0.7.0-beta1
+- **Android 6 i 7:** Suplus działa teraz także na starszych tabletach, dotąd wymagał Androida 8.
+- **Bezpieczne połączenia na starych systemach:** aplikacja ma własną kopię nowszych certyfikatów, których Android 6 i 7 nie zna.
+- **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
 
-- **Liczniki przypisane do gniazdek i świateł** są znowu widoczne, także do wyboru w boksach, a włączone gniazdko lub światło pokazuje pobieraną moc.
-- **Rozjaśnianie ekranu bez dotyku** czujnikiem z SUPLA albo ruchem przed kamerą tabletu. Autor: [Goral64](https://github.com/Goral64), dziękujemy!
-- **Nowe uprawnienie do kamery:** kamera jest domyślnie wyłączona, a obraz nie jest zapisywany ani wysyłany.
-- **Zawór na zwykłym przekaźniku** pokazuje właściwy stan i reaguje na polecenia.
-- **Pilot w telewizorze** potwierdza pytania po poleceniu głosowym, a „OK Supla” wyłącza się samo, jeśli zamyka aplikację.
+## 0.6.1
+- **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
 
-## 0.6.0-beta1
-Wersja próbna nowego układu ekranu. To **osobna aplikacja „Suplus beta”**: stoi obok zwykłego Suplusa, ma własne ustawienia i własne aktualizacje.
-W SUPLA Cloud rejestruje się jako nowa aplikacja: na czas pierwszego połączenia włącz rejestrację, a potem przypisz jej identyfikator dostępu.
+## 0.6.0
+### Ekran po swojemu
+- **Boksy na każdej karcie, nie tylko na Domu.** Przytrzymaj tytuł boksu, żeby zmienić jego nazwę, wielkość, miejsce i kanały. Dopóki niczego nie zmienisz, wszystko wygląda tak jak dotąd.
+- **Dowolny skład boksu:** kanały, sceny i grupy obok siebie. Kolejność zmieniasz, przeciągając, a kanał przeniesiesz do innego boksu z okna po przytrzymaniu kafelka.
+- **Pasek „Poza boksami”** na dole karty pokazuje kanały, których nie widać nigdzie, więc żaden się nie zgubi.
+- **Osobno dla każdego boksu:** małe albo duże kafelki, rolety jako pasek albo okno.
+- **Lewy pasek:** przytrzymaj zakładkę, żeby zmienić jej ikonę albo kolejność.
+- **Kopia wyglądu:** zapis do pliku, wczytanie i przesłanie na drugie urządzenie w domu 9-cyfrowym kodem. Jest też „Cofnij”.
+- **Blokada układu**, np. gdy panel wisi na ścianie.
 
-- **Boksy na ekranie głównym.** Przytrzymaj puste miejsce, aby dodać boks, albo tytuł boksu, aby otworzyć jego menu. Boks ma własną nazwę, można go przeciągnąć i rozciągnąć.
-- **W jednym boksie różne rzeczy:** dowolne kanały, sceny i grupy. Gdy wszystko się nie mieści, przycisk „jeszcze 3” pokazuje resztę.
-- **Duże albo małe kafelki** świateł, włączników i zaworów wybierasz osobno dla każdego boksu, w jego menu.
-- **Lewy pasek:** Dom jest zawsze na górze, reszta się przewija. Przytrzymanie zakładki zmienia jej ikonę (54 do wyboru) albo kolejność. Pomieszczenia dostają ikonę według nazwy, a pasek nie pokazuje odczytów temperatury.
-- **Ustawienia są pod logo**, bez trybika na dole.
-- **Blokada układu i powrót do domyślnego** w ustawieniach, na stronie Ekran i dźwięk.
-- Pilot i klawiatura: OK na tytule boksu otwiera menu, a boks przesuwają i zmieniają strzałki na górze ekranu.
-- Na razie boksy są tylko na ekranie głównym.
+### Kanały
+- **Zużycie z liczników** za ostatnie 24 godziny, 7 i 30 dni, z historii SUPLA Cloud. Wybrany okres widać na kafelku.
+- **Własne ikony z SUPLA Cloud:** wgraj obrazek w Cloud i wybierz go w oknie po przytrzymaniu kafelka.
+- **Wszystkie ustawienia kanału w jednym oknie**, po przytrzymaniu kafelka: powiadomienia, ostrzeżenia, progi, ukrywanie, odwracanie czujnika.
+- **Przekaźnik jako czujnik:** panel tylko pokazuje jego stan i nie przełączy go przypadkiem.
+
+### Reszta
+- **Ustawienia są pod logo**, podzielone na Wygląd, Sterowanie, Alarmy, Urządzenie i System.
+- **Rozmowa z panelem:** gdy pasuje kilka kanałów albo panel o coś pyta, możesz odpowiedzieć głosem. Wymaga włączonych odpowiedzi głosem. Bramy, drzwi i zawory nadal potwierdzasz na ekranie.
+- **„OK Supla” na telewizorach** działa w osobnym procesie. Jeśli zawiedzie, wyłączy się samo, a panel zostanie na ekranie.
+- Szukanie miasta do pogody ponawia próbę, gdy serwis nie odpowie za pierwszym razem.
 
 ## 0.5.14
 - **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.

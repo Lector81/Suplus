@@ -1,10 +1,17 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.fetchShared
+import io.github.lector81.suplus.core.ShareCode
+import io.github.lector81.suplus.core.ShareServer
+import java.io.IOException
+import org.json.JSONException
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -44,6 +51,7 @@ import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.WakeUp
 import io.github.lector81.suplus.core.Charger
+import io.github.lector81.suplus.core.CloudToken
 import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
@@ -75,7 +83,8 @@ class SuplusApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        panel = Panel(this)
+        if (Build.VERSION.SDK_INT < 26) addRoots(this)
+        if (isMainProcess(this)) panel = Panel(this)
     }
 }
 
@@ -96,8 +105,8 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val raw = MutableStateFlow<List<SuplaChannel>>(emptyList())
     private val readings = Readings(Readings.load(store.readings))
     private val known = MutableStateFlow(readings.all)       // ostatnie odczyty dla czujnikow, ktore teraz milcza
-    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { it.inverted }.distinctUntilChanged(), known) { list, inv, old ->
-        viewsOf(list, inv, old)
+    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { it.inverted to it.asSensor }.distinctUntilChanged(), known) { list, (inv, sensors), old ->
+        viewsOf(list, inv, old, sensors)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val wakeUp = WakeUp()
@@ -165,17 +174,26 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val voiceStateFlow = MutableStateFlow<VoiceState>(VoiceState.Off)
     val voiceState: StateFlow<VoiceState> get() = voiceStateFlow
     private val guard = Guard(app)
+    private var asked: VoiceReply? = null                    // pytanie, na ktore panel teraz slucha odpowiedzi
     private val voice = Voice(
         app, guard,
-        onPartial = { voiceStateFlow.value = VoiceState.Listening(it); wake.value++ },
-        onText = ::heard,
-        onError = { voiceStateFlow.value = VoiceState.Reply("", VoiceReply.Unknown(it)); wake.value++ },
+        onPartial = { if (asked == null) voiceStateFlow.value = VoiceState.Listening(it); wake.value++ },
+        onText = { if (asked == null) heard(it) else answered(it) },
+        onError = { if (asked != null) notAnswered() else voiceStateFlow.value = VoiceState.Reply("", VoiceReply.Unknown(it)); wake.value++ },
     )
 
-    private val wakeWord = WakeWord(
+    /** Aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu. */
+    private val crashed = guard.failed() && settings.value.wakeWord
+    init { if (crashed) store.update { it.copy(wakeApart = true) } }
+    // na telewizorach i po awarii nasluch dziala w osobnym procesie, zeby nie zamknal panelu
+    private val wakeWord: Wake = if (settings.value.wakeApart || isTelevision(app)) RemoteWake(
+        app, onHeard = { wake.value++; listen() },
+        onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
+        onLost = { step -> store.update { s -> s.copy(wakeWord = false, wakeNote = "„OK Supla” przestało działać na tym urządzeniu" + (if (step.isEmpty()) "" else " (etap: $step)") + ", więc jest wyłączone. Ikona mikrofonu działa dalej.") }; say("„OK Supla” przestało działać. Szczegóły są w Panel → Sterowanie → Głos.") },
+    ) else WakeWord(
         app.assets, guard,
         onHeard = { wake.value++; listen() },
-        onError = { store.update { s -> s.copy(wakeWord = false) }; say(it) },
+        onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
     )
     /** Glos panelu. Gdy mowi, nie slucha hasla, zeby sam siebie nie wywolal. */
     val speech = Speech(app, scope) { updateWakeWord() }
@@ -187,7 +205,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     /** Panel jest na wierzchu albo zaslonilo go cos innego, np. rozmowa z domofonu: wtedy od razu oddaje mikrofon. */
     fun front(on: Boolean) {
         front = on
-        if (!on && voiceStateFlow.value is VoiceState.Listening) closeVoice()
+        if (!on && voiceStateFlow.value.let { it is VoiceState.Listening || it is VoiceState.Reply && it.listening }) closeVoice()
         updateWakeWord()
         updateEye()
     }
@@ -222,13 +240,86 @@ class Panel(private val app: Application) : SuplaClient.Listener {
 
     fun listen() {
         speech.stop()
+        asked = null
+        asking?.cancel()
+        val wait = wakeWord.running && wakeWord.slow
         wakeWord.stop()
         voiceStateFlow.value = VoiceState.Listening()
-        voice.start()
+        if (!wait) return voice.start()
+        asking = scope.launch {
+            delay(300)                                       // osobny proces musi oddac mikrofon
+            if (voiceStateFlow.value is VoiceState.Listening) voice.start()
+        }
+    }
+
+    // ---- odpowiedz glosem na pytanie panelu ----
+    private var asking: Job? = null
+    private var again = false
+
+    /** Pokazuje pytanie, a gdy panel mowi, zadaje je tez glosem i slucha odpowiedzi. */
+    private fun show(text: String, reply: VoiceReply) {
+        asked = null
+        asking?.cancel()
+        voice.stop()
+        voiceStateFlow.value = VoiceState.Reply(text, reply)
+        val hear = settings.value.voiceAnswer && speech.status.value == SpeechStatus.READY && VoiceParser.byVoice(reply, channels.value, groupViews())
+        answer(spoken(when (reply) {
+            is VoiceReply.Confirm -> reply.question
+            is VoiceReply.Choose -> if (hear) "Które: " + reply.options.joinToString(", ") { it.first } + "?" else "Co masz na myśli?"
+            is VoiceReply.Answer -> reply.text
+            is VoiceReply.Unknown -> reply.text
+            is VoiceReply.Run -> ""
+        }))
+        if (!hear) return
+        again = false
+        hearAnswer(text, reply)
+    }
+
+    private fun hearAnswer(text: String, reply: VoiceReply) {
+        asking?.cancel()
+        asking = scope.launch {
+            while (speech.speaking) delay(100)
+            delay(250)                                       // zeby panel nie uslyszal konca wlasnego pytania
+            if ((voiceStateFlow.value as? VoiceState.Reply)?.reply != reply || !front) return@launch
+            asked = reply
+            voiceStateFlow.value = VoiceState.Reply(text, reply, listening = true)
+            voice.start()
+        }
+    }
+
+    private fun answered(texts: List<String>) {
+        val q = asked ?: return
+        val heard = (voiceStateFlow.value as? VoiceState.Reply)?.heard.orEmpty()
+        wake.value++
+        when (val r = VoiceParser.follow(q, texts)) {
+            is VoiceReply.Run -> runVoice(r.commands, r.note)
+            is VoiceReply.Answer -> closeVoice()
+            is VoiceReply.Unknown -> notAnswered()
+            else -> show(heard, r)
+        }
+    }
+
+    /** Jedna powtorka, potem okno czeka juz tylko na dotkniecie. */
+    private fun notAnswered() {
+        val q = asked ?: return
+        val s = voiceStateFlow.value as? VoiceState.Reply ?: return
+        asked = null
+        voiceStateFlow.value = s.copy(listening = false)
+        if (again) return
+        again = true
+        answer(if (q is VoiceReply.Confirm) "Nie zrozumiałem. Tak czy nie?" else "Nie zrozumiałem. Które?")
+        hearAnswer(s.heard, q)
+    }
+
+    /** Wybor z listy dotknieciem. */
+    fun pickVoice(r: VoiceReply) {
+        if (r is VoiceReply.Run) runVoice(r.commands, r.note) else show((voiceStateFlow.value as? VoiceState.Reply)?.heard.orEmpty(), r)
     }
 
     fun closeVoice() {
         if (voiceStateFlow.value != VoiceState.Off) speech.stop()
+        asked = null
+        asking?.cancel()
         voice.stop()
         voiceStateFlow.value = VoiceState.Off
     }
@@ -306,14 +397,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         val (text, reply) = replies[best]
         if (reply is VoiceReply.Run && best == 0) return runVoice(reply.commands, reply.note)
         val shown = if (reply is VoiceReply.Run) VoiceReply.Confirm("Wykonać: „$text”?", reply.commands) else reply
-        voiceStateFlow.value = VoiceState.Reply(text, shown)
-        answer(spoken(when (shown) {
-            is VoiceReply.Confirm -> shown.question
-            is VoiceReply.Choose -> "Co masz na myśli?"
-            is VoiceReply.Answer -> shown.text
-            is VoiceReply.Unknown -> shown.text
-            is VoiceReply.Run -> ""
-        }))
+        show(text, shown)
     }
 
     private val client = SuplaClient(
@@ -330,6 +414,10 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     // ---- ochrona baterii tabletu ----
     private val batteryState = MutableStateFlow(readBattery(app))
     val battery: StateFlow<TabletBattery?> get() = batteryState
+    /** Historia licznikow i wlasne ikony. */
+    val cloud = Cloud(File(app.filesDir, "ikony"), scope) { client.askToken() }
+    override fun onToken(token: CloudToken?) = cloud.onToken(token)
+
     private var charger = Charger()
     private var chargeId = 0
 
@@ -368,14 +456,14 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private var soundAt = 0L
 
     init {
-        // aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu
-        if (guard.failed() && settings.value.wakeWord) {
-            store.update { it.copy(wakeWord = false) }
-            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Głos, a przyczyna jest w Panel → Stan.")
+        if (crashed) say("Suplus zamknął się podczas nasłuchu „OK Supla”. Od teraz nasłuch działa osobno i nie zamknie panelu.")
+        app.getSystemService(ConnectivityManager::class.java)?.let { m ->
+            val back = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = client.retryNow()
+            }
+            if (Build.VERSION.SDK_INT >= 24) m.registerDefaultNetworkCallback(back)
+            else m.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), back)
         }
-        app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = client.retryNow()
-        })
         scope.launch { settings.map { it.voiceAnswer || it.noticeRead > 0 }.distinctUntilChanged().collect { if (it) speech.prepare() } }
         scope.launch { combine(settings.map { it.voice && it.wakeWord }.distinctUntilChanged(), voiceState.map { it == VoiceState.Off }.distinctUntilChanged()) { _, _ -> }.collect { updateWakeWord() } }
     }
@@ -394,6 +482,9 @@ class Panel(private val app: Application) : SuplaClient.Listener {
                 warnTick()
                 if (second++ % 5 == 0) chargeTick()
                 weather.tick()
+                if (link.value.link == Link.OK) settings.value.let { s ->
+                    cloud.tick(channels.value, s.periods, channels.value.filter { it.id in s.cloudIcons && it.userIcon != 0 }.map { it.userIcon }.toSet())
+                }
                 val now = SystemClock.elapsedRealtime()
                 if (settings.value.checkUpdates && settings.value.setupDone && (checked == 0L || now - checked > 6 * 3600_000L)) {
                     checked = now
@@ -413,6 +504,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     /** Po minucie w tle aplikacja rozlacza sie, zeby nie zuzywac baterii. */
     fun hide() {
         closeVoice()
+        closeShare()
         keepReadings()
         store.noticeMemory = notices.save()
         stopping?.cancel()
@@ -427,8 +519,78 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         }
     }
 
+    // ---- kopia wygladu ----
+    private val shareState = MutableStateFlow<ShareState>(ShareState.Off)
+    val share: StateFlow<ShareState> get() = shareState
+    private val undoState = MutableStateFlow(store.previousLook.isNotEmpty())
+    val canUndo: StateFlow<Boolean> get() = undoState
+    private var server: ShareServer? = null
+
+    fun lookText() = Appearance.write(settings.value, BuildConfig.VERSION_NAME)
+
+    fun keepLook() {
+        store.previousLook = lookText()
+        undoState.value = true
+    }
+
+    /** Drugie cofniecie przywraca to, co bylo przed pierwszym. */
+    fun undoLook() {
+        val old = store.previousLook
+        if (old.isEmpty()) return
+        useLook(old)
+        say("Przywrócono poprzedni wygląd.")
+    }
+
+    /** Pusty tekst = udalo sie, inaczej uwaga albo powod do pokazania. */
+    private fun useLook(text: String): String? {
+        val next = try { Appearance.read(text, settings.value) } catch (e: JSONException) { return null }
+        keepLook()
+        store.update { next }
+        val ids = Appearance.channels(next)
+        val here = raw.value.map { it.id }.toSet()
+        val gone = ids.count { it !in here }
+        return if (here.isNotEmpty() && gone * 2 > ids.size && gone > 0) "Na tym koncie nie ma $gone z ${ids.size} kanałów z tej kopii. To pewnie wygląd z innego konta SUPLA. „Cofnij” przywróci poprzedni." else ""
+    }
+
+    fun loadLook(text: String) = say(when (val note = useLook(text)) { null -> "To nie jest kopia wyglądu Suplusa."; "" -> "Wczytano wygląd. Poprzedni przywróci „Cofnij”."; else -> note })
+
+    fun shareLook(send: Boolean) {
+        closeShare()
+        if (!send) { shareState.value = ShareState.Entering(); return }
+        val s = try {
+            ShareServer(lookText()) { ok -> scope.launch { shareState.value = if (ok) ShareState.Done("Drugie urządzenie odebrało wygląd.") else ShareState.Failed("Zbyt wiele błędnych prób. Zacznij od nowa, dostaniesz inny kod.") } }
+        } catch (e: IOException) { null }
+        val code = s?.let { localAddress(app)?.let { a -> ShareCode.make(a, it.secret) } }
+        if (code == null) s?.close() else server = s
+        shareState.value = if (code != null) ShareState.Sending(code) else ShareState.Failed("To urządzenie nie jest w sieci domowej. Połącz je z Wi-Fi albo kablem.")
+    }
+
+    fun shareCode(code: String) {
+        val to = localAddress(app)?.let { ShareCode.read(code, it) }
+        if (to == null) { shareState.value = ShareState.Entering(error = "Ten kod jest nieprawidłowy albo tablet nie jest w sieci domowej."); return }
+        shareState.value = ShareState.Entering(busy = true)
+        scope.launch {
+            val next = try {
+                val text = withContext(Dispatchers.IO) { fetchShared(to.first, to.second) }
+                when (val note = useLook(text)) { null -> ShareState.Failed("Drugie urządzenie przysłało coś, czego Suplus nie rozumie."); "" -> ShareState.Done("Wygląd jest już na tym urządzeniu. Poprzedni przywróci „Cofnij”."); else -> ShareState.Done(note) }
+            } catch (e: IOException) {
+                ShareState.Entering(error = e.message ?: "Nie udało się połączyć.")
+            }
+            if (shareState.value is ShareState.Entering) shareState.value = next
+        }
+    }
+
+    fun closeShare() {
+        server?.close()
+        server = null
+        shareState.value = ShareState.Off
+    }
+
     // ---- polecenia ----
-    fun send(op: Op, id: Int, param: Int = 0) = client.send(op, id, param)
+    fun send(op: Op, id: Int, param: Int = 0) {
+        if (id in settings.value.asSensor) return say("Ten kanał jest pokazywany jako czujnik, nic nie wysłano.")
+        client.send(op, id, param)
+    }
     fun group(op: Op, id: Int, param: Int = 0) = client.sendGroup(op, id, param)
     fun scene(id: Int, run: Boolean) = client.sendScene(id, run)
     fun say(text: String) { messageState.value = messageState.value.first + 1 to text }
@@ -558,6 +720,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     }
 
     private fun forgetChannels() {
+        cloud.forget()
         raw.value = emptyList()
         sceneState.value = emptyList()
         notices.clear()

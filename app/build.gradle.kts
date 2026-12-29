@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val wersja = "0.6.0"
-val beta = 2                                                 // numer wersji probnej "Suplus beta": 0.6.0-beta2. Wydaje ja galaz "beta"
+val wersja = "0.7.0"
+val beta = 1                                                  // wersja probna "Suplus beta": 0.7.0-beta1. Wydaje ja galaz "beta"
 // nowy numer + sekcja w ZMIANY.md = nowe wydanie, automatycznie
 
 fun numer(v: String) = v.split('.').map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.lector81.suplus"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 35
         val v = findProperty("wersjaProbna") as String? ?: wersja   // -PwersjaProbna: plik do proby aktualizacji
         versionCode = numer(v)
@@ -65,7 +65,7 @@ android {
             versionNameSuffix = "-beta$beta"
             resValue("string", "app_name", "Suplus beta")
             buildConfigField("boolean", "BETA", "true")
-            buildConfigField("String", "PLIK", "\"Suplus-beta.apk\"")
+            buildConfigField("String", "PLIK", "\"Suplus-beta-0.7.apk\"")   // bety 0.6.0 szukaja "Suplus-beta.apk", wiec tej nie pobiora
             matchingFallbacks += "release"
         }
         debug { resValue("string", "app_name", "Suplus debug"); applicationIdSuffix = ".debug" }
@@ -88,6 +88,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true                 // java.time na Androidzie 6 i 7
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures {
@@ -95,6 +96,7 @@ android {
         buildConfig = true
         resValues = true
     }
+    lint { checkOnly += "NewApi" }                            // funkcje, ktorych nie ma w najstarszym obslugiwanym Androidzie
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -107,14 +109,15 @@ android {
     }
 }
 
-// kazda beta ma wyzszy numer niz poprzednia, takze przy tym samym 0.6.0
+// kazda beta ma wyzszy numer niz poprzednia, takze przy tej samej wersji
 androidComponents.onVariants(androidComponents.selector().withBuildType("beta")) { v ->
     v.outputs.forEach { it.versionCode.set(numer(wersja) * 100 + beta) }
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation(project(":core"))
-    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:1.12.40@aar")
+    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:1.13.8@aar")
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

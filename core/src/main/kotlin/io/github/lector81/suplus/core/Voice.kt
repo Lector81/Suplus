@@ -501,6 +501,49 @@ class VoiceParser(
 
         private fun nameWords(name: String) = words(name).filter { it !in FILLER }.ifEmpty { words(name) }
 
+        private val YES = setOf("tak", "potwierdzam", "dobrze", "ok", "okej", "jasne", "wykonaj", "zrob", "pewnie", "dawaj")
+        private val NO = setOf("nie", "anuluj", "stop", "rezygnuje", "zostaw", "zaden", "zadna", "zadne")
+        private val ORDER = listOf("pierwsz", "drug", "trzeci", "czwart", "piat", "szost")
+
+        /** Pytania o bramy, drzwi i zawory potwierdza sie tylko na ekranie: glos moze przyjsc z telewizora albo zza okna. */
+        fun byVoice(r: VoiceReply, channels: List<ChannelView>, groups: List<GroupView>): Boolean {
+            fun safe(k: Kind) = k != Kind.GATE && k != Kind.LOCK && k != Kind.VALVE
+            fun fine(c: VoiceCommand) = when (c.subject) {
+                P.SUBJECT_CHANNEL -> channels.firstOrNull { it.id == c.id }?.let { safe(it.kind) } ?: false
+                P.SUBJECT_GROUP -> groups.firstOrNull { it.id == c.id }?.let { safe(kindOf(it.func)) } ?: false
+                else -> true
+            }
+            return when (r) {
+                is VoiceReply.Confirm -> r.commands.all(::fine)
+                is VoiceReply.Choose -> true                 // sam wybor niczego nie wykonuje, gdy potem trzeba jeszcze potwierdzic
+                else -> false
+            }
+        }
+
+        /** Odpowiedz na pytanie panelu. Unknown = nie zrozumiano, Answer z pustym tekstem = rezygnacja. */
+        fun follow(asked: VoiceReply, texts: List<String>): VoiceReply {
+            for (t in texts) {
+                val w = words(t)
+                if (w.isEmpty()) continue
+                if (asked is VoiceReply.Choose) pick(asked.options, w)?.let { return it }
+                if (w.any { it in NO }) return VoiceReply.Answer("")
+                if (asked is VoiceReply.Confirm && w.any { it in YES }) return VoiceReply.Run(asked.commands)
+            }
+            return VoiceReply.Unknown("Nie zrozumiałem odpowiedzi.")
+        }
+
+        /** Jedna, wyraznie najlepsza pozycja: po nazwie albo po numerze. */
+        private fun pick(options: List<Pair<String, VoiceReply>>, said: List<String>): VoiceReply? {
+            if (said.size <= 3) ORDER.indexOfFirst { o -> said.any { it.startsWith(o) } }.let { n -> if (n >= 0) return options.getOrNull(n)?.second }
+            val score = options.map { (name, _) ->
+                val own = nameWords(name)
+                val hit = said.count { w -> own.any { similarity(w, it) >= SIMILAR } }
+                if (hit == 0) 0.0 else hit + hit.toDouble() / own.size / 10       // przy remisie wygrywa nazwa bez reszty
+            }
+            val top = score.max()
+            return if (top > 0 && score.count { it == top } == 1) options[score.indexOf(top)].second else null
+        }
+
         /** Rdzen slowa niezalezny od odmiany: "piętrze" i "piętro", "Tomka" i "Tomek". */
         private fun stem(w: String): String {
             var s = w.replace("rz", "r").replace(Regex("jezdzie$"), "jazd")       // "podjeździe" i "Podjazd"

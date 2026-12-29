@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.5.14):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.7.0):** wymaga Androida 6.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
 ## Co potrafi
@@ -19,7 +19,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 - **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
 - **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
-- **Gniazdka z licznikiem:** stan licznika, moc, napięcie i natężenie na kafelku, a po przytrzymaniu wszystkie wartości w okienku.
+- **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni, moc, napięcie i natężenie. Wszystkie wartości są w oknie po przytrzymaniu.
 - **Termostaty:** temperatura co 0,5° albo 0,1°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają, także w procentach.
 - **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
 - **Zawory:** także na zwykłym przekaźniku. Widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
@@ -59,7 +59,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 - Polecenia po polsku: po dotknięciu mikrofonu albo na komendę **„OK Supla”** (funkcja eksperymentalna).
 - Przykłady: „zapal światło w salonie”, „zamknij wszystkie rolety”, „ustaw 21 stopni w sypialni”, „co jest otwarte”.
-- Bramy, drzwi, zawory i sceny domyślnie pytają o potwierdzenie. Zmienisz to w Panel → Potwierdzenia, a wyjątek ustawisz na każdym kafelku.
+- Bramy, drzwi, zawory i sceny domyślnie pytają o potwierdzenie. Zmienisz to w Sterowanie → Potwierdzenia, a wyjątek ustawisz na każdym kafelku.
 - Sceny i grupy też działają głosem: „uruchom scenę dobranoc”, „włącz grupę ogród”.
 - Panel może odpowiadać głosem, jeśli tablet ma polski głos, zwykle z usług Google.
 
@@ -79,12 +79,15 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 ### Dopasowanie
 
-- Własny ekran główny i kolejność kanałów, a w ustawieniach lupka do szukania kanałów, scen i grup.
+- **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
+- **Własne ikony kanałów** z SUPLA Cloud oraz ikony i kolejność zakładek.
+- **Kopia wyglądu** do pliku albo na drugie urządzenie w tej samej sieci.
+- Lupka do szukania kanałów, scen i grup.
 - Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.
 - Ukrywanie wybranych kanałów oraz tych, które są offline.
 
 <table>
-<tr><td><img src="docs/ekran-lokalizacja.png" alt="Zakładki według lokalizacji"></td><td><img src="docs/panel-szukanie.png" alt="Szukanie kanałów"></td></tr>
+<tr><td><img src="docs/ekran-lokalizacja.png" alt="Zakładki według lokalizacji"></td><td><img src="docs/karta-uklad.png" alt="Układanie boksów na karcie"></td></tr>
 </table>
 
 ## Instalacja
@@ -97,8 +100,8 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 1. W SUPLA Cloud, w zakładce **Aplikacje**, włącz rejestrację aplikacji.
 2. W Suplus wpisz e-mail konta. Serwer znajdzie się sam, możesz go też podać (np. `svr5.supla.org`). Hasło konta jest opcjonalne.
 3. W SUPLA Cloud przypisz nowej aplikacji „Suplus …” identyfikator dostępu. Panel zobaczy kanały z lokalizacji tego identyfikatora.
-4. W **Panel → Kanały** wybierz kanały, sceny i grupy na ekran główny oraz to, o czym panel ma ostrzegać i powiadamiać.
-5. W **Panel → Ekran i dźwięk** wybierz miasto do pogody, wygaszacz i czas przygaszania.
+4. Ustawienia są pod logo. W **Wygląd → Kanały** wybierz kanały, sceny i grupy na ekran główny oraz to, o czym panel ma ostrzegać i powiadamiać.
+5. W **Wygląd → Pogoda** wybierz miasto, a w **Urządzenie → Ekran** wygaszacz i czas przygaszania.
 
 Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zgodzie. Po minucie w tle rozłącza się z SUPLA, więc ostrzeżenia działają tylko, gdy jest na ekranie.
 
@@ -106,9 +109,11 @@ Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zg
 
 - Hasło konta nie jest zapisywane. Tablet pamięta tylko losowy klucz aplikacji, który możesz w każdej chwili zablokować w SUPLA Cloud.
 - Certyfikat serwera jest sprawdzany. Serwer z własnym certyfikatem jest zapamiętywany przy pierwszym połączeniu, a późniejsza zmiana
-  zatrzymuje połączenie do czasu potwierdzenia w **Panel → Konto SUPLA**.
+  zatrzymuje połączenie do czasu potwierdzenia w **System → Konto SUPLA**.
 - Hasło „OK Supla” rozpoznaje sam tablet i ten dźwięk go nie opuszcza. Polecenie, gdy widać „Słucham”, trafia do usługi rozpoznawania mowy tabletu, zwykle Google.
 - Kamera jest domyślnie wyłączona. Po włączeniu działa tylko przy przygaszonym ekranie i 10 s przed przygaszeniem, żeby wykryć ruch. Obraz nie jest zapisywany ani wysyłany.
+- Zużycie liczników i własne ikony panel pobiera z SUPLA Cloud, z dostępem do odczytu, o który prosi serwer SUPLA. Nie zapisuje go i nie potrzebuje do tego hasła konta.
+- Kopia wyglądu nie zawiera konta, haseł ani adresu serwera. Na drugie urządzenie idzie bezpośrednio przez sieć domową, a kod działa raz.
 - Pogoda jest pobierana tylko po wybraniu miasta. Serwis Open-Meteo dostaje nazwę i położenie miasta, bez danych konta i kanałów.
 - Ustawienia nie są chronione hasłem: kto ma dostęp do tabletu, może je zmienić.
 

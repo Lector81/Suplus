@@ -148,16 +148,12 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
                 else -> throw IOException("GitHub odpowiedział kodem $code.")
             }
             val text = c.inputStream.bufferedReader().use { it.readText() }
-            return if (BuildConfig.BETA) newestBeta(text) else release(JSONObject(text))
+            val best = if (BuildConfig.BETA) betas(text).maxWithOrNull { a, b -> compareVersions(a.first, b.first) } else assetOf(JSONObject(text))
+            return best?.let { (v, url) -> Release(v, url) }
         } finally {
             c.disconnect()
         }
     }
-
-    private fun release(o: JSONObject): Release? = assetOf(o)?.let { (v, url) -> Release(v, url) }
-
-    /** Wydania sa posortowane od najnowszego, ale o kolejnosci decyduje numer. Zwykle wydania i szkice pomijamy. */
-    private fun newestBeta(text: String): Release? = betas(text).maxWithOrNull { a, b -> compareVersions(a.first, b.first) }?.let { (v, url) -> Release(v, url) }
 
     private fun download(r: Release): File {
         val dir = File(context.cacheDir, "aktualizacja").apply { mkdirs() }
@@ -165,7 +161,7 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
         val c = open(r.url)
         try {
             if (c.responseCode != 200) throw IOException("kod ${c.responseCode}")
-            val total = c.contentLengthLong
+            val total = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L    // contentLengthLong jest od Androida 7
             c.inputStream.use { input ->
                 file.outputStream().use { out ->
                     val buf = ByteArray(65536)
@@ -197,7 +193,7 @@ internal fun assetOf(o: JSONObject, file: String = BuildConfig.PLIK): Pair<Strin
     return null
 }
 
-/** Wersje probne z listy wydan GitHuba. */
+/** Wersje probne z listy wydan GitHuba. Zwykle wydania i szkice pomijamy, a o kolejnosci decyduje numer. */
 internal fun betas(text: String, file: String = BuildConfig.PLIK): List<Pair<String, String>> {
     val all = JSONArray(text)
     return (0 until all.length()).map { all.getJSONObject(it) }.filter { it.optBoolean("prerelease") && !it.optBoolean("draft") }.mapNotNull { assetOf(it, file) }

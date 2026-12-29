@@ -50,6 +50,24 @@ class TlsTest {
         assertEquals(pin, pins["localhost"])
     }
 
+    /** Android 6 i 7: urzad dolaczony do aplikacji jest wazny, ale tylko dla certyfikatow, ktore naprawde wystawil. */
+    @Test
+    fun dolaczonyUrzad() {
+        fun cert(n: String) = KeyStore.getInstance("PKCS12").run {
+            load(TlsTest::class.java.getResourceAsStream("/$n.p12"), "tajne123".toCharArray())
+            getCertificate(aliases().nextElement()) as java.security.cert.X509Certificate
+        }
+        val a = arrayOf(cert("a"))
+        assertFailsWith<java.security.cert.CertificateException> { Trust.manager().checkServerTrusted(a, "ECDHE_RSA") }
+        try {
+            Trust.extra = listOf(cert("a"))
+            Trust.manager().checkServerTrusted(a, "ECDHE_RSA")
+            assertFailsWith<java.security.cert.CertificateException> { Trust.manager().checkServerTrusted(arrayOf(cert("b")), "ECDHE_RSA") }
+        } finally {
+            Trust.extra = emptyList()
+        }
+    }
+
     @Test
     fun zwyklyBlad() {
         val free = ServerSocket(0).use { it.localPort }

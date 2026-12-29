@@ -15,10 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -32,14 +28,19 @@ private const val EXAMPLES = "Powiedz na przykład: „zapal światło w salonie
 /** Okno sterowania glosem: sluchanie, wybor kanalu, potwierdzenie albo odpowiedz. Dotkniecie obok zamyka je bez wysylania czegokolwiek. */
 @Composable
 fun VoiceBox(state: VoiceState, actions: Actions) {
-    // wybor jednego z kilku kanalow moze jeszcze wymagac potwierdzenia
-    var chosen by remember(state) { mutableStateOf<VoiceReply?>(null) }
-    val reply = chosen ?: (state as? VoiceState.Reply)?.reply
-    Shade(actions::closeVoice, step = reply ?: Unit) { VoiceCard(state, reply, actions) { chosen = it } }
+    val reply = (state as? VoiceState.Reply)?.reply
+    Shade(actions::closeVoice, step = reply ?: Unit) { VoiceCard(state, reply, actions) }
+}
+
+/** Panel czeka na odpowiedz glosem; dotkniecie tez dziala. */
+@Composable
+private fun Hearing(hint: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Box(Modifier.size(44.dp).pulse(C.Acc, 0.3f).padding(4.dp).background(C.Acc, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Mic, null, Modifier.size(18.dp), tint = C.OnAcc) }
+    Txt(hint, T.s16, C.Mut)
 }
 
 @Composable
-private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions, choose: (VoiceReply) -> Unit) {
+private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions) {
     LaunchedEffect(state, reply) {
         if (reply != null) {
             delay(if (reply is VoiceReply.Answer || reply is VoiceReply.Unknown) 12_000 else 30_000)
@@ -51,6 +52,7 @@ private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions, c
         verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val heard = (state as? VoiceState.Reply)?.heard.orEmpty()
+        val hearing = (state as? VoiceState.Reply)?.listening == true
         if (state is VoiceState.Listening) {
             Box(Modifier.padding(vertical = 10.dp).size(96.dp).pulse(C.Acc, 0.3f).padding(6.dp).background(C.Acc, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Mic, null, Modifier.size(38.dp), tint = C.OnAcc)
@@ -64,13 +66,15 @@ private fun VoiceCard(state: VoiceState, reply: VoiceReply?, actions: Actions, c
         when (reply) {
             is VoiceReply.Confirm -> {
                 Txt(reply.question, T.s24, align = TextAlign.Center)
+                if (hearing) Hearing("Powiedz „tak” albo „nie”.")
                 Buttons(actions, "Tak", "Anuluj") { actions.runVoice(reply.commands) }
             }
 
             is VoiceReply.Choose -> {
                 Txt("Co masz na myśli?", T.s24)
+                if (hearing) Hearing("Powiedz nazwę albo „pierwsza”, „druga”...")
                 for ((name, r) in reply.options) Btn(
-                    { if (r is VoiceReply.Run) actions.runVoice(r.commands) else choose(r) }, Modifier.fillMaxWidth().height(60.dp), name,
+                    { actions.pickVoice(r) }, Modifier.fillMaxWidth().height(60.dp), name,
                 )
                 Btn(actions::closeVoice, Modifier.size(220.dp, 60.dp), "Anuluj", style = T.s24)
             }

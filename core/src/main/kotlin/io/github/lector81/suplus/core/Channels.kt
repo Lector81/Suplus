@@ -41,6 +41,8 @@ data class SuplaChannel(
     val location: String = "",
     /** Numer ikony wybranej w SUPLA Cloud. */
     val icon: Int = 0,
+    /** Numer wlasnej ikony wgranej do SUPLA Cloud, 0 = brak. */
+    val userIcon: Int = 0,
 ) {
     fun byte(i: Int): Int = (value ushr (8 * i) and 255).toInt()
     fun s8(i: Int): Int = byte(i).toByte().toInt()
@@ -528,6 +530,14 @@ data class ChannelView(
     /** Nazwa termostatu glownego, gdy ten jest podrzedny. */
     val master: String? = null,
     val look: GateLook? = null,
+    /** Licznik z historia: ten kanal albo przypisany do niego. */
+    val meterRef: CounterRef? = null,
+    /** Numer wlasnej ikony z SUPLA Cloud, 0 = brak. */
+    val userIcon: Int = 0,
+    /** Kanal umie tylko pokazywac stan, bo tak wybral uzytkownik. */
+    val sensorOnly: Boolean = false,
+    /** Okres, z ktorego jest pokazany stan licznika, np. "24 h"; pusty = stan calkowity. */
+    val span: String = "",
 )
 
 data class Old(val at: Long, val state: String, val temp: Double?, val hum: Double?)
@@ -553,7 +563,8 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         meter = if (c.online) meter else null,
         light = lightOf(c),
         counter = counter?.takeIf { c.online }?.let { stateText(it, false).first }?.ifEmpty { null },
-        timer = c.timer, look = gateLook(c.func, c.icon),
+        timer = c.timer, look = gateLook(c.func, c.icon), userIcon = c.userIcon,
+        meterRef = counterRef(c) ?: if (c.meterId == 0) null else find(c.meterId)?.let { counterRef(it) },
         opening = if (kind == Kind.HVAC && c.online && c.byte(0) in 3..102) c.byte(0) - 2 else null,
         watchable = watchable(c, owner), owner = owner?.let { it.caption.ifBlank { funcName(it.func) } },
         valve = valveAlert(c),
@@ -565,12 +576,23 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
     )
 }
 
+/** Wlacznik uzyty jako wejscie: panel tylko pokazuje, czy jest zalaczony. */
+fun canBeSensor(func: Int): Boolean = func == 130 || func == 140
+
+private fun asSensor(v: ChannelView, c: SuplaChannel, invert: Boolean): ChannelView {
+    val active = isOn(c) != invert
+    return v.copy(
+        kind = Kind.READONLY, sensorOnly = true, event = if (!c.online) Event.NONE else if (active) Event.ON else Event.OFF, timer = false,
+        state = if (!c.online) "Offline" else if (active) "Aktywny" else "Nieaktywny", tone = if (c.online && active) Tone.ORANGE else Tone.GREY,
+    )
+}
+
 /** Wszystkie kanaly gotowe do pokazania. Bateria czujnika przypisanego do bramy lub termostatu jest widoczna na ich kafelkach. */
-fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Reading> = emptyMap()): List<ChannelView> {
+fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Reading> = emptyMap(), sensorsOnly: Set<Int> = emptySet()): List<ChannelView> {
     val byId = list.associateBy { it.id }
     val sensors = list.filter { it.parentId != 0 && it.battery != null }.groupBy { it.parentId }
         .mapValues { (_, l) -> l.mapNotNull { it.battery }.minBy { if (it.low) -1 else it.level ?: 100 } }
-    return withParts(list, list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] } })
+    return withParts(list, list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] }.let { v -> if (c.id in sensorsOnly && canBeSensor(c.func)) asSensor(v, c, c.id in inverted) else v } })
 }
 
 /** Czujnik przypisany np. do termostatu powiadamia sam; przy bramie i drzwiach robi to brama. */

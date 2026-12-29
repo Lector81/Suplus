@@ -17,6 +17,7 @@ data class BoxItem(val kind: ItemKind, val id: Int) {
 data class HomeBox(
     val id: Int, val title: String, val x: Int, val y: Int, val w: Int, val h: Int, val items: List<BoxItem> = emptyList(),
     val big: Boolean? = null,                                // kafelki swiatel, wlacznikow i zaworow: duze, male albo (null) jak w ustawieniach
+    val window: Boolean? = null,                             // rolety: okno, pasek albo (null) jak w ustawieniach
 ) {
     val right get() = x + w
     val bottom get() = y + h
@@ -27,7 +28,7 @@ data class HomeBox(
 object Boxes {
     const val COLUMNS = 4
     const val MIN_H = 2
-    const val MAX_H = 12
+    const val MAX_H = 24
     const val NEW_H = 3
 
     fun rows(all: List<HomeBox>): Int = all.maxOfOrNull { it.bottom } ?: 0
@@ -106,17 +107,21 @@ object Boxes {
     fun clip(title: String) = title.replace(Regex("[|\\n\\r\\t]"), " ").trim().take(40)
 
     // ---- zapis ----
-    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), when (b.big) { null -> ""; true -> "d"; false -> "m" }).joinToString("|") }
+    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), when (b.big) { null -> ""; true -> "d"; false -> "m" }, when (b.window) { null -> ""; true -> "o"; false -> "p" }).joinToString("|") }
 
     fun read(text: String): List<HomeBox> {
         val list = text.split('\n').mapNotNull { row ->
             val p = row.split('|')
             val n = p.take(5).mapNotNull { it.toIntOrNull() }
-            if (p.size !in 7..8 || n.size != 5) null
-            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)) { "d" -> true; "m" -> false; else -> null }))
+            if (p.size !in 7..9 || n.size != 5) null
+            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)) { "d" -> true; "m" -> false; else -> null }, when (p.getOrNull(8)) { "o" -> true; "p" -> false; else -> null }))
         }.distinctBy { it.id }
         return if (clean(list)) list else list.fold(emptyList(), ::put)      // uszkodzony zapis: ulozenie od nowa
     }
+
+    /** Uklady wielu kart w jednym tekscie. */
+    fun writeAll(pages: Map<String, List<HomeBox>>): String = pages.entries.joinToString("\u000c") { (k, l) -> "$k\n${write(l)}" }
+    fun readAll(text: String): Map<String, List<HomeBox>> = text.split('\u000c').filter { it.isNotBlank() }.associate { it.substringBefore('\n') to read(it.substringAfter('\n', "")) }
 
     // ---- uklad domyslny ----
     /** Boks do ulozenia: szerokosc jako czesc ekranu i potrzebna wysokosc w wierszach. */

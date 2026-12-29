@@ -35,7 +35,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Testy
-        run: ./gradlew --console=plain :core:test :app:testDebugUnitTest
+        run: ./gradlew --console=plain :app:lintDebug :core:test :app:testDebugUnitTest
       - name: Zrzuty ekranow w docs/
         if: ${{ !cancelled() && github.event_name == 'push' }}
         run: |
@@ -90,14 +90,14 @@ jobs:
           ./gradlew --console=plain :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk wynik/Suplus.apk
           ./gradlew --console=plain :app:assembleBeta
-          cp app/build/outputs/apk/beta/app-beta.apk wynik/Suplus-beta.apk
+          cp app/build/outputs/apk/beta/app-beta.apk wynik/Suplus-beta-0.7.apk
           # beta musi byc osobna aplikacja z tym samym stalym podpisem co Suplus.apk
           S=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$S/aapt" dump badging wynik/Suplus-beta.apk | grep -E "^package|^application-label:" | tee b.txt
+          "$S/aapt" dump badging wynik/Suplus-beta-0.7.apk | grep -E "^package|^sdkVersion|^application-label:" | tee b.txt
           grep -q "name='io.github.lector81.suplus.beta'" b.txt && grep -q "application-label:'Suplus beta'" b.txt
           cert() { "$S/apksigner" verify --min-sdk-version 21 --print-certs "$1" | grep -m1 'SHA-256 digest'; }
-          cert wynik/Suplus-beta.apk
-          [ "$(cert wynik/Suplus-beta.apk)" = "$(cert wynik/Suplus.apk)" ]
+          cert wynik/Suplus-beta-0.7.apk
+          [ "$(cert wynik/Suplus-beta-0.7.apk)" = "$(cert wynik/Suplus.apk)" ]
           rm -f "$RUNNER_TEMP/k.p12"
       - uses: actions/upload-artifact@v4
         with:
@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 34]
+        api: [23, 24, 31, 34]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -130,7 +130,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.api == 23 && 'default' || 'google_apis' }}   # obraz google_apis Androida 6 sam sie restartuje
           arch: x86_64
           profile: pixel_c
           disable-animations: true
@@ -141,9 +141,20 @@ jobs:
           name: ekran-po-aktualizacji-${{ matrix.api }}
           path: proba.png
           if-no-files-found: ignore
+      - if: matrix.api < 26
+        run: echo "PNG=$(base64 -w0 proba.png)"
+
+  # emulatory Androida sa 64-bitowe, a telewizory i tanie tablety czesto 32-bitowe
+  arm32:
+    name: OK Supla na 32 bitach
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash narzedzia/arm32/proba.sh
 
   wydanie:
-    needs: [buduj, aktualizacja]
+    needs: [buduj, aktualizacja, arm32]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -169,7 +180,7 @@ jobs:
 
   # Osobna aplikacja "Suplus beta". Pre-release nie jest "latest", wiec zwykly Suplus go nie widzi.
   beta:
-    needs: [buduj, aktualizacja]
+    needs: [buduj, aktualizacja, arm32]
     if: github.event_name == 'push' && github.ref == 'refs/heads/beta' && needs.buduj.outputs.staly == 'tak'
     runs-on: ubuntu-latest
     permissions:
@@ -188,4 +199,4 @@ jobs:
           echo "$V" | grep -qE '^[0-9.]+-beta[0-9]+$' || { echo "::error::Nie znaleziono numeru wersji"; exit 1; }
           if gh release view "v$V" >/dev/null 2>&1; then echo "Wydanie v$V juz jest."; exit 0; fi
           narzedzia/opis_wydania.sh "$V" > "$RUNNER_TEMP/opis.md" || { echo "::error::Brak opisu wersji $V w ZMIANY.md"; exit 1; }
-          gh release create "v$V" wynik/Suplus-beta.apk --target "$GITHUB_SHA" --title "Suplus beta $V" --notes-file "$RUNNER_TEMP/opis.md" --prerelease --latest=false
+          gh release create "v$V" wynik/Suplus-beta-0.7.apk --target "$GITHUB_SHA" --title "Suplus beta $V" --notes-file "$RUNNER_TEMP/opis.md" --prerelease --latest=false

@@ -1,5 +1,11 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.ShareState
+import androidx.compose.ui.geometry.Offset
+import io.github.lector81.suplus.core.withPeriod
+import io.github.lector81.suplus.core.Period
+import io.github.lector81.suplus.Usage
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
@@ -84,6 +90,7 @@ import io.github.lector81.suplus.core.Room
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.VoiceCommand
+import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.channelsFor
 import io.github.lector81.suplus.core.channelsIn
 import io.github.lector81.suplus.core.fmt
@@ -122,7 +129,16 @@ data class UiState(
     val speech: SpeechStatus = SpeechStatus.NONE,
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
+    val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
+    val share: ShareState = ShareState.Off,
+    val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
+    val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
+    /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu. */
+    fun forTiles(): UiState = if (settings.periods.isEmpty()) this else copy(channels = channels.map { v ->
+        val p = settings.periods[v.id] ?: Period.TOTAL
+        withPeriod(v, p, usage[v.meterRef?.id]?.spans?.get(p))
+    })
     /** Ukryte recznie i te, ktore sa za dlugo offline. */
     val hidden: Set<Int> get() = settings.hidden + hiddenOffline
     val hiddenOffline: Set<Int> get() = hiddenAway(away, settings.hideOffline, settings.watched(channels), now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
@@ -142,6 +158,7 @@ interface Actions {
     fun enableWakeWord()
     fun enableCamera()
     fun runVoice(commands: List<VoiceCommand>)
+    fun pickVoice(r: VoiceReply)                             // pozycja wybrana z listy
     fun checkUpdate()
     fun installUpdate()
     fun withOverlay(f: (Settings) -> Settings)             // zmiana dopiero po zgodzie na wyswietlanie nad innymi aplikacjami
@@ -154,19 +171,28 @@ interface Actions {
     fun hideOffline(ids: Set<Int>)
     fun group(op: Op, id: Int, param: Int = 0)
     fun scene(id: Int, run: Boolean)
+    fun keepLook()                                           // zapamietaj wyglad, zeby dalo sie cofnac nastepna zmiane
+    fun undoLook()
+    fun saveLook(then: () -> Unit)                           // then = po udanym zapisie
+    fun loadLook()
+    fun shareLook(send: Boolean)
+    fun shareCode(code: String)
+    fun closeShare()
+    fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 
 /** Pytanie na srodku ekranu. */
 class Question(
     val title: String, val text: String, val yes: String = "Tak",           // puste yes = wybor tylko z [extra]
-    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val action: () -> Unit,
+    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val first: Boolean = false /* pierwszy wybor zielony */, val action: () -> Unit,
 )
 
 internal val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
 internal val MONTHS = listOf("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
 
 @Composable
-fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+    val ui = remember(full) { full.forTiles() }
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var room by rememberSaveable { mutableStateOf(startRoom) }
     var lamp by remember { mutableStateOf<Int?>(null) }     // otwarte okno swiatla: ID kanalu
@@ -186,7 +212,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f))) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui)) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val byRoom = ui.settings.byLocation
@@ -198,12 +224,14 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
                 if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
                 val items = sideItems(tabs, rooms, ui.settings.sideOrder)
-                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold) { hold(P.SUBJECT_CHANNEL, it) }
-                LaunchedEffect(tab, ui.settings.layoutLock) { if (tab != Tab.HOME || ui.settings.layoutLock) home.stop() }
+                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold, if (ui.settings.layoutLock) null else ({ at, id -> home.menu = at?.let { c -> home.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to id })) { hold(P.SUBJECT_CHANNEL, it) }
+                val here = remember(ui.channels, ui.settings, tab, room) { pageOf(ui, tab, room) }
+                LaunchedEffect(here?.key) { home.leave() }
+                LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
-                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter) {
-                    if (tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
+                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.editing) {
+                    if (!home.editing && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
                         delay(ui.settings.homeAfter * 60_000L)
                         tab = Tab.HOME
                     }
@@ -216,7 +244,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                         tab = t; room = r; page = Page.STATUS
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-                        if (home.editing && tab == Tab.HOME) EditBar(ui, actions, home)
+                        if (home.editing && here != null) EditBar(ui, here, actions, home)
                         else Header(ui, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
@@ -228,12 +256,13 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                 actions.listen()
                             }
                         }
-                        Spacer(Modifier.height((if (tab == Tab.HOME) 18 - TOP else 18).dp))
+                        val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
+                        Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.selected = 0; home.editing = true }) { question = it }
+                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
-                            else if (tab == Tab.HOME) HomeBoxes(ui, env, home)
+                            else if (boxed) BoxesPage(ui, here!!, env, home)
                             else BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val width = maxWidth.value.toInt()
                                 val list = remember(ui.channels, ui.settings.favourites, hidden, ui.settings.order) {
@@ -252,7 +281,8 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     }
                 }
                 SideDialogs(ui, items, tab, side, actions)
-                if (tab == Tab.HOME) HomeDialogs(ui, env, home)
+                if (here != null) HomeDialogs(ui, here, env, home)
+                if (here != null && home.strip) StripBox(ui, here, actions, home)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
                 bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
@@ -269,7 +299,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null && (v.parts.isNotEmpty() || v.counter != null || v.kind != Kind.READONLY)) PartsBox(v, asks, ui.settings.gateLooks, asking, close)
+                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, here, asking, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()
@@ -278,6 +308,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val v = ui.channels.firstOrNull { it.id == id }
                     if (v?.light != null) LampBox(v, asking, { lamp = null; hold(P.SUBJECT_CHANNEL, id) }) { lamp = null } else lamp = null
                 }
+                if (ui.share != ShareState.Off) ShareBox(ui.share, actions)
                 question?.let { q -> QuestionBox(q) { question = null } }
                 if (ui.warnings.isNotEmpty()) WarningBox(ui.warnings, actions::muteWarning)
             }
@@ -380,7 +411,7 @@ private fun QuestionBox(q: Question, close: () -> Unit) = Shade(close) {
             Txt(state, T.s20, if (state == "otwarta" || state == "uchylona") C.Orange else C.Mut, lines = 1)
         }
         if (q.text.isNotEmpty()) Txt(q.text, T.s20, C.Mut)
-        if (q.yes.isEmpty()) for ((name, run) in q.extra) Btn({ close(); run() }, Modifier.fillMaxWidth().height(56.dp), name)
+        if (q.yes.isEmpty()) for ((i, x) in q.extra.withIndex()) Btn({ close(); x.second() }, Modifier.fillMaxWidth().height(56.dp), x.first, bg = if (i == 0 && q.first) C.Acc else C.Btn, fg = if (i == 0 && q.first) C.OnAcc else C.Fg)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Btn(close, Modifier.weight(1f).height(64.dp), "Anuluj", style = T.s24)
             if (q.yes.isNotEmpty()) Btn({ close(); q.action() }, Modifier.weight(1f).height(64.dp), q.yes, style = T.s24, bg = C.Acc, fg = C.OnAcc)

@@ -1,5 +1,7 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.border
+import io.github.lector81.suplus.core.canBeSensor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,28 +92,49 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-enum class Page(val title: String) { STATUS("Stan"), CHANNELS("Kanały"), DISPLAY("Ekran i dźwięk"), VOICE("Głos"), CONFIRM("Potwierdzenia"), WARNING("Ostrzeżenia"), NOTICES("Powiadomienia"), ACCOUNT("Konto SUPLA") }
+enum class Page(val title: String) {
+    LAYOUT("Boksy i kafelki"), CHANNELS("Kanały"), WEATHER("Pogoda"), CONFIRM("Potwierdzenia"), VOICE("Głos"), NOTICES("Powiadomienia"), WARNING("Ostrzeżenia"),
+    DISPLAY("Ekran"), SOUND("Dźwięk i bateria"), STATUS("Stan i aktualizacja"), ACCOUNT("Konto SUPLA")
+}
+
+/** Glowne dzialy ustawien; w kazdym kilka stron. */
+enum class PageGroup(val title: String, val pages: List<Page>) {
+    LOOK("Wygląd", listOf(Page.LAYOUT, Page.CHANNELS, Page.WEATHER)), CONTROL("Sterowanie", listOf(Page.CONFIRM, Page.VOICE)), ALARMS("Alarmy", listOf(Page.NOTICES, Page.WARNING)),
+    DEVICE("Urządzenie", listOf(Page.DISPLAY, Page.SOUND)), SYSTEM("System", listOf(Page.STATUS, Page.ACCOUNT))
+}
 
 private val DIM = listOf(0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600)
 
 fun dimText(sec: Int): String = if (sec == 0) "nigdy" else if (sec < 60) "$sec s" else if (sec % 60 == 0) "${sec / 60} min" else "${sec / 60} min ${sec % 60} s"
 
 @Composable
-fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, onArrange: () -> Unit, ask: (Question) -> Unit) {
+fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, onArrange: () -> Unit, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) {
     var page by rememberSaveable { mutableStateOf(start) }
     Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (p in Page.entries) Btn(
-                { page = p }, Modifier.height(48.dp), p.title, style = T.s16,
-                bg = if (p == page) C.Acc else C.Card, fg = if (p == page) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 14.dp),
-            )
+        val group = PageGroup.entries.first { page in it.pages }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (g in PageGroup.entries) Btn(
+                    { if (g != group) page = g.pages[0] }, Modifier.weight(1f).height(52.dp), g.title, style = T.s20,
+                    bg = if (g == group) C.Acc else C.Card, fg = if (g == group) C.OnAcc else C.Fg,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (p in group.pages) Btn(
+                    { page = p }, Modifier.height(42.dp).then(if (p == page) Modifier.border(2.dp, C.Acc, RoundedCornerShape(12.dp)) else Modifier), p.title, style = T.s16,
+                    bg = if (p == page) C.Btn else C.Card, fg = if (p == page) C.Fg else C.Mut, pad = PaddingValues(horizontal = 16.dp),
+                )
+            }
         }
         if (page == Page.CHANNELS) ChannelsPage(ui, actions)
         else if (page == Page.NOTICES) NoticesPage(ui, actions, ask)
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (page) {
                 Page.STATUS -> StatusPage(ui, actions)
-                Page.DISPLAY -> DisplayPage(ui, actions, onPick, onArrange, ask)
+                Page.LAYOUT -> LayoutPage(ui, actions, onArrange, onShare, ask)
+                Page.WEATHER -> WeatherCard(ui, actions, onPick)
+                Page.DISPLAY -> DisplayPage(ui, actions)
+                Page.SOUND -> SoundPage(ui, actions)
                 Page.WARNING -> WarningPage(ui, actions)
                 Page.VOICE -> VoicePage(ui, actions)
                 Page.CONFIRM -> ConfirmPage(ui, actions, ask)
@@ -199,16 +222,22 @@ private fun StatusPage(ui: UiState, actions: Actions) {
     }
 }
 
+/** Uklad, kafelki i kopia wygladu. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArrange: () -> Unit, ask: (Question) -> Unit) {
+private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) {
     val s = ui.settings
-    Card("UKŁAD EKRANU GŁÓWNEGO I PASKA") {
+    Card("UKŁAD BOKSÓW I PASKA") {
         Switch("Zablokuj układ", s.layoutLock, "Przytrzymanie ikon i boksów niczego nie zmieni, np. gdy panel wisi na ścianie.") { v -> actions.change { it.copy(layoutLock = v) } }
         Line("Boksy na ekranie głównym", if (s.boxes == null) "Układają się same z wybranych kanałów. Własny układ zaczniesz, przytrzymując tytuł boksu albo puste miejsce." else "Własny układ.") {
-            if (s.boxes != null) Btn({ ask(Question("Przywrócić układ domyślny?", "Boksy na ekranie głównym ułożą się od nowa. Własnego układu nie da się odzyskać.", "Przywróć") { actions.change { it.copy(boxes = null) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślne boksy")
+            if (s.boxes != null) Btn({ ask(Question("Przywrócić układ domyślny?", "Boksy na ekranie głównym ułożą się od nowa. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Przywróć") { actions.keepLook(); actions.change { it.copy(boxes = null) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślne boksy")
             if (!s.layoutLock) Btn(onArrange, Modifier.height(48.dp), "Zmień układ", style = T.s16)
         }
+        val mine = pagesOf(ui).filter { !it.main && s.layout(it) != null }
+        Line("Boksy na kartach", if (s.pages.isEmpty()) "Karty układają się same. Własny układ zaczniesz, przytrzymując tytuł boksu na karcie." else "Własny układ: ${mine.joinToString { it.title }.ifEmpty { "karty z drugiego sposobu grupowania" }}.") {
+            if (s.pages.isNotEmpty()) Btn({ ask(Question("Przywrócić karty?", "Boksy na wszystkich kartach oprócz ekranu głównego ułożą się od nowa. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Przywróć") { actions.keepLook(); actions.change { it.copy(pages = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślne", style = T.s16, label = "przywróć domyślne karty")
+        }
+        Choice("Kanały do wyboru na kartach", if (s.pickAny) "Do boksu na karcie dodasz dowolny kanał, scenę i grupę." else "Do boksu na karcie dodasz tylko kanały tej karty. Na ekranie głównym zawsze dowolne.", "Z tej karty", "Dowolne", s.pickAny) { v -> actions.change { it.copy(pickAny = v) } }
         Line("Lewy pasek", if (s.sideOrder.isEmpty() && s.sideIcons.isEmpty()) "Ikonę i kolejność zmienisz, przytrzymując zakładkę." else "Własne ikony lub kolejność.") {
             if (s.sideOrder.isNotEmpty() || s.sideIcons.isNotEmpty()) Btn({ ask(Question("Przywrócić lewy pasek?", "Wrócą domyślne ikony i kolejność.", "Przywróć") { actions.change { it.copy(sideOrder = emptyList(), sideIcons = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślny pasek")
         }
@@ -220,8 +249,52 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
         ) { v -> actions.change { it.copy(byLocation = v) } }
         Choice("Światła, włączniki i zawory", "Małe kafelki mieszczą więcej, duże łatwiej trafić palcem. Boks na ekranie głównym może mieć własny wybór: przytrzymaj jego tytuł.", "Małe", "Duże", s.bigTiles) { v -> actions.change { it.copy(bigTiles = v) } }
     }
-    WeatherCard(ui, actions, onPick)
+    Card("ROLETY") {
+        Txt("Wygląd sterowania", T.s20)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Option("Pasek", !s.shutterWindow) { actions.change { it.copy(shutterWindow = false) } }
+            Option("Okno z roletą", s.shutterWindow && s.shutterHome) { actions.change { it.copy(shutterWindow = true, shutterHome = true) } }
+            Option(if (s.byLocation) "Okno tylko w zakładkach" else "Okno tylko w zakładce Rolety", s.shutterWindow && !s.shutterHome) { actions.change { it.copy(shutterWindow = true, shutterHome = false) } }
+        }
+        Txt(
+            if (!s.shutterWindow) "Przesuń palcem po pasku albo użyj przycisków."
+            else "Złap dolną krawędź rolety i przesuń. Polecenie idzie po puszczeniu palca." + if (s.shutterHome) "" else " Na ekranie głównym zostaje pasek.",
+            T.s16, C.Mut,
+        )
+        if (s.shutterWindow) Switch("Pogoda za oknem", s.windowWeather, if (s.city.isEmpty()) "Wybierz miasto w ustawieniach pogody, inaczej zawsze świeci słońce." else "Słońce, księżyc, chmury, deszcz i śnieg w: ${s.city}.") { v -> actions.change { it.copy(windowWeather = v) } }
+    }
+    Card("TERMOSTATY") {
+        Choice("Przyciski − i +", "O ile zmieniają temperaturę. Głowica musi przyjmować ustawienia co 0,1°.", "co 0,5°", "co 0,1°", s.fineStep) { v -> actions.change { it.copy(fineStep = v) } }
+    }
+    CopyCard(ui, actions, onShare, ask)
     OfflineCard(ui, actions)
+}
+
+/** Kopia wygladu: plik albo drugie urzadzenie w tej samej sieci. */
+@Composable
+private fun CopyCard(ui: UiState, actions: Actions, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) = Card("KOPIA WYGLĄDU") {
+    Txt("Boksy, karty, kolejność, ikony i kafelki. Bez konta, haseł, dźwięków i alarmów. Pasuje do urządzeń na tym samym koncie SUPLA.", T.s16, C.Mut)
+    Line("Plik", "Zapisz kopię na tym urządzeniu albo wczytaj wcześniejszą.") {
+        Btn({ actions.saveLook {} }, Modifier.height(48.dp), "Zapisz", style = T.s16)
+        Btn({ ask(Question("Wczytać wygląd z pliku?", "Obecny układ boksów i kart zostanie zastąpiony. Przywrócisz go przyciskiem „Cofnij”.", "Wybierz plik") { actions.loadLook() }) }, Modifier.height(48.dp), "Wczytaj", style = T.s16)
+    }
+    Line("Drugie urządzenie", "Oba muszą być w tej samej sieci Wi-Fi i mieć Suplusa 0.6.0 lub nowszego.") {
+        fun before(send: Boolean, text: String) = ask(Question(if (send) "Wyślij wygląd" else "Odbierz wygląd", text, "", listOf(
+            "Zapisz kopię i dalej" to { actions.saveLook { onShare(send) } }, "Dalej bez kopii" to { onShare(send) },
+        ), first = true) {})
+        Btn({ before(true, "Wygląd z tego urządzenia zastąpi układ na drugim. Dla bezpieczeństwa zapisz najpierw kopię na obu urządzeniach.") }, Modifier.height(48.dp), "Wyślij", style = T.s16)
+        Btn({ before(false, "Układ na tym urządzeniu zostanie zastąpiony wyglądem z drugiego. Dla bezpieczeństwa zapisz najpierw kopię na obu urządzeniach.") }, Modifier.height(48.dp), "Odbierz", style = T.s16)
+    }
+    if (ui.canUndo) Line("Cofnij ostatnią zmianę", "Wraca wygląd sprzed wczytania, odebrania albo przywrócenia domyślnego.") {
+        Btn(actions::undoLook, Modifier.height(48.dp), "Cofnij", style = T.s16, fg = C.Orange)
+    }
+}
+
+/** Kiedy i jak swieci ekran. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DisplayPage(ui: UiState, actions: Actions) {
+    val s = ui.settings
     Card("PRZYGASZANIE") {
         val at = DIM.indexOfLast { it <= s.dimSec }.coerceAtLeast(0)
         Stepper(
@@ -238,7 +311,7 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
             s.saver == 0 -> null
             s.dimSec == 0 -> "Wygaszacz pojawia się razem z przygaszeniem. Ustaw wyżej, po jakim czasie."
             s.dimLevel == 0 -> "Przy jasności 0% ekran jest czarny. Podnieś ją, żeby widzieć zegar."
-            s.saver >= 2 && s.city.isEmpty() -> "Wybierz miasto w „Pogoda na górze ekranu”."
+            s.saver >= 2 && s.city.isEmpty() -> "Wybierz miasto w Wygląd → Pogoda."
             else -> null
         }
         Txt(need ?: "Włącza się po czasie przygaszenia, z jasnością ustawioną wyżej.", T.s16, if (need != null) C.Orange else C.Mut)
@@ -264,24 +337,11 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
             if (v) actions.withOverlay { it.copy(reopen = true) } else actions.change { it.copy(reopen = false) }
         }
     }
-    if (ui.battery != null) ChargeCard(ui, actions)
-    Card("TERMOSTATY") {
-        Choice("Przyciski − i +", "O ile zmieniają temperaturę. Głowica musi przyjmować ustawienia co 0,1°.", "co 0,5°", "co 0,1°", s.fineStep) { v -> actions.change { it.copy(fineStep = v) } }
-    }
-    Card("ROLETY") {
-        Txt("Wygląd sterowania", T.s20)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Option("Pasek", !s.shutterWindow) { actions.change { it.copy(shutterWindow = false) } }
-            Option("Okno z roletą", s.shutterWindow && s.shutterHome) { actions.change { it.copy(shutterWindow = true, shutterHome = true) } }
-            Option(if (s.byLocation) "Okno tylko w zakładkach" else "Okno tylko w zakładce Rolety", s.shutterWindow && !s.shutterHome) { actions.change { it.copy(shutterWindow = true, shutterHome = false) } }
-        }
-        Txt(
-            if (!s.shutterWindow) "Przesuń palcem po pasku albo użyj przycisków."
-            else "Złap dolną krawędź rolety i przesuń. Polecenie idzie po puszczeniu palca." + if (s.shutterHome) "" else " Na ekranie głównym zostaje pasek.",
-            T.s16, C.Mut,
-        )
-        if (s.shutterWindow) Switch("Pogoda za oknem", s.windowWeather, if (s.city.isEmpty()) "Wybierz miasto w ustawieniach pogody, inaczej zawsze świeci słońce." else "Słońce, księżyc, chmury, deszcz i śnieg w: ${s.city}.") { v -> actions.change { it.copy(windowWeather = v) } }
-    }
+}
+
+@Composable
+private fun SoundPage(ui: UiState, actions: Actions) {
+    val s = ui.settings
     Card("DŹWIĘK") {
         Switch("Sygnały dźwiękowe", s.soundOn) { v -> actions.change { it.copy(soundOn = v) } }
         if (s.soundOn) Percent("Głośność", s.volume, hint = "Względem głośności alarmów w tablecie.") { v ->
@@ -289,6 +349,7 @@ private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArr
             actions.testSound()
         }
     }
+    if (ui.battery != null) ChargeCard(ui, actions)
 }
 
 /** Lista rozwijana: w spoczynku widac tylko wybrana pozycje. */
@@ -378,7 +439,7 @@ private fun WakeCard(ui: UiState, actions: Actions) = Card("ROZJAŚNIANIE BEZ DO
     val chosen = ui.channels.filter { it.id in s.wakeBy }
     Txt("Czujnik z SUPLA", T.s20)
     Txt(
-        if (chosen.isEmpty()) "Przygaszony ekran może rozjaśnić czujnik ruchu albo otwarcia. Zaznacz przy nim „Rozjaśniaj ekran” na stronie Kanały." else "Ekran rozjaśnia: ${chosen.joinToString { it.name }}. Zmienisz to na stronie Kanały.",
+        if (chosen.isEmpty()) "Przygaszony ekran może rozjaśnić czujnik ruchu albo otwarcia. Zaznacz przy nim „Rozjaśniaj ekran” w Wygląd → Kanały." else "Ekran rozjaśnia: ${chosen.joinToString { it.name }}. Zmienisz to w Wygląd → Kanały.",
         T.s16, C.Mut,
     )
     if (ui.hasCamera) {
@@ -470,9 +531,10 @@ private fun VoicePage(ui: UiState, actions: Actions) {
             },
             T.s16, C.Mut,
         )
+        if (s.wakeNote.isNotEmpty() && !s.wakeWord) Txt(s.wakeNote, T.s16, C.Orange)
     }
     Card("ODPOWIEDZI") {
-        Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”, i czyta odpowiedzi na pytania.") { v -> actions.change { it.copy(voiceAnswer = v) } }
+        Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”. Gdy o coś pyta, możesz odpowiedzieć głosem: „tak”, „nie” albo nazwą. Bramy, drzwi i zawory potwierdzasz tylko na ekranie.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)
     }
     Card("CO MOŻNA POWIEDZIEĆ") {
@@ -533,7 +595,7 @@ private fun WarningPage(ui: UiState, actions: Actions) {
     val s = ui.settings
     Card("OSTRZEŻENIE O OTWARCIU") {
         Txt(
-            if (s.warn.isEmpty()) "Wybierz pilnowane bramy, drzwi i okna na stronie Kanały (przycisk „Ostrzegaj”)." else "Pilnowane kanały: ${s.warn.size}. Zmienisz je na stronie Kanały.",
+            if (s.warn.isEmpty()) "Wybierz pilnowane bramy, drzwi i okna w Wygląd → Kanały (przycisk „Ostrzegaj”)." else "Pilnowane kanały: ${s.warn.size}. Zmienisz je w Wygląd → Kanały.",
             T.s16, C.Mut,
         )
         Stepper(
@@ -618,7 +680,7 @@ private fun Field(label: String, value: String, type: KeyboardType, done: (() ->
 private fun SpeechLine(ui: UiState, actions: Actions) = if (ui.speech == SpeechStatus.MISSING) Line("Brak polskiego głosu", "Zainstaluj polski głos w ustawieniach Androida, np. w usłudze mowy Google, i wypróbuj jeszcze raz.") {
     Btn(actions::speechSettings, Modifier.height(48.dp), "Ustawienia mowy", style = T.s16)
     Btn(actions::testSpeech, Modifier.height(48.dp), "Wypróbuj głos", style = T.s16)
-} else Line("Głos tabletu", "Głośność ustawisz w Ekran i dźwięk. Gdy panel mówi, nie słucha „OK Supla”.") {
+} else Line("Głos tabletu", "Głośność ustawisz w Urządzenie → Dźwięk i bateria. Gdy panel mówi, nie słucha „OK Supla”.") {
     Btn(actions::testSpeech, Modifier.height(48.dp), "Wypróbuj głos", style = T.s16)
 }
 
@@ -635,7 +697,7 @@ private fun NoticeTypes(ui: UiState, actions: Actions) {
             Option(if (n == 0 || n == list.size) t.title else "${t.title} · $n z ${list.size}", n > 0) { actions.change { it.withType(t, n < list.size, ui.channels) } }
         }
     }
-    Txt("Jedno dotknięcie włącza albo wyłącza cały rodzaj. Pojedyncze kanały zmienisz przyciskiem „Powiadamiaj” na stronie Kanały, tam też ustawisz progi temperatury i mocy.", T.s16, C.Mut)
+    Txt("Jedno dotknięcie włącza albo wyłącza cały rodzaj. Pojedyncze kanały zmienisz przyciskiem „Powiadamiaj” w Wygląd → Kanały, tam też ustawisz progi temperatury i mocy.", T.s16, C.Mut)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -665,7 +727,7 @@ private fun NoticesPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) 
                     for ((i, name) in listOf("Nie czytaj", "Tylko alarmy", "Wszystkie").withIndex()) Option(name, s.noticeRead == i) { actions.change { it.copy(noticeRead = i) } }
                 }
                 if (s.noticeRead > 0) SpeechLine(ui, actions)
-                if (!s.soundOn) Txt("Sygnały dźwiękowe są wyłączone w Ekran i dźwięk.", T.s16, C.Orange)
+                if (!s.soundOn) Txt("Sygnały dźwiękowe są wyłączone w Urządzenie → Dźwięk i bateria.", T.s16, C.Orange)
                 else if (s.warnQuiet) Txt("W ciszy nocnej (Ostrzeżenia) dźwięk i głos mają tylko zalanie i awarie zaworów.", T.s16, C.Mut)
                 Switch("Słaba bateria", s.noticeBattery, "Dla wszystkich urządzeń, które podają jej poziom.") { v -> actions.change { it.copy(noticeBattery = v) } }
                 Switch("Urządzenie offline", s.noticeOffline, "Po 10 minutach, dla kanałów z włączonym „Powiadamiaj”.") { v -> actions.change { it.copy(noticeOffline = v) } }
@@ -737,7 +799,7 @@ private fun ChannelsPage(ui: UiState, actions: Actions) {
         }
         if (!searching && groups.isNotEmpty()) item {
             Card("KOLEJNOŚĆ W ZAKŁADKACH") {
-                Txt("Strzałki przy kanałach niżej ustawiają ich kolejność w zakładkach.", T.s16, C.Mut)
+                Txt("Strzałki przy kanałach niżej ustawiają ich kolejność w zakładkach. Na karcie z własnym układem kolejność zmienisz w boksie.", T.s16, C.Mut)
                 if (s.order.isNotEmpty()) Btn({ actions.change { it.copy(order = emptyList()) } }, Modifier.height(48.dp), "Przywróć kolejność z SUPLA", style = T.s16)
             }
         }
@@ -797,36 +859,46 @@ private fun ChannelOptions(v: ChannelView, ui: UiState, actions: Actions, up: Bo
                 Btn({ move(1) }, Modifier.size(48.dp), icon = Icons.Down, label = "niżej w zakładce", enabled = down)
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            fun flip(set: Set<Int>) = if (v.id in set) set - v.id else set + v.id
-            val item = BoxItem(ItemKind.CHANNEL, v.id)
-            if (!v.child) Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
-            if (!v.child) Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
-            if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
-            if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }
-            if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
-                actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }
-            }
-            if (canWake(v.func)) Option("Rozjaśniaj ekran", v.id in s.wakeBy) { actions.change { it.copy(wakeBy = flip(it.wakeBy)) } }
-            if (canInvert(v.func)) Option("Odwróć czujnik", v.id in s.inverted) { actions.change { it.copy(inverted = flip(it.inverted)) } }
-            if (v.func == 40 || v.func == 45) Option("Termometr zewnętrzny", v.id == s.outdoor) {
-                actions.change { it.copy(outdoor = if (it.outdoor == v.id) 0 else v.id) }
-            }
-        }
-        if (v.child && v.owner != null) Txt("Przypisany do: ${v.owner}. Widać go na tamtym kafelku.", T.s16, C.Mut)
-        s.limits[v.id]?.let { l ->
-            fun set(n: Limit) = actions.change { it.copy(limits = it.limits + (v.id to n)) }
-            if (isMeasure(v.func)) {
-                LimitLine("Temperatura powyżej", l.high, "°", 1, 30) { set(l.copy(high = it)) }
-                LimitLine("Temperatura poniżej", l.low, "°", 1, 5) { set(l.copy(low = it)) }
-            } else LimitLine("Moc powyżej", l.high, " W", 100, 3000) { set(l.copy(high = it?.coerceAtLeast(100))) }
-        }
-        ui.away[v.id]?.takeIf { !v.online }?.let { a ->
-            val since = awayText(LocalDateTime.ofInstant(Instant.ofEpochMilli(a.since), ZoneId.systemDefault()), ui.now)
-            Txt("Offline co najmniej od $since" + if (v.id in ui.hiddenOffline) ", dlatego ukryty" else "", T.s16, C.Mut)
-        }
-        if (canInvert(v.func) && v.id in s.inverted) Txt("Sprawdź, czy ten czujnik nie jest już odwrócony w SUPLA Cloud. Odwrócenie w obu miejscach się znosi.", T.s16, C.Orange)
+        ChannelSwitches(v, ui, actions)
     }
+}
+
+/** Ustawienia jednego kanalu: te same na stronie Kanaly i w oknie po przytrzymaniu kafelka. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChannelSwitches(v: ChannelView, ui: UiState, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val s = ui.settings
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        fun flip(set: Set<Int>) = if (v.id in set) set - v.id else set + v.id
+        val item = BoxItem(ItemKind.CHANNEL, v.id)
+        if (!v.child) Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
+        if (!v.child) Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
+        if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
+        if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }
+        if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
+            actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }
+        }
+        if (canWake(v.func)) Option("Rozjaśniaj ekran", v.id in s.wakeBy) { actions.change { it.copy(wakeBy = flip(it.wakeBy)) } }
+        if (canBeSensor(v.func)) Option("Pokazuj jako czujnik", v.sensorOnly) { actions.change { it.copy(asSensor = flip(it.asSensor)) } }
+        if (canInvert(v.func) || v.sensorOnly) Option("Odwróć czujnik", v.id in s.inverted) { actions.change { it.copy(inverted = flip(it.inverted)) } }
+        if (v.func == 40 || v.func == 45) Option("Termometr zewnętrzny", v.id == s.outdoor) {
+            actions.change { it.copy(outdoor = if (it.outdoor == v.id) 0 else v.id) }
+        }
+    }
+    if (v.child && v.owner != null) Txt("Przypisany do: ${v.owner}. Widać go na tamtym kafelku.", T.s16, C.Mut)
+    s.limits[v.id]?.let { l ->
+        fun set(n: Limit) = actions.change { it.copy(limits = it.limits + (v.id to n)) }
+        if (isMeasure(v.func)) {
+            LimitLine("Temperatura powyżej", l.high, "°", 1, 30) { set(l.copy(high = it)) }
+            LimitLine("Temperatura poniżej", l.low, "°", 1, 5) { set(l.copy(low = it)) }
+        } else LimitLine("Moc powyżej", l.high, " W", 100, 3000) { set(l.copy(high = it?.coerceAtLeast(100))) }
+    }
+    ui.away[v.id]?.takeIf { !v.online }?.let { a ->
+        val since = awayText(LocalDateTime.ofInstant(Instant.ofEpochMilli(a.since), ZoneId.systemDefault()), ui.now)
+        Txt("Offline co najmniej od $since" + if (v.id in ui.hiddenOffline) ", dlatego ukryty" else "", T.s16, C.Mut)
+    }
+    if (canInvert(v.func) && v.id in s.inverted) Txt("Sprawdź, czy ten czujnik nie jest już odwrócony w SUPLA Cloud. Odwrócenie w obu miejscach się znosi.", T.s16, C.Orange)
+    if (v.sensorOnly) Txt("Panel tylko pokazuje, czy jest załączony. Dotknięcie i głos go nie przełączą.", T.s16, C.Mut)
 }
 
 @Composable

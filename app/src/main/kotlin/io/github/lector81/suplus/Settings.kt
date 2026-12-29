@@ -14,6 +14,7 @@ import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.DEFAULT_NOTICES
 import io.github.lector81.suplus.core.Limit
 import io.github.lector81.suplus.core.NoticeType
+import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.core.PinStore
 import io.github.lector81.suplus.core.canNotify
 import io.github.lector81.suplus.core.noticeType
@@ -33,6 +34,8 @@ data class Settings(
     val homeScenes: List<Int> = emptyList(),                 // sceny i grupy na ekranie glownym
     val homeGroups: List<Int> = emptyList(),
     val boxes: List<HomeBox>? = null,                        // wlasny uklad ekranu glownego; null = boksy ukladaja sie same
+    val pages: Map<String, List<HomeBox>> = emptyMap(),      // wlasne uklady pozostalych kart; bez wpisu karta uklada sie sama
+    val pickAny: Boolean = false,                            // do boksow na kartach mozna dodac takze kanaly z innych kart
     val sideOrder: List<String> = emptyList(),               // kolejnosc lewego paska (bez Domu)
     val sideIcons: Map<String, String> = emptyMap(),         // wlasne ikony lewego paska
     val layoutLock: Boolean = false,                         // przytrzymanie niczego nie zmienia
@@ -49,6 +52,9 @@ data class Settings(
     val cityLat: Float = 0f,
     val cityLon: Float = 0f,
     val gateLooks: Map<Int, GateLook> = emptyMap(),          // rodzaj bramy zmieniony na panelu
+    val periods: Map<Int, Period> = emptyMap(),              // licznik na kafelku pokazuje zuzycie z tego okresu zamiast stanu
+    val cloudIcons: Set<Int> = emptySet(),                   // kanaly z wlasna ikona z SUPLA Cloud
+    val asSensor: Set<Int> = emptySet(),                     // wlaczniki, ktore tylko pokazuja stan
     val asks: Asks = Asks(),                                 // o co pytac przed wykonaniem
 
     // ostrzezenie o otwarciu
@@ -97,6 +103,8 @@ data class Settings(
 
     val voice: Boolean = true,                               // ikona mikrofonu
     val wakeWord: Boolean = false,                           // nasluch hasla "OK Supla"
+    val wakeApart: Boolean = false,                          // nasluch w osobnym procesie, bo raz zamknal aplikacje
+    val wakeNote: String = "",                               // dlaczego nasluch sie wylaczyl
     val voiceInfo: Boolean = false,                          // pokazano juz informacje o rozpoznawaniu mowy
     val checkUpdates: Boolean = true,
 ) {
@@ -157,6 +165,8 @@ class SettingsStore(context: Context) : PinStore {
             putString("fgr", s.homeGroups.joinToString(","))
             putInt("back", s.homeAfter)
             if (s.boxes == null) remove("boxes") else putString("boxes", Boxes.write(s.boxes))
+            putString("pages", Boxes.writeAll(s.pages))
+            putBoolean("pany", s.pickAny)
             putString("sord", s.sideOrder.joinToString(","))
             putString("sico", s.sideIcons.entries.joinToString(",") { (k, v) -> "$k=$v" })
             putBoolean("lock", s.layoutLock)
@@ -174,6 +184,9 @@ class SettingsStore(context: Context) : PinStore {
             putFloat("clon", s.cityLon)
             putString("asks", s.asks.save())
             putString("glook", s.gateLooks.entries.joinToString(",") { "${it.key}:${it.value.name}" })
+            putString("per", s.periods.entries.joinToString(",") { "${it.key}:${it.value.name}" })
+            putString("cico", s.cloudIcons.joinToString(","))
+            putString("asens", s.asSensor.joinToString(","))
             putString("warn", s.warn.joinToString(","))
             putInt("wmin", s.warnMin)
             putInt("wsnd", s.warnSound)
@@ -213,6 +226,8 @@ class SettingsStore(context: Context) : PinStore {
             putBoolean("byloc", s.byLocation)
             putBoolean("voice", s.voice)
             putBoolean("wake", s.wakeWord)
+            putBoolean("wapart", s.wakeApart)
+            putString("wnote", s.wakeNote)
             putBoolean("vinfo", s.voiceInfo)
             putBoolean("upd", s.checkUpdates)
         }
@@ -241,6 +256,11 @@ class SettingsStore(context: Context) : PinStore {
     var offline: String
         get() = prefs.getString("offline", "") ?: ""
         set(v) = prefs.edit { putString("offline", v) }
+
+    /** Wyglad sprzed ostatniego wczytania (Appearance.write); pusty = nie ma do czego wrocic. */
+    var previousLook: String
+        get() = prefs.getString("undo", "") ?: ""
+        set(v) = prefs.edit { putString("undo", v) }
 
     override fun get(host: String): String? = prefs.getString("pin:$host", null)
     override fun set(host: String, pin: String) = prefs.edit { putString("pin:$host", pin) }
@@ -271,6 +291,8 @@ class SettingsStore(context: Context) : PinStore {
             homeGroups = ids("fgr"),
             homeAfter = prefs.getInt("back", d.homeAfter).coerceIn(0, 60),
             boxes = prefs.getString("boxes", null)?.let { Boxes.read(it) },
+            pages = Boxes.readAll(prefs.getString("pages", "").orEmpty()),
+            pickAny = prefs.getBoolean("pany", d.pickAny),
             sideOrder = (prefs.getString("sord", "") ?: "").split(',').filter { it.isNotEmpty() },
             sideIcons = (prefs.getString("sico", "") ?: "").split(',').mapNotNull { r -> r.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
             layoutLock = prefs.getBoolean("lock", false),
@@ -293,6 +315,12 @@ class SettingsStore(context: Context) : PinStore {
             asks = prefs.getString("asks", null)?.let(Asks::load)
                 // do 0.5.10 byly tylko dwa przelaczniki
                 ?: Asks(if (prefs.getBoolean("gconf", true)) emptySet() else setOf(Ask.GATE, Ask.LOCK), if (prefs.getBoolean("scask", true)) emptySet() else setOf(Ask.SCENE)),
+            periods = prefs.getString("per", "").orEmpty().split(',').mapNotNull { row ->
+                val id = row.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                Period.entries.firstOrNull { it.name == row.substringAfter(':') }?.let { id to it }
+            }.toMap(),
+            cloudIcons = ids("cico").toSet(),
+            asSensor = ids("asens").toSet(),
             warn = ids("warn").toSet(),
             warnMin = prefs.getInt("wmin", d.warnMin).coerceIn(1, 120),
             warnSound = prefs.getInt("wsnd", d.warnSound).coerceIn(0, 2),
@@ -336,6 +364,8 @@ class SettingsStore(context: Context) : PinStore {
             byLocation = prefs.getBoolean("byloc", d.byLocation),
             voice = prefs.getBoolean("voice", d.voice),
             wakeWord = prefs.getBoolean("wake", d.wakeWord),
+            wakeApart = prefs.getBoolean("wapart", d.wakeApart),
+            wakeNote = prefs.getString("wnote", "").orEmpty(),
             voiceInfo = prefs.getBoolean("vinfo", d.voiceInfo),
             checkUpdates = prefs.getBoolean("upd", d.checkUpdates),
         )

@@ -59,7 +59,9 @@ internal fun withParts(list: List<SuplaChannel>, views: List<ChannelView>): List
     if (slaves.isEmpty()) return all
     val out = LinkedHashMap<Int, ChannelView>()
     fun put(v: ChannelView) {
-        if (out.putIfAbsent(v.id, v) == null) slaves[v.id]?.forEach(::put)
+        if (v.id in out) return
+        out[v.id] = v
+        slaves[v.id]?.forEach(::put)
     }
     for ((c, v) in list.zip(all)) if (c.masterId !in byId) put(v)
     all.forEach(::put)                                       // termostaty wskazujace na siebie nawzajem
