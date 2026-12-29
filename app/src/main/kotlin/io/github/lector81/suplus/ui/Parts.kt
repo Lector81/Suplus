@@ -217,14 +217,13 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
         val ref = v.chart
         when {
             step == HoldStep.CHART && ref != null -> ChartBox(v, ref, ui, actions, back)
-            step == HoldStep.ICON -> IconBox("Ikona: ${v.name}", ui.settings.tileIcons[v.id], back) { name -> actions.change { it.copy(tileIcons = it.tileIcons + (v.id to name), cloudIcons = it.cloudIcons - v.id) }; back() }
             step == HoldStep.OPENING || step == HoldStep.LOCK -> SensorPick(v, step == HoldStep.LOCK, ui, actions, back)
             else -> HoldCard(v, ui, page, actions, close) { step = it }
         }
     }
 }
 
-private enum class HoldStep { CARD, CHART, ICON, OPENING, LOCK }
+private enum class HoldStep { CARD, CHART, OPENING, LOCK }
 
 @Composable
 private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit, go: (HoldStep) -> Unit) {
@@ -275,9 +274,9 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
             // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
             if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
             if (v.kind != Kind.READONLY) askOf(v.func)?.let { AskChoice(s.asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
-            if (v.kind == Kind.GATE && v.id !in s.cloudIcons && v.id !in s.tileIcons) LookChoice(v, s.gateLooks[v.id], actions)
+            if (v.kind == Kind.GATE && v.id !in s.cloudIcons) LookChoice(v, s.gateLooks[v.id], actions)
             if (v.kind == Kind.LOCK) DoorChoice(v, ui, go)
-            if (v.kind != Kind.SHUTTER && v.kind != Kind.HVAC) IconChoice(v, ui, actions) { go(HoldStep.ICON) }
+            if (v.kind != Kind.SHUTTER && v.kind != Kind.HVAC) IconChoice(v, ui, actions)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Txt("Ustawienia kanału", T.s20)
                 ChannelSwitches(v, ui, actions)
@@ -359,30 +358,38 @@ private fun History(v: ChannelView, ref: CounterRef, u: Usage?, chosen: Period, 
     Txt(u?.error?.ifEmpty { null } ?: "Historię zapisuje SUPLA Cloud co 10 minut.", T.s16, if (u?.error.isNullOrEmpty()) C.Mut else C.Orange)
 }
 
-/** Ikona dobrana do rodzaju kanalu, wybrana z bazy Suplus albo wlasna, wgrana do SUPLA Cloud. */
+/** Nasza ikona, jedna z pasujacych do rodzaju kanalu, albo wlasna, wgrana do SUPLA Cloud. Gotowych ikon SUPLA panel nie uzywa. */
 @Composable
-private fun IconChoice(v: ChannelView, ui: UiState, actions: Actions, pick: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun IconChoice(v: ChannelView, ui: UiState, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     val s = ui.settings
     val cloud = v.id in s.cloudIcons
-    val base = !cloud && v.id in s.tileIcons
     Txt("Ikona", T.s20)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        @Composable fun Pick(name: String, on: Boolean, enabled: Boolean = true, click: () -> Unit) =
-            Btn(click, Modifier.weight(1f).height(52.dp), name, style = T.s16, bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg, enabled = enabled, pad = PaddingValues(horizontal = 6.dp))
-        Pick("Automatyczna", !cloud && !base) { actions.change { it.copy(cloudIcons = it.cloudIcons - v.id, tileIcons = it.tileIcons - v.id) } }
-        Pick("Z bazy Suplus", base, click = pick)
-        Pick("Własna z Cloud", cloud, v.userIcon != 0 || cloud) { actions.change { it.copy(cloudIcons = it.cloudIcons + v.id, tileIcons = it.tileIcons - v.id) } }
+        for ((own, name) in listOf(false to "Suplus", true to "Własna z SUPLA Cloud")) Btn(
+            { actions.change { it.copy(cloudIcons = if (own) it.cloudIcons + v.id else it.cloudIcons - v.id) } }, Modifier.weight(1f).height(52.dp), name, style = T.s16,
+            bg = if (own == cloud) C.Acc else C.Btn, fg = if (own == cloud) C.OnAcc else C.Fg, enabled = !own || v.userIcon != 0 || cloud,
+        )
+    }
+    val now = s.tileIcons[v.id]?.takeIf { it in ROOM_ICONS }
+    val list = iconsFor(v.func)
+    if (!cloud && list.isNotEmpty()) for (row in (listOf(null) + (list + listOfNotNull(now)).distinct()).chunked(9)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (n in row) Btn(
+            { actions.change { it.copy(tileIcons = if (n == null) it.tileIcons - v.id else it.tileIcons + (v.id to n)) } }, Modifier.weight(1f).height(56.dp),
+            icon = if (n == null) (if (v.look != null) GateIcons.of(v.look, Gate.CLOSED) else Icons.of(v.func)) else ROOM_ICONS.getValue(n).value, iconSize = 26,
+            label = if (n == null) "ikona domyślna" else "ikona $n", bg = if (n == now) C.Acc else C.Btn, fg = if (n == now) C.OnAcc else C.Fg, pad = PaddingValues(0.dp),
+        )
+        repeat(9 - row.size) { Spacer(Modifier.weight(1f)) }
     }
     Txt(
-        if (cloud && ui.icons[v.userIcon] == null && v.userIcon != 0) "Pobieram ikonę z SUPLA Cloud. Do tego czasu widać standardową."
-        else if (base && (v.kind == Kind.GATE || v.kind == Kind.LOCK)) "Ta ikona pokazuje stan tylko kolorem. Automatyczna także kształtem."
-        else if (v.userIcon == 0) "„Własna z Cloud” działa z obrazkiem, który wgrasz w ustawieniach kanału w SUPLA Cloud. Gotowych ikon SUPLA panel nie pokazuje."
+        if (cloud && v.userIcon != 0 && ui.icons[v.userIcon] == null) "Pobieram ikonę z SUPLA Cloud. Do tego czasu widać ikonę Suplus."
+        else if (!cloud && now != null && v.kind == Kind.LOCK) "Ta ikona pokazuje stan tylko kolorem. Domyślna, pierwsza na liście, także kształtem."
+        else if (v.userIcon == 0) "Własną ikonę wgrasz w ustawieniach kanału w SUPLA Cloud. Gdy ją wgrasz, wybierzesz ją tutaj."
         else "Ikona zmienia tylko wygląd kafelka. Sterowanie zostaje bez zmian.",
         T.s16, C.Mut,
     )
 }
 
-/** Baza ikon: ta sama dla kafelkow i lewego paska. */
+/** Baza ikon lewego paska. */
 @Composable
 internal fun IconBox(title: String, now: String?, close: () -> Unit, reset: (() -> Unit)? = null, pick: (String) -> Unit) = Column(
     Modifier.padding(vertical = 16.dp).width(920.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp),

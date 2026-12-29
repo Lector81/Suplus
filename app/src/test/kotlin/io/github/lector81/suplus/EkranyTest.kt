@@ -498,26 +498,26 @@ class EkranyTest {
         val ui = live(state.copy(channels = viewsOf(own, emptySet()), icons = mapOf(7 to listOf(picture(0xFF8899AA), picture(0xFFFF66CC))), settings = state.settings.copy(cloudIcons = setOf(2, 20))), Tab.GATES)
         shot("ikona-z-cloud")
         rule.onNodeWithText("Brama wjazdowa").performTouchInput { longClick() }
-        rule.onNodeWithText("Własna z Cloud").performScrollTo().performClick()
+        rule.onNodeWithText("Własna z SUPLA Cloud").performScrollTo().performClick()
         assertEquals(setOf(1, 2, 20), ui().settings.cloudIcons)
         shot("okno-ikona")
     }
 
     // ---- 0.6.4 ----
     @Test
-    fun ikonyZBazy() {
-        val ui = live(state, Tab.POWER)
+    fun ikonyPasujace() {
+        for (f in 0..1100) for (n in io.github.lector81.suplus.ui.iconsFor(f)) assertEquals("$f $n", true, n in io.github.lector81.suplus.ui.ROOM_ICONS)
+        val mail = SuplaChannel(70, 240, true, value = 1, caption = "Skrzynka na listy")
+        val ui = live(state.copy(channels = views + viewsOf(listOf(mail), emptySet())), Tab.POWER)
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
-        rule.onNodeWithText("Z bazy Suplus").performScrollTo()
-        shot("okno-ikona-baza")
-        rule.onNodeWithText("Z bazy Suplus").performClick()
-        shot("okno-baza-ikon")
+        rule.onNodeWithContentDescription("ikona washer").performScrollTo()
+        shot("okno-ikona-suplus")
         rule.onNodeWithContentDescription("ikona washer").performClick()
         assertEquals(mapOf(19 to "washer"), ui().settings.tileIcons)
         rule.onNodeWithText("Gotowe").performClick()
-        shot("ikona-z-bazy")
+        shot("ikona-suplus")
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
-        rule.onNodeWithText("Automatyczna").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("ikona domyślna").performScrollTo().performClick()
         assertEquals(emptyMap<Int, String>(), ui().settings.tileIcons)
     }
 

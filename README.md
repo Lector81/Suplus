@@ -99,7 +99,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 ### Dopasowanie
 
 - **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
-- **Ikony kanałów** z bazy 80 rysunków albo własne z SUPLA Cloud oraz ikony i kolejność zakładek.
+- **Ikony kanałów** dobrane do rodzaju kanału albo własne z SUPLA Cloud oraz ikony i kolejność zakładek.
 - **Kopia wyglądu** do pliku albo na drugie urządzenie: [jak to zrobić](#ten-sam-układ-na-kilku-urządzeniach).
 - Lupka do szukania kanałów, scen i grup.
 - Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.

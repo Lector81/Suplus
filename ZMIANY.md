@@ -4,7 +4,7 @@
 - **Furtka i drzwi z dwoma czujnikami:** wskaż czujnik otwarcia i czujnik zamka, także taki, który nie jest przypisany w SUPLA. Panel odróżnia wtedy „Zamknięta na klucz” od „Zamknięta, zamek otwarty”: na kafelku małą kłódką, a także w odpowiedzi głosem i w powiadomieniach. Przytrzymaj kafelek furtki albo drzwi.
 - **Dłuższe wykresy:** oprócz 24 godzin, 7 i 30 dni także 90 dni i rok. Strzałki przechodzą do poprzednich dni, tygodni, miesięcy, kwartałów i lat, a pod wykresem widać sumę zużycia.
 - **Słupki godzinowe jak w aplikacji Supla:** zużycie jest dzielone na godziny w ten sam sposób, więc wykresy łatwo porównać.
-- **Ikona dla kanału z bazy Suplus:** 80 ikon do wyboru, także dla kanałów bez własnego obrazka w Cloud, np. skrzynka na listy albo pralka.
+- **Ikona kanału do wyboru:** jedna z ikon Suplus pasujących do rodzaju kanału, np. pralka albo telewizor dla gniazdka, lub własna, wgrana do SUPLA Cloud. Czujnik poczty ma teraz ikonę skrzynki na listy.
 - **Podgląd mikrofonu** w Sterowanie → Głos: pasek siły głosu, licznik usłyszanych „OK Supla” i wzmocnienie dla cichych mikrofonów.
 - Poprawka: na niskich ekranach okno wykresu nie jest już ucięte na dole.
 
