@@ -13,11 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.lector81.suplus.core.impulseText
 import io.github.lector81.suplus.core.Ask
 import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Event
-import io.github.lector81.suplus.core.Gate
 import io.github.lector81.suplus.core.GroupView
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Op
@@ -62,8 +62,7 @@ class Asking(val direct: Actions, private val ui: UiState, private val ask: (Que
             else -> "Ustaw"
         }
         val text = when {
-            real == Op.HOLD && v.gate == Gate.PARTIAL -> "Częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie."
-            real == Op.HOLD -> "Panel nie zna położenia tej bramy. Impuls może ją otworzyć albo zamknąć."
+            real == Op.HOLD -> impulseText(v)
             op == Op.TEMP -> "Ustawić ${fmt("%.1f°", param / 10.0)}?"
             op == Op.PROGRAM -> "Włączyć program tygodniowy?"
             op == Op.MANUAL -> "Przełączyć na tryb ręczny?"

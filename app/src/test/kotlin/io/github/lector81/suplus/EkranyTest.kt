@@ -1359,8 +1359,9 @@ class EkranyTest {
         open(state.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Answer("Brama garażowa: już otwarta."))))
         rule.onNodeWithText("Brama garażowa: już otwarta.").assertIsDisplayed()
         shot("glos-juz-otwarta")
-        ui = ui.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Confirm("Brama garażowa: częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Wysłać impuls?", listOf(VoiceCommand(Op.HOLD, 1)))))
+        ui = ui.copy(voice = VoiceState.Reply("otwórz bramę garażową", VoiceReply.Confirm("Brama garażowa\nCzęściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie.", listOf(VoiceCommand(Op.HOLD, 1)))))
         rule.waitForIdle()
+        rule.onNodeWithText("Wyślij impuls").assertIsDisplayed()
         shot("glos-czesciowo")
     }
 

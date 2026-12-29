@@ -262,7 +262,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         voiceStateFlow.value = VoiceState.Reply(text, reply)
         val hear = settings.value.voiceAnswer && speech.status.value == SpeechStatus.READY && VoiceParser.byVoice(reply, channels.value, groupViews())
         answer(spoken(when (reply) {
-            is VoiceReply.Confirm -> reply.question
+            is VoiceReply.Confirm -> reply.question.replace("\n", ". ")
             is VoiceReply.Choose -> if (hear) "Które: " + reply.options.joinToString(", ") { it.first } + "?" else "Co masz na myśli?"
             is VoiceReply.Answer -> reply.text
             is VoiceReply.Unknown -> reply.text
