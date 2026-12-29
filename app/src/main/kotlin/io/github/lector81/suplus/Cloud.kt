@@ -49,7 +49,7 @@ internal fun parseLog(func: Int, o: JSONObject): Entry? {
 }
 
 /** Wykres: granice przedzialow i wartosci. at = kiedy pobrane (zegar tabletu od startu). */
-data class ChartData(val edges: List<Long> = emptyList(), val lines: Map<Series, List<Double?>> = emptyMap(), val at: Long = 0, val error: String = "")
+data class ChartData(val edges: List<Long> = emptyList(), val lines: Map<Series, List<Double?>> = emptyMap(), val phases: Map<Int, Map<Series, List<Double?>>> = emptyMap() /* 1..3, gdy licznik ma kilka faz */, val at: Long = 0, val error: String = "")
 
 internal fun parseSample(func: Int, o: JSONObject): Sample? {
     val at = o.optLong("date_timestamp", 0)
@@ -58,7 +58,9 @@ internal fun parseSample(func: Int, o: JSONObject): Sample? {
     return when (func) {
         40, 42, 45 -> Sample(at, num("temperature")?.takeIf { it > -273 && it < 1000 }, num("humidity")?.takeIf { it in 0.0..100.0 })
         520 -> Sample(at, num("avg_value"))
-        310 -> parseLog(func, o)?.let { Sample(it.at, it.value, given = (1..3).mapNotNull { n -> num("phase${n}_rae") }.ifEmpty { null }?.let { l -> l.sum() / 100_000 }) }
+        310 -> parseLog(func, o)?.let { Sample(it.at, it.value, 
+            given = (1..3).mapNotNull { n -> num("phase${n}_rae") }.ifEmpty { null }?.let { l -> l.sum() / 100_000 },
+            phases = (1..3).map { n -> num("phase${n}_fae")?.div(100_000) to num("phase${n}_rae")?.div(100_000) }) }
         else -> parseLog(func, o)?.let { Sample(it.at, it.value) }
     }
 }
@@ -148,6 +150,12 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
         usageState.value += r.id to result
     }
 
+    /** Oddana tylko wtedy, gdy cos oddano: bez fotowoltaiki wykres zostaje zwykly. */
+    private fun energy(all: List<Sample>, edges: List<Long>, taken: (Sample) -> Double?, given: (Sample) -> Double?): Map<Series, List<Double?>> {
+        val back = usePerSlot(all.map { Sample(it.at, given(it)) }, edges)
+        return mapOf(Series.USE to usePerSlot(all.map { Sample(it.at, taken(it)) }, edges)) + if (back.any { (it ?: 0.0) >= 0.005 }) mapOf(Series.GIVEN to back) else emptyMap()
+    }
+
     private suspend fun loadChart(r: CounterRef, p: Period) {
         val key = r.id to p
         val kinds = seriesOf(r.func)
@@ -164,12 +172,12 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
                 after = rows.first.last().at
             }
             val lines = withContext(Dispatchers.Default) {
-                // oddana tylko wtedy, gdy cos oddano: bez fotowoltaiki wykres zostaje zwykly
-                val given = usePerSlot(all.map { it.copy(value = it.given) }, edges).takeIf { bars && it.any { v -> v != null && v >= 0.005 } }
-                kinds.associateWith { k -> if (k == Series.USE) usePerSlot(all, edges) else avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } } +
-                    if (given == null) emptyMap() else mapOf(Series.GIVEN to given)
+                if (bars) energy(all, edges, { it.value }, { it.given }) else kinds.associateWith { k -> avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } }
             }
-            ChartData(edges, lines, SystemClock.elapsedRealtime())
+            val phases = withContext(Dispatchers.Default) {
+                (1..3).associateWith { n -> energy(all, edges, { it.phases.getOrNull(n - 1)?.first }, { it.phases.getOrNull(n - 1)?.second }) }.filterValues { l -> l.values.any { v -> v.any { (it ?: 0.0) > 0 } } }
+            }
+            ChartData(edges, lines, if (phases.size > 1) phases else emptyMap(), SystemClock.elapsedRealtime())
         } catch (e: IOException) {
             Log.w("Suplus", "wykres", e)
             (chartState.value[key] ?: ChartData()).copy(at = SystemClock.elapsedRealtime(), error = "Nie udało się pobrać historii z SUPLA Cloud.")

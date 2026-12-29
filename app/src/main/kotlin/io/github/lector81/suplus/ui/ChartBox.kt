@@ -71,10 +71,12 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
         actions.chart(ref to period)
         onDispose { actions.chart(null) }
     }
-    val data = ui.charts[ref.id to period]
+    var phase by remember { mutableStateOf(0) }              // 0 = razem
+    val all = ui.charts[ref.id to period]
+    val data = if (phase == 0) all else all?.copy(lines = all.phases[phase].orEmpty())
     val values = data?.lines?.get(kind)
     val given = data?.lines?.get(Series.GIVEN)
-    var chosen by remember(period, kind, data?.edges) { mutableStateOf<Int?>(null) }
+    var chosen by remember(period, kind, phase, all?.edges) { mutableStateOf<Int?>(null) }
     Column(
         Modifier.width(1120.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -93,6 +95,10 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
             for ((p, name) in listOf(Period.DAY to "24 h", Period.WEEK to "7 dni", Period.MONTH to "30 dni")) Choice(name, p == period) { period = p }
         }
         if (kinds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (k in kinds) Choice(k.title, k == kind) { kind = k } }
+        if (all?.phases.orEmpty().isNotEmpty() || phase != 0) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Choice("Razem", phase == 0) { phase = 0 }
+            for (n in 1..3) if (phase == n || n in all?.phases.orEmpty()) Choice("L$n", phase == n) { phase = n }
+        }
         Box(Modifier.fillMaxWidth().height(380.dp), contentAlignment = Alignment.Center) {
             if (values != null && values.any { it != null }) Plot(ref, kind, period, data, values, given, ui.now, chosen) { chosen = it }
             else Txt(

@@ -13,8 +13,9 @@ import kotlin.math.pow
 /** Co pokazuje wykres. Zuzycie to slupki, reszta to linia. */
 enum class Series(val title: String) { USE("Zużycie"), GIVEN("Oddana"), TEMP("Temperatura"), HUM("Wilgotność"), VALUE("Pomiar") }
 
-/** Zapis z historii: stan licznika albo pomiar, przy czujniku wilgotnosci takze ona, a przy liczniku energii stan energii oddanej. */
-data class Sample(val at: Long, val value: Double?, val hum: Double? = null, val given: Double? = null)
+/** Zapis z historii: stan licznika albo pomiar, przy czujniku wilgotnosci takze ona, a przy liczniku energii stan energii oddanej
+ * i to samo dla kazdej fazy: pobrana i oddana. */
+data class Sample(val at: Long, val value: Double?, val hum: Double? = null, val given: Double? = null, val phases: List<Pair<Double?, Double?>> = emptyList())
 
 /** Kanal, ktorego wykres mozna pokazac: licznik, termometr albo termometr przypisany do termostatu. */
 fun chartRef(c: SuplaChannel, find: (Int) -> SuplaChannel?): CounterRef? {
