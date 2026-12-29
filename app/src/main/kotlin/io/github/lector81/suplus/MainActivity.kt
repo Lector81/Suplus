@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
             val weather by panel.weather.flow.collectAsState()
             val battery by panel.battery.collectAsState()
             val cities by panel.weather.cities.collectAsState()
+            val usage by panel.cloud.usage.collectAsState()
+            val icons by panel.cloud.icons.collectAsState()
             val wake by panel.wake.collectAsState()
             val voice by panel.voiceState.collectAsState()
             var now by androidx.compose.runtime.remember { mutableStateOf(LocalDateTime.now()) }
@@ -103,7 +105,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
-                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup,
+                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons,
                     canAutostart = canOpen(), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),
                 actions,
@@ -146,6 +148,7 @@ class MainActivity : ComponentActivity() {
         override fun checkUpdate() = panel.updater.check()
         override fun group(op: io.github.lector81.suplus.core.Op, id: Int, param: Int) = panel.group(op, id, param)
         override fun scene(id: Int, run: Boolean) = panel.scene(id, run)
+        override fun history(id: Int?) { panel.cloud.watched = id }
         override fun readNotices() = panel.readNotices()
         override fun clearNotices() = panel.clearNotices()
         override fun testNotice(kind: Int) = panel.testNotice(kind)

@@ -1,5 +1,9 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.withPeriod
+import io.github.lector81.suplus.core.Period
+import io.github.lector81.suplus.Usage
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
@@ -122,7 +126,14 @@ data class UiState(
     val speech: SpeechStatus = SpeechStatus.NONE,
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
+    val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
+    val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
+    /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu. */
+    fun forTiles(): UiState = if (settings.periods.isEmpty()) this else copy(channels = channels.map { v ->
+        val p = settings.periods[v.id] ?: Period.TOTAL
+        withPeriod(v, p, usage[v.meterRef?.id]?.spans?.get(p))
+    })
     /** Ukryte recznie i te, ktore sa za dlugo offline. */
     val hidden: Set<Int> get() = settings.hidden + hiddenOffline
     val hiddenOffline: Set<Int> get() = hiddenAway(away, settings.hideOffline, settings.watched(channels), now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
@@ -154,6 +165,7 @@ interface Actions {
     fun hideOffline(ids: Set<Int>)
     fun group(op: Op, id: Int, param: Int = 0)
     fun scene(id: Int, run: Boolean)
+    fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 
 /** Pytanie na srodku ekranu. */
@@ -166,7 +178,8 @@ internal val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "pi�
 internal val MONTHS = listOf("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
 
 @Composable
-fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+    val ui = remember(full) { full.forTiles() }
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var room by rememberSaveable { mutableStateOf(startRoom) }
     var lamp by remember { mutableStateOf<Int?>(null) }     // otwarte okno swiatla: ID kanalu
@@ -186,7 +199,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f))) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui)) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val byRoom = ui.settings.byLocation
@@ -269,7 +282,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null && (v.parts.isNotEmpty() || v.counter != null || v.kind != Kind.READONLY)) PartsBox(v, asks, ui.settings.gateLooks, asking, close)
+                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, asking, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()

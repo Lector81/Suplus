@@ -45,6 +45,9 @@ class SuplaClient(
         /** Serwer odmowil wykonania polecenia. */
         fun onRefused(subject: Int, id: Int, name: String, offline: Boolean, text: String) = onMessage(text)
         fun onRegistered()
+
+        /** Dostep do SUPLA Cloud, o ktory poprosil [askToken]; null = serwer odmowil. */
+        fun onToken(token: CloudToken?) = Unit
     }
 
     companion object {
@@ -57,6 +60,7 @@ class SuplaClient(
         class Closed(val session: Int) : Ev()
         class Command(val op: Op, val id: Int, val param: Int, val at: Long, val subject: Int = P.SUBJECT_CHANNEL) : Ev()
         class Socket(val id: Int, val offMs: Int) : Ev()
+        object Token : Ev()
         object Wake : Ev()
     }
 
@@ -111,6 +115,11 @@ class SuplaClient(
     /** Gniazdko z ladowarka tabletu, bez komunikatow: wylacza je na [offMs] milisekund, a przy 0 wlacza. */
     fun socket(id: Int, offMs: Int) {
         if (running) queue.offer(Ev.Socket(id, offMs))
+    }
+
+    /** Odpowiedz przychodzi w [Listener.onToken]; bez polaczenia nie przyjdzie zadna. */
+    fun askToken() {
+        if (running) queue.offer(Ev.Token)
     }
 
     /** Uruchamia scene albo przerywa te, ktora trwa. */
@@ -231,6 +240,7 @@ class SuplaClient(
                     if (ev.offMs > 0) s.timer(it.id, false, ev.offMs) else s.action(it.id, Action.TURN_ON)
                 }
 
+                is Ev.Token -> if (registered) s.askToken()
                 is Ev.Wake, null -> Unit
             }
             when (s.state) {
@@ -257,6 +267,7 @@ class SuplaClient(
                     if (now() - lastRx > (s.activityTimeout + 30) * 1000L) return End("serwer przestał odpowiadać", -6, wasRegistered = true)
                 }
             }
+            while (s.tokens.isNotEmpty()) listener.onToken(s.tokens.removeFirst())
             while (s.actionResults.isNotEmpty()) {
                 val r = s.actionResults.removeFirst()
                 if (r.code == P.RESULT_TRUE) continue

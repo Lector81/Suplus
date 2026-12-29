@@ -1,5 +1,7 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -153,16 +155,17 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
-            Section.METER -> if (v.meter?.power != null) MeterTile(v) else MediaTile(v, env.now)
-            Section.MEDIA -> MediaTile(v, env.now)
-            Section.TEMP -> TempTile(v, env.now)
+            Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
+            Section.MEDIA -> MediaTile(v, env.now, env.details)
+            Section.TEMP -> TempTile(v, env.now, env.details)
             Section.SENSOR -> SensorRow(v, cell >= 300, env.now, env.details)
         }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun TileBox(frame: Color? = null, content: @Composable () -> Unit) =
-    Column(Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(16.dp)).frame(frame, 16).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+internal fun TileBox(frame: Color? = null, tap: (() -> Unit)? = null, content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().then(if (tap == null) Modifier else RoundedCornerShape(16.dp).let { s -> Modifier.ring(s).clip(s).combinedClickable(onLongClick = tap, onClick = tap) }).background(C.Tile, RoundedCornerShape(16.dp)).frame(frame, 16).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 
 /** Kolorowa ramka: urzadzenie wlasnie dziala albo wymaga uwagi. */
 private fun Modifier.frame(color: Color?, radius: Int) = if (color == null) this else border(2.dp, color, RoundedCornerShape(radius.dp))
@@ -170,12 +173,20 @@ private fun Modifier.frame(color: Color?, radius: Int) = if (color == null) this
 @Composable
 private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) {
     // osobny czujnik bramy: ta sama ikona co brama, zamknieta albo otwarta
+    val own = LocalOwnIcons.current[v.id]?.let { imageOf(v, it) }
+    if (own != null) return OwnIcon(own, v, size + 6)
     val gate = if (v.kind == Kind.READONLY && v.look != null) GateIcons.of(v.look, if (v.event == Event.ON) Gate.OPEN else Gate.CLOSED) else null
     val wide = if (gate != null) size + 10 else size + 2
     Box(Modifier.size(wide.dp, (size + 2).dp).drawWithContent { drawContent(); if (!v.online) drawOffline() }, contentAlignment = Alignment.Center) {
         Icon(gate ?: Icons.of(v.func), null, Modifier.height(size.dp).widthIn(max = wide.dp), tint = color)
     }
 }
+
+/** Obrazek z SUPLA Cloud w swoich kolorach; bez lacznosci wyblakly i z wykrzyknikiem. */
+@Composable
+private fun OwnIcon(image: ImageBitmap, v: ChannelView, size: Int, away: Boolean = !v.online, describe: String? = null) = Image(
+    image, describe, Modifier.size(size.dp).drawWithContent { drawContent(); if (away) drawOffline() }, alpha = if (v.online) 1f else 0.45f,
+)
 
 private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
 
@@ -214,6 +225,8 @@ internal fun gateColor(v: ChannelView): Color = when (v.gate) {
 internal fun GateIcon(v: ChannelView, look: GateLook?, height: Int) {
     val image = GateIcons.of(look, v.gate)
     val away = !v.online || v.parts.any { it.role == PartRole.SENSOR && !it.online }
+    val own = LocalOwnIcons.current[v.id]?.let { imageOf(v, it) }
+    if (own != null) return OwnIcon(own, v, height, away, "${v.name}: ${if (!v.online) "offline" else v.state.ifEmpty { "bez czujnika" }.lowercase()}")
     Box(
         Modifier.size((height * 1.6f).dp, height.dp).semantics { contentDescription = "${v.name}: ${if (!v.online) "offline" else v.state.ifEmpty { "bez czujnika" }.lowercase()}" }
             .drawWithContent { drawContent(); if (away) drawOffline() },
@@ -429,15 +442,17 @@ private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime, detail
         PartIcons(v, details)
         BatteryIcon(v.battery)
         if (old != null) two(old.state, seenText(old, now), C.Mut)
-        else if (power != null) two(powerText(power), v.state, C.Fg)
+        else if (power != null) two(powerText(power), v.state + tail(v), C.Fg)
         else if (v.online && measure.isNotEmpty()) Txt(measure, T.s16, lines = 1)
-        else if (roomy || !sensor) Txt(state, T.s16, tint, lines = 1)
+        else if (roomy || !sensor) Txt(state + tail(v), T.s16, tint, lines = 1)
     }
 }
 
+private fun tail(v: ChannelView) = if (v.span.isEmpty()) "" else " / ${v.span}"
+
 /** Licznik energii: duza moc, pod nia napiecie i prad (przy trzech fazach kazda osobno) oraz zuzycie. */
 @Composable
-private fun MeterTile(v: ChannelView) = TileBox {
+private fun MeterTile(v: ChannelView, details: (Int) -> Unit) = TileBox(tap = { details(v.id) }) {
     val m = v.meter
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KindIcon(v, C.Yellow, 22)
@@ -452,14 +467,14 @@ private fun MeterTile(v: ChannelView) = TileBox {
     }
     val given = m?.given
     if (m?.taken != null && given != null && given > 0) {                    // licznik dwukierunkowy, np. przy fotowoltaice
-        Txt("Pobrana ${fmt("%.2f kWh", m.taken!!)}", T.s16, C.Mut, lines = 1)
+        Txt(if (v.span.isEmpty()) "Pobrana ${fmt("%.2f kWh", m.taken!!)}" else "Pobrana ${v.state} / ${v.span}", T.s16, C.Mut, lines = 1)
         Txt("Oddana ${fmt("%.2f kWh", given)}", T.s16, C.Green, lines = 1)
-    } else if (m?.power != null) Txt(v.state, T.s16, C.Mut, lines = 1)
+    } else if (m?.power != null) Txt(v.state + tail(v), T.s16, C.Mut, lines = 1)
 }
 
 /** Licznik wody, gazu albo ciepla; gdy milczy, ostatni odczyt z godzina. */
 @Composable
-private fun MediaTile(v: ChannelView, now: LocalDateTime) = TileBox {
+private fun MediaTile(v: ChannelView, now: LocalDateTime, details: (Int) -> Unit) = TileBox(tap = { details(v.id) }) {
     val color = when (v.func) {
         330 -> C.Blue
         320 -> C.Orange
@@ -474,11 +489,11 @@ private fun MediaTile(v: ChannelView, now: LocalDateTime) = TileBox {
     }
     val old = v.old
     Txt(if (v.online) v.state else old?.state ?: "--", T.s36, if (v.online) C.Fg else C.Mut, lines = 1)
-    Txt(if (!v.online && old != null) "odczyt ${seenText(old, now)}" else funcName(v.func), T.s16, C.Mut, lines = 1)
+    Txt(if (!v.online && old != null) "odczyt ${seenText(old, now)}" else if (v.span.isNotEmpty()) "ostatnie ${v.span}" else funcName(v.func), T.s16, C.Mut, lines = 1)
 }
 
 @Composable
-private fun TempTile(v: ChannelView, now: LocalDateTime) = TileBox {
+private fun TempTile(v: ChannelView, now: LocalDateTime, details: (Int) -> Unit) = TileBox(tap = { details(v.id) }) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KindIcon(v, if (v.online) C.Blue else C.Mut, 22)
         Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 2)

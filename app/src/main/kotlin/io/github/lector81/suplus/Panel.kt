@@ -44,6 +44,7 @@ import io.github.lector81.suplus.core.VoiceParser
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.WakeUp
 import io.github.lector81.suplus.core.Charger
+import io.github.lector81.suplus.core.CloudToken
 import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
@@ -96,8 +97,8 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val raw = MutableStateFlow<List<SuplaChannel>>(emptyList())
     private val readings = Readings(Readings.load(store.readings))
     private val known = MutableStateFlow(readings.all)       // ostatnie odczyty dla czujnikow, ktore teraz milcza
-    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { it.inverted }.distinctUntilChanged(), known) { list, inv, old ->
-        viewsOf(list, inv, old)
+    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { it.inverted to it.asSensor }.distinctUntilChanged(), known) { list, (inv, sensors), old ->
+        viewsOf(list, inv, old, sensors)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val wakeUp = WakeUp()
@@ -330,6 +331,10 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     // ---- ochrona baterii tabletu ----
     private val batteryState = MutableStateFlow(readBattery(app))
     val battery: StateFlow<TabletBattery?> get() = batteryState
+    /** Historia licznikow i wlasne ikony. */
+    val cloud = Cloud(File(app.filesDir, "ikony"), scope) { client.askToken() }
+    override fun onToken(token: CloudToken?) = cloud.onToken(token)
+
     private var charger = Charger()
     private var chargeId = 0
 
@@ -394,6 +399,9 @@ class Panel(private val app: Application) : SuplaClient.Listener {
                 warnTick()
                 if (second++ % 5 == 0) chargeTick()
                 weather.tick()
+                if (link.value.link == Link.OK) settings.value.let { s ->
+                    cloud.tick(channels.value, s.periods, channels.value.filter { it.id in s.cloudIcons && it.userIcon != 0 }.map { it.userIcon }.toSet())
+                }
                 val now = SystemClock.elapsedRealtime()
                 if (settings.value.checkUpdates && settings.value.setupDone && (checked == 0L || now - checked > 6 * 3600_000L)) {
                     checked = now
@@ -428,7 +436,10 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     }
 
     // ---- polecenia ----
-    fun send(op: Op, id: Int, param: Int = 0) = client.send(op, id, param)
+    fun send(op: Op, id: Int, param: Int = 0) {
+        if (id in settings.value.asSensor) return say("Ten kanał jest pokazywany jako czujnik, nic nie wysłano.")
+        client.send(op, id, param)
+    }
     fun group(op: Op, id: Int, param: Int = 0) = client.sendGroup(op, id, param)
     fun scene(id: Int, run: Boolean) = client.sendScene(id, run)
     fun say(text: String) { messageState.value = messageState.value.first + 1 to text }
@@ -558,6 +569,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     }
 
     private fun forgetChannels() {
+        cloud.forget()
         raw.value = emptyList()
         sceneState.value = emptyList()
         notices.clear()

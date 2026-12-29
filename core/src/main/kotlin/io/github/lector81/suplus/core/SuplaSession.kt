@@ -37,6 +37,9 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
     /** Wyniki akcji odebrane od serwera, jeszcze nieodczytane. */
     val actionResults = ArrayDeque<ActionResult>()
 
+    /** Odpowiedzi na [askToken], jeszcze nieodczytane; null = serwer odmowil. */
+    val tokens = ArrayDeque<CloudToken?>()
+
     val channels: List<SuplaChannel> get() = map.values.map { c ->
         c.copy(battery = batteries[c.id], units = units[c.id], meter = meters[c.id], location = locations[c.locationId] ?: "")
     }
@@ -156,6 +159,9 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
         put(if (on) 1 else 0)
     })
 
+    /** Prosi o dostep do SUPLA Cloud: historii licznikow i ikon. */
+    fun askToken() = call(P.OAUTH_REQUEST)
+
     /** Prosi o ustawienia kanalu: jednostke i dokladnosc. Serwer odpowiada pakietem CHANNEL_CONFIG. */
     private fun askConfig(channelId: Int) = call(P.GET_CHANNEL_CONFIG, body(9) {
         putInt(channelId)
@@ -210,6 +216,15 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 val code = d.get().toInt() and 255
                 d.int                                        // akcja
                 actionResults.addLast(ActionResult(code, d.int, d.int))
+                next = false
+            }
+
+            P.OAUTH_RESULT -> {
+                val ok = d.get().toInt() == 1
+                val seconds = d.int
+                val n = d.int
+                if (ok && (n !in 1..P.OAUTH_TOKEN || n > d.remaining())) throw ProtocolException("nieprawidłowy dostęp do SUPLA Cloud")
+                tokens.addLast(if (ok) CloudToken.of(text(d, n), seconds) else null)
                 next = false
             }
 
@@ -287,7 +302,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
             val type = d.int
             val func = d.int.let { if (it == P.FUNC_ACTION_TRIGGER) 0 else it }   // wyzwalacz akcji nie ma stanu ani sterowania: ukryty jak kanal bez funkcji
             val icon = d.int
-            d.int                                            // ikona uzytkownika
+            val userIcon = d.int
             d.int                                            // producent, produkt
             val flags = if (e) { d.int; d.long } else d.int.toLong()   // przed flagami suma konfiguracji
             d.get()                                          // wersja protokolu urzadzenia
@@ -321,6 +336,7 @@ class SuplaSession(private val version: Int, private val clock: () -> Long = Sys
                 timer = flags and P.FLAG_TIMER.toLong() != 0L,
                 locationId = locationId,
                 icon = icon,
+                userIcon = userIcon,
             )
             if (isGeneral(func)) askConfig(id)
             changes++

@@ -14,6 +14,7 @@ import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.DEFAULT_NOTICES
 import io.github.lector81.suplus.core.Limit
 import io.github.lector81.suplus.core.NoticeType
+import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.core.PinStore
 import io.github.lector81.suplus.core.canNotify
 import io.github.lector81.suplus.core.noticeType
@@ -49,6 +50,9 @@ data class Settings(
     val cityLat: Float = 0f,
     val cityLon: Float = 0f,
     val gateLooks: Map<Int, GateLook> = emptyMap(),          // rodzaj bramy zmieniony na panelu
+    val periods: Map<Int, Period> = emptyMap(),              // licznik na kafelku pokazuje zuzycie z tego okresu zamiast stanu
+    val cloudIcons: Set<Int> = emptySet(),                   // kanaly z wlasna ikona z SUPLA Cloud
+    val asSensor: Set<Int> = emptySet(),                     // wlaczniki, ktore tylko pokazuja stan
     val asks: Asks = Asks(),                                 // o co pytac przed wykonaniem
 
     // ostrzezenie o otwarciu
@@ -174,6 +178,9 @@ class SettingsStore(context: Context) : PinStore {
             putFloat("clon", s.cityLon)
             putString("asks", s.asks.save())
             putString("glook", s.gateLooks.entries.joinToString(",") { "${it.key}:${it.value.name}" })
+            putString("per", s.periods.entries.joinToString(",") { "${it.key}:${it.value.name}" })
+            putString("cico", s.cloudIcons.joinToString(","))
+            putString("asens", s.asSensor.joinToString(","))
             putString("warn", s.warn.joinToString(","))
             putInt("wmin", s.warnMin)
             putInt("wsnd", s.warnSound)
@@ -293,6 +300,12 @@ class SettingsStore(context: Context) : PinStore {
             asks = prefs.getString("asks", null)?.let(Asks::load)
                 // do 0.5.10 byly tylko dwa przelaczniki
                 ?: Asks(if (prefs.getBoolean("gconf", true)) emptySet() else setOf(Ask.GATE, Ask.LOCK), if (prefs.getBoolean("scask", true)) emptySet() else setOf(Ask.SCENE)),
+            periods = prefs.getString("per", "").orEmpty().split(',').mapNotNull { row ->
+                val id = row.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                Period.entries.firstOrNull { it.name == row.substringAfter(':') }?.let { id to it }
+            }.toMap(),
+            cloudIcons = ids("cico").toSet(),
+            asSensor = ids("asens").toSet(),
             warn = ids("warn").toSet(),
             warnMin = prefs.getInt("wmin", d.warnMin).coerceIn(1, 120),
             warnSound = prefs.getInt("wsnd", d.warnSound).coerceIn(0, 2),

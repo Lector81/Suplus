@@ -1,5 +1,7 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.Span
+import io.github.lector81.suplus.core.Period
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
@@ -164,6 +166,7 @@ class EkranyTest {
         override fun installUpdate() = Unit
         override fun group(op: Op, id: Int, param: Int) { sent += "grupa $op $id $param" }
         override fun scene(id: Int, run: Boolean) { sent += "scena $id $run" }
+        override fun history(id: Int?) = Unit
         override fun readNotices() { sent += "przeczytane" }
         override fun clearNotices() { sent += "wyczysc" }
         override fun testNotice(kind: Int) { sent += "dzwiek $kind" }
@@ -326,6 +329,69 @@ class EkranyTest {
         rule.onNodeWithText("Napięcie").assertIsDisplayed()
         assertEquals(emptyList<String>(), sent)
         shot("okno-licznika")
+    }
+
+    // ---- 0.6.0: historia, ikony z Cloud, czujnik ----
+    private val counted = raw.map { if (it.id == 19) it.copy(meterId = 36) else it }
+    private fun spans(day: Double, week: Double, month: Double, since: Long? = null) = Usage(mapOf(Period.DAY to Span(day), Period.WEEK to Span(week), Period.MONTH to Span(month, since)), 1)
+    private val used = mapOf(36 to spans(0.84, 6.31, 24.7), 38 to Usage(error = "Nie udało się pobrać historii z SUPLA Cloud."), 39 to spans(3.412, 21.05, 40.118, 1_797_000_000))
+
+    @Test
+    fun historiaLicznika() {
+        val ui = live(state.copy(channels = viewsOf(counted, emptySet()), usage = used), Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithText("6,31 kWh").assertIsDisplayed()
+        shot("okno-historia")
+        rule.onNodeWithText("Ostatnie 24 h").performClick()
+        assertEquals(mapOf(19 to Period.DAY), ui().settings.periods)
+        rule.onNodeWithText("123,45 kWh").assertIsDisplayed()                                                     // stan calkowity zostaje w oknie
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithText("0,84 kWh / 24 h").assertIsDisplayed()
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun licznikiZOkresem() {
+        live(state.copy(settings = state.settings.copy(periods = mapOf(39 to Period.MONTH, 36 to Period.DAY)), usage = used), Tab.SENSORS)
+        rule.onNodeWithText("40,118 m³").assertExists()
+        rule.onNodeWithText("ostatnie 30 dni").assertExists()
+        rule.onNodeWithText("Gaz").performScrollTo()
+        shot("liczniki-okres")
+        rule.onNodeWithText("Gaz").performClick()
+        shot("okno-gazu")
+    }
+
+    @Test
+    fun ikonyZCloud() {
+        fun picture(color: Long) = androidx.compose.ui.graphics.ImageBitmap(48, 48).also { b -> androidx.compose.ui.graphics.Canvas(b).apply {
+            val p = androidx.compose.ui.graphics.Paint().apply { this.color = androidx.compose.ui.graphics.Color(color) }
+            for (i in 0 until 5) drawCircle(Offset(6f + i * 9, 24f + if (i % 2 == 0) -8 else 8), 5f, p)
+        } }
+        val own = raw.map { if (it.id in setOf(1, 2, 19, 20)) it.copy(userIcon = 7) else it }
+        val ui = live(state.copy(channels = viewsOf(own, emptySet()), icons = mapOf(7 to listOf(picture(0xFF8899AA), picture(0xFFFF66CC))), settings = state.settings.copy(cloudIcons = setOf(2, 20))), Tab.GATES)
+        shot("ikona-z-cloud")
+        rule.onNodeWithText("Brama wjazdowa").performTouchInput { longClick() }
+        rule.onNodeWithText("Z SUPLA Cloud").performScrollTo().performClick()
+        assertEquals(setOf(1, 2, 20), ui().settings.cloudIcons)
+        shot("okno-ikona")
+    }
+
+    @Test
+    fun przekaznikJakoCzujnik() {
+        val ui = live(state, Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithText("Pokazuj jako czujnik").performScrollTo()
+        shot("okno-ustawienia-kanalu")
+        rule.onNodeWithText("Pokazuj jako czujnik").performClick()
+        assertEquals(setOf(19), ui().settings.asSensor)
+    }
+
+    @Test
+    fun zapisHistorii() {
+        fun log(func: Int, json: String) = parseLog(func, org.json.JSONObject(json))
+        assertEquals(io.github.lector81.suplus.core.Log(100, 1.5), log(310, """{"date_timestamp":"100","phase1_fae":100000,"phase2_fae":50000,"phase3_fae":null}"""))
+        assertEquals(io.github.lector81.suplus.core.Log(100, 2.25), log(330, """{"date_timestamp":100,"counter":2250,"calculated_value":2.25}"""))
+        assertEquals(null, log(310, """{"date_timestamp":100,"phase1_fae":null}"""))
     }
 
     @Test fun mocGniazdkaDuze() { show(big.copy(channels = viewsOf(raw.map { if (it.id == 19) it.copy(meterId = 36) else it }, emptySet())), Tab.POWER); rule.onNodeWithText("123,45 kWh").assertIsDisplayed(); shot("ekran-moc-gniazdka-duze") }
@@ -871,7 +937,7 @@ class EkranyTest {
         rule.onNodeWithText("Gniazdko biurko").performClick()
         assertEquals(listOf("HOLD 19 0"), sent)
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
-        rule.onNodeWithText("Zawsze pytaj").performClick()
+        rule.onNodeWithText("Zawsze pytaj").performScrollTo().performClick()
         shot("okno-potwierdzenie")
         rule.onNodeWithText("Gotowe").performClick()
         assertEquals(mapOf((P.SUBJECT_CHANNEL to 19) to true), ui().settings.asks.own)
@@ -899,7 +965,7 @@ class EkranyTest {
     fun scenaPytaDotykiem() {
         live(more, Tab.SCENES)
         rule.onNodeWithText("Dobranoc").performTouchInput { longClick() }
-        rule.onNodeWithText("Zawsze pytaj").performClick()
+        rule.onNodeWithText("Zawsze pytaj").performScrollTo().performClick()
         rule.onNodeWithText("Gotowe").performClick()
         rule.onAllNodesWithText("Uruchom").onFirst().performClick()
         assertEquals(emptyList<String>(), sent)
@@ -912,7 +978,7 @@ class EkranyTest {
     fun roletaPytaPoPrzytrzymaniu() {
         live(state, Tab.SHUTTERS)
         rule.onNodeWithText("Kuchnia").performTouchInput { longClick() }
-        rule.onNodeWithText("Zawsze pytaj").performClick()
+        rule.onNodeWithText("Zawsze pytaj").performScrollTo().performClick()
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithContentDescription("stop: Kuchnia").performClick()                 // zatrzymanie nigdy nie pyta
         rule.onNodeWithContentDescription("opuść: Kuchnia").performClick()

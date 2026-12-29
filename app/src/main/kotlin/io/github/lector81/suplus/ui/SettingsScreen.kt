@@ -1,5 +1,6 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.canBeSensor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -797,36 +798,46 @@ private fun ChannelOptions(v: ChannelView, ui: UiState, actions: Actions, up: Bo
                 Btn({ move(1) }, Modifier.size(48.dp), icon = Icons.Down, label = "niżej w zakładce", enabled = down)
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            fun flip(set: Set<Int>) = if (v.id in set) set - v.id else set + v.id
-            val item = BoxItem(ItemKind.CHANNEL, v.id)
-            if (!v.child) Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
-            if (!v.child) Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
-            if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
-            if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }
-            if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
-                actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }
-            }
-            if (canWake(v.func)) Option("Rozjaśniaj ekran", v.id in s.wakeBy) { actions.change { it.copy(wakeBy = flip(it.wakeBy)) } }
-            if (canInvert(v.func)) Option("Odwróć czujnik", v.id in s.inverted) { actions.change { it.copy(inverted = flip(it.inverted)) } }
-            if (v.func == 40 || v.func == 45) Option("Termometr zewnętrzny", v.id == s.outdoor) {
-                actions.change { it.copy(outdoor = if (it.outdoor == v.id) 0 else v.id) }
-            }
-        }
-        if (v.child && v.owner != null) Txt("Przypisany do: ${v.owner}. Widać go na tamtym kafelku.", T.s16, C.Mut)
-        s.limits[v.id]?.let { l ->
-            fun set(n: Limit) = actions.change { it.copy(limits = it.limits + (v.id to n)) }
-            if (isMeasure(v.func)) {
-                LimitLine("Temperatura powyżej", l.high, "°", 1, 30) { set(l.copy(high = it)) }
-                LimitLine("Temperatura poniżej", l.low, "°", 1, 5) { set(l.copy(low = it)) }
-            } else LimitLine("Moc powyżej", l.high, " W", 100, 3000) { set(l.copy(high = it?.coerceAtLeast(100))) }
-        }
-        ui.away[v.id]?.takeIf { !v.online }?.let { a ->
-            val since = awayText(LocalDateTime.ofInstant(Instant.ofEpochMilli(a.since), ZoneId.systemDefault()), ui.now)
-            Txt("Offline co najmniej od $since" + if (v.id in ui.hiddenOffline) ", dlatego ukryty" else "", T.s16, C.Mut)
-        }
-        if (canInvert(v.func) && v.id in s.inverted) Txt("Sprawdź, czy ten czujnik nie jest już odwrócony w SUPLA Cloud. Odwrócenie w obu miejscach się znosi.", T.s16, C.Orange)
+        ChannelSwitches(v, ui, actions)
     }
+}
+
+/** Ustawienia jednego kanalu: te same na stronie Kanaly i w oknie po przytrzymaniu kafelka. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChannelSwitches(v: ChannelView, ui: UiState, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val s = ui.settings
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        fun flip(set: Set<Int>) = if (v.id in set) set - v.id else set + v.id
+        val item = BoxItem(ItemKind.CHANNEL, v.id)
+        if (!v.child) Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
+        if (!v.child) Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
+        if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
+        if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }
+        if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
+            actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }
+        }
+        if (canWake(v.func)) Option("Rozjaśniaj ekran", v.id in s.wakeBy) { actions.change { it.copy(wakeBy = flip(it.wakeBy)) } }
+        if (canBeSensor(v.func)) Option("Pokazuj jako czujnik", v.sensorOnly) { actions.change { it.copy(asSensor = flip(it.asSensor)) } }
+        if (canInvert(v.func) || v.sensorOnly) Option("Odwróć czujnik", v.id in s.inverted) { actions.change { it.copy(inverted = flip(it.inverted)) } }
+        if (v.func == 40 || v.func == 45) Option("Termometr zewnętrzny", v.id == s.outdoor) {
+            actions.change { it.copy(outdoor = if (it.outdoor == v.id) 0 else v.id) }
+        }
+    }
+    if (v.child && v.owner != null) Txt("Przypisany do: ${v.owner}. Widać go na tamtym kafelku.", T.s16, C.Mut)
+    s.limits[v.id]?.let { l ->
+        fun set(n: Limit) = actions.change { it.copy(limits = it.limits + (v.id to n)) }
+        if (isMeasure(v.func)) {
+            LimitLine("Temperatura powyżej", l.high, "°", 1, 30) { set(l.copy(high = it)) }
+            LimitLine("Temperatura poniżej", l.low, "°", 1, 5) { set(l.copy(low = it)) }
+        } else LimitLine("Moc powyżej", l.high, " W", 100, 3000) { set(l.copy(high = it?.coerceAtLeast(100))) }
+    }
+    ui.away[v.id]?.takeIf { !v.online }?.let { a ->
+        val since = awayText(LocalDateTime.ofInstant(Instant.ofEpochMilli(a.since), ZoneId.systemDefault()), ui.now)
+        Txt("Offline co najmniej od $since" + if (v.id in ui.hiddenOffline) ", dlatego ukryty" else "", T.s16, C.Mut)
+    }
+    if (canInvert(v.func) && v.id in s.inverted) Txt("Sprawdź, czy ten czujnik nie jest już odwrócony w SUPLA Cloud. Odwrócenie w obu miejscach się znosi.", T.s16, C.Orange)
+    if (v.sensorOnly) Txt("Panel tylko pokazuje, czy jest załączony. Dotknięcie i głos go nie przełączą.", T.s16, C.Mut)
 }
 
 @Composable
