@@ -1,5 +1,13 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.doorSensors
+import io.github.lector81.suplus.core.DoorSensors
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.PaddingValues
@@ -103,6 +111,24 @@ internal fun DrawScope.drawOffline() {
     drawCircle(C.Orange, 1.8f * u, Offset(x, h - 1.5f * u))
 }
 
+/** Mala klodka w rogu ikony drzwi: zielona zamknieta albo pomaranczowa z odsunietym kablakiem. */
+internal fun DrawScope.drawLock(locked: Boolean) {
+    val u = 1.dp.toPx()
+    val x = size.width - 14 * u
+    val y = size.height - 14 * u
+    val color = if (locked) C.Green else C.Orange
+    drawRoundRect(C.Tile, Offset(x - 3 * u, y - 5 * u), Size(18 * u, 21 * u), CornerRadius(5 * u))
+    drawRoundRect(color, Offset(x, y + 4 * u), Size(12 * u, 9 * u), CornerRadius(2 * u))
+    val side = if (locked) 0f else 5 * u
+    val bow = Path().apply {
+        moveTo(x + 3 * u + side, y + 5 * u)
+        lineTo(x + 3 * u + side, y + 1 * u)
+        arcTo(Rect(x + 3 * u + side, y - 2 * u, x + 9 * u + side, y + 4 * u), 180f, 180f, false)
+        if (locked) lineTo(x + 9 * u, y + 5 * u) else lineTo(x + 9 * u + side, y + 2 * u)
+    }
+    drawPath(bow, color, style = Stroke(2 * u, cap = StrokeCap.Round))
+}
+
 /** Ten sam wykrzyknik tam, gdzie kafelek nie ma ikony: przy nazwie bramy, rolety i termostatu. */
 @Composable
 internal fun OfflineMark() = Box(Modifier.size(width = 8.dp, height = 20.dp).semantics { contentDescription = "offline" }.drawWithContent { drawOffline() })
@@ -185,15 +211,23 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
 /** Okno po przytrzymaniu: stan i historia, wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
 internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) {
-    var chart by remember { mutableStateOf(false) }
-    Shade({ if (chart) chart = false else close() }, step = chart) {
+    var step by remember { mutableStateOf(HoldStep.CARD) }
+    val back = { step = HoldStep.CARD }
+    Shade({ if (step != HoldStep.CARD) back() else close() }, step = step) {
         val ref = v.chart
-        if (chart && ref != null) ChartBox(v, ref, ui, actions) { chart = false } else HoldCard(v, ui, page, actions, close) { chart = true }
+        when {
+            step == HoldStep.CHART && ref != null -> ChartBox(v, ref, ui, actions, back)
+            step == HoldStep.ICON -> IconBox("Ikona: ${v.name}", ui.settings.tileIcons[v.id], back) { name -> actions.change { it.copy(tileIcons = it.tileIcons + (v.id to name), cloudIcons = it.cloudIcons - v.id) }; back() }
+            step == HoldStep.OPENING || step == HoldStep.LOCK -> SensorPick(v, step == HoldStep.LOCK, ui, actions, back)
+            else -> HoldCard(v, ui, page, actions, close) { step = it }
+        }
     }
 }
 
+private enum class HoldStep { CARD, CHART, ICON, OPENING, LOCK }
+
 @Composable
-private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit, openChart: () -> Unit) {
+private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit, go: (HoldStep) -> Unit) {
     val s = ui.settings
     var moving by remember { mutableStateOf(false) }
     if (moving) {
@@ -237,12 +271,13 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
                 BatteryIcon(p.battery, percent = true)
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
-            if (v.chart != null) Btn(openChart, Modifier.fillMaxWidth().height(52.dp), if (seriesOf(v.chart!!.func)[0] == Series.USE) "Wykres zużycia" else "Wykres")
+            if (v.chart != null) Btn({ go(HoldStep.CHART) }, Modifier.fillMaxWidth().height(52.dp), if (seriesOf(v.chart!!.func)[0] == Series.USE) "Wykres zużycia" else "Wykres")
             // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
             if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
             if (v.kind != Kind.READONLY) askOf(v.func)?.let { AskChoice(s.asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
-            if (v.kind == Kind.GATE && v.id !in s.cloudIcons) LookChoice(v, s.gateLooks[v.id], actions)
-            if (v.kind != Kind.SHUTTER && v.kind != Kind.HVAC) IconChoice(v, ui, actions)
+            if (v.kind == Kind.GATE && v.id !in s.cloudIcons && v.id !in s.tileIcons) LookChoice(v, s.gateLooks[v.id], actions)
+            if (v.kind == Kind.LOCK) DoorChoice(v, ui, go)
+            if (v.kind != Kind.SHUTTER && v.kind != Kind.HVAC) IconChoice(v, ui, actions) { go(HoldStep.ICON) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Txt("Ustawienia kanału", T.s20)
                 ChannelSwitches(v, ui, actions)
@@ -324,24 +359,113 @@ private fun History(v: ChannelView, ref: CounterRef, u: Usage?, chosen: Period, 
     Txt(u?.error?.ifEmpty { null } ?: "Historię zapisuje SUPLA Cloud co 10 minut.", T.s16, if (u?.error.isNullOrEmpty()) C.Mut else C.Orange)
 }
 
-/** Ikona Suplusa albo wlasna, wgrana do SUPLA Cloud. */
+/** Ikona dobrana do rodzaju kanalu, wybrana z bazy Suplus albo wlasna, wgrana do SUPLA Cloud. */
 @Composable
-private fun IconChoice(v: ChannelView, ui: UiState, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    val on = v.id in ui.settings.cloudIcons
+private fun IconChoice(v: ChannelView, ui: UiState, actions: Actions, pick: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val s = ui.settings
+    val cloud = v.id in s.cloudIcons
+    val base = !cloud && v.id in s.tileIcons
     Txt("Ikona", T.s20)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((cloud, name) in listOf(false to "Standardowa Suplus", true to "Z SUPLA Cloud")) Btn(
-            { actions.change { it.copy(cloudIcons = if (cloud) it.cloudIcons + v.id else it.cloudIcons - v.id) } }, Modifier.weight(1f).height(52.dp), name, style = T.s16,
-            bg = if (on == cloud) C.Acc else C.Btn, fg = if (on == cloud) C.OnAcc else C.Fg, enabled = !cloud || v.userIcon != 0 || on,
-        )
+        @Composable fun Pick(name: String, on: Boolean, enabled: Boolean = true, click: () -> Unit) =
+            Btn(click, Modifier.weight(1f).height(52.dp), name, style = T.s16, bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg, enabled = enabled, pad = PaddingValues(horizontal = 6.dp))
+        Pick("Automatyczna", !cloud && !base) { actions.change { it.copy(cloudIcons = it.cloudIcons - v.id, tileIcons = it.tileIcons - v.id) } }
+        Pick("Z bazy Suplus", base, click = pick)
+        Pick("Własna z Cloud", cloud, v.userIcon != 0 || cloud) { actions.change { it.copy(cloudIcons = it.cloudIcons + v.id, tileIcons = it.tileIcons - v.id) } }
     }
     Txt(
-        if (v.userIcon == 0) "Ten kanał nie ma w SUPLA Cloud własnej ikony. Wgraj ją tam w ustawieniach kanału, a tu będzie można ją wybrać."
-        else if (on && ui.icons[v.userIcon] == null) "Pobieram ikonę z SUPLA Cloud. Do tego czasu widać standardową."
-        else "Własna ikona zmienia tylko wygląd kafelka. Sterowanie zostaje bez zmian.",
+        if (cloud && ui.icons[v.userIcon] == null && v.userIcon != 0) "Pobieram ikonę z SUPLA Cloud. Do tego czasu widać standardową."
+        else if (base && (v.kind == Kind.GATE || v.kind == Kind.LOCK)) "Ta ikona pokazuje stan tylko kolorem. Automatyczna także kształtem."
+        else if (v.userIcon == 0) "„Własna z Cloud” działa z obrazkiem, który wgrasz w ustawieniach kanału w SUPLA Cloud. Gotowych ikon SUPLA panel nie pokazuje."
+        else "Ikona zmienia tylko wygląd kafelka. Sterowanie zostaje bez zmian.",
         T.s16, C.Mut,
     )
 }
+
+/** Baza ikon: ta sama dla kafelkow i lewego paska. */
+@Composable
+internal fun IconBox(title: String, now: String?, close: () -> Unit, reset: (() -> Unit)? = null, pick: (String) -> Unit) = Column(
+    Modifier.padding(vertical = 16.dp).width(920.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, T.s24, modifier = Modifier.weight(1f), lines = 1)
+        if (reset != null) Btn(reset, Modifier.height(48.dp), "Domyślna", style = T.s16, enabled = now != null)
+    }
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in ROOM_ICONS.keys.chunked(10)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (n in row) Btn(
+                { pick(n) }, Modifier.weight(1f).height(62.dp), icon = ROOM_ICONS.getValue(n).value, iconSize = 30, label = "ikona $n",
+                bg = if (n == now) C.Acc else C.Btn, fg = if (n == now) C.OnAcc else C.Fg,
+            )
+        }
+    }
+    Btn(close, Modifier.fillMaxWidth().height(48.dp), "Anuluj", style = T.s16, bg = C.Card, fg = C.Mut)
+}
+
+/** Furtka i drzwi: ktory czujnik pilnuje otwarcia, a ktory zamka. */
+@Composable
+private fun DoorChoice(v: ChannelView, ui: UiState, go: (HoldStep) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val d = ui.settings.doors[v.id] ?: DoorSensors()
+    fun name(id: Int, none: String) = if (id == 0) none else ui.channels.firstOrNull { it.id == id }?.name ?: "Kanał $id (niedostępny)"
+    Txt(if (v.func == 90) "Czujniki drzwi" else "Czujniki furtki", T.s20)
+    for ((step, title, value) in listOf(
+        Triple(HoldStep.OPENING, "Otwarcie", name(d.open, "Jak w SUPLA")), Triple(HoldStep.LOCK, "Zamek", name(d.lock, "Brak")),
+    )) {
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Btn).clickable(role = Role.Button, onClickLabel = "wybierz czujnik: ${title.lowercase()}") { go(step) }.height(52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Txt(title, T.s20, C.Mut, Modifier.weight(1f), lines = 1)
+            Txt(value, T.s20, modifier = Modifier.weight(2f), lines = 1, align = TextAlign.End)
+            Icon(Icons.Right, null, Modifier.size(16.dp), tint = C.Mut)
+        }
+    }
+    Txt("Z dwoma czujnikami panel wie, czy ${if (v.func == 90) "drzwi są tylko zamknięte, czy zamknięte" else "furtka jest tylko zamknięta, czy zamknięta"} na klucz. Kłódka na ikonie: zielona to zamek zamknięty, pomarańczowa otwarty.", T.s16, C.Mut)
+}
+
+@Composable
+private fun SensorPick(v: ChannelView, lock: Boolean, ui: UiState, actions: Actions, back: () -> Unit) {
+    val d = ui.settings.doors[v.id] ?: DoorSensors()
+    val now = if (lock) d.lock else d.open
+    val mine = v.parts.map { it.id }.toSet() - setOf(d.open, d.lock)
+    fun set(id: Int) {
+        // jeden czujnik nie moze pilnowac obu rzeczy: wybrany gdzie indziej tam znika
+        val n = if (lock) DoorSensors(if (d.open == id) 0 else d.open, id) else DoorSensors(id, if (id != 0 && d.lock == id) 0 else d.lock)
+        actions.change { it.copy(doors = if (n == DoorSensors()) it.doors - v.id else it.doors + (v.id to n)) }
+        back()
+    }
+    Column(Modifier.padding(vertical = 20.dp).width(720.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            Txt(if (lock) "Czujnik zamka" else "Czujnik otwarcia", T.s24, lines = 1)
+            Txt(v.name, T.s16, C.Mut, lines = 1)
+        }
+        val list = doorSensors(v, ui.channels)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((id, name, hint, state) in listOf(Four(0, if (lock) "Brak" else "Jak w SUPLA", if (lock) "" else "czujnik przypisany w SUPLA Cloud", "")) + list.map { c ->
+                Four(c.id, c.name, listOfNotNull("przypisany w SUPLA".takeIf { c.child || c.id in mine }, c.room?.name).joinToString(" · "), if (c.online) c.state else "Offline")
+            }) {
+                val on = id == now
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.fillMaxWidth().ring(shape).clip(shape).background(if (on) C.Acc else C.Btn).clickable(role = Role.RadioButton) { set(id) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(name, T.s20, if (on) C.OnAcc else C.Fg, lines = 1)
+                        if (hint.isNotEmpty()) Txt(hint, T.s16, if (on) C.OnAcc else C.Mut, lines = 1)
+                    }
+                    Txt(state, T.s16, if (on) C.OnAcc else C.Mut, lines = 1)
+                }
+            }
+            if (list.isEmpty()) Txt("Na tym koncie nie ma wolnego czujnika otwarcia.", T.s16, C.Mut)
+        }
+        Txt("Sprawdź stan po prawej. Jeśli jest odwrotny, przytrzymaj kafelek czujnika i włącz „Odwróć czujnik”.", T.s16, C.Mut)
+        Btn(back, Modifier.fillMaxWidth().height(52.dp), "Wróć", style = T.s20)
+    }
+}
+
+private data class Four(val id: Int, val name: String, val hint: String, val state: String)
 
 /** Rodzaj bramy na ikonie; sterowania nie zmienia. */
 @Composable

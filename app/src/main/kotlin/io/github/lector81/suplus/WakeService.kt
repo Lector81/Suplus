@@ -23,6 +23,10 @@ interface Wake {
     val running: Boolean
     /** Po [stop] mikrofon zwalnia sie dopiero po chwili. */
     val slow: Boolean get() = false
+    /** Podawaj sile dzwieku co 0,1 s (podglad w ustawieniach). */
+    var meter: Boolean
+    /** Wzmocnienie: 0, 1, 2 = razy 1, 2, 4. */
+    var gain: Int
     fun start()
     fun stop()
 }
@@ -34,15 +38,17 @@ interface Wake {
 class WakeService : Service() {
     private var client: Messenger? = null
     private val guard by lazy { Guard(this, STEPS) }
-    private val wake: WakeWord by lazy { WakeWord(assets, guard, onHeard = { stopWake(); tell(HEARD) }, onError = { tell(FAILED) }) }
+    private val wake: WakeWord by lazy { WakeWord(assets, guard, onHeard = { stopWake(); tell(HEARD) }, onLevel = { tell(LEVEL, (it * 10).toInt()) }, onError = { tell(FAILED) }) }
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { m ->
         client = m.replyTo
-        if (m.what == START) wake.start() else stopWake()
+        wake.gain = m.arg1
+        wake.meter = m.arg2 != 0
+        if (m.what == START) wake.start() else if (m.what == STOP) stopWake()
         true
     })
 
     private fun stopWake() { wake.stop() }
-    private fun tell(what: Int) { try { client?.send(Message.obtain(null, what)) } catch (e: RemoteException) { stopWake() } }
+    private fun tell(what: Int, value: Int = 0) { try { client?.send(Message.obtain(null, what, value, 0)) } catch (e: RemoteException) { stopWake() } }
 
     override fun onBind(intent: Intent?): IBinder = inbox.binder
     override fun onUnbind(intent: Intent?): Boolean {
@@ -61,20 +67,27 @@ class WakeService : Service() {
         const val STOP = 2
         const val HEARD = 3
         const val FAILED = 4
+        const val LEVEL = 5
+        const val TUNE = 6                                   // zmiana wzmocnienia albo podgladu w trakcie nasluchu
         const val STEPS = "nasluch-osobno"
     }
 }
 
 /** Panel po drugiej stronie [WakeService]. onLost = proces nasluchu padl, z nazwa etapu. Metody wolac na glownym watku. */
-class RemoteWake(private val context: Context, private val onHeard: () -> Unit, private val onError: (String) -> Unit, private val onLost: (String) -> Unit) : Wake {
+class RemoteWake(private val context: Context, private val onHeard: () -> Unit, private val onLevel: (Double) -> Unit, private val onError: (String) -> Unit, private val onLost: (String) -> Unit) : Wake {
     private var link: Link? = null
     override val running get() = link != null
     override val slow get() = true
+    override var meter = false
+        set(v) { field = v; link?.send(WakeService.TUNE) }
+    override var gain = 0
+        set(v) { if (v != field) { field = v; link?.send(WakeService.TUNE) } }
 
     private inner class Link : ServiceConnection {
         private var service: Messenger? = null
         private val answers = Messenger(Handler(Looper.getMainLooper()) { m ->
-            if (link === this) {
+            if (link === this && m.what == WakeService.LEVEL) onLevel(m.arg1 / 10.0)
+            else if (link === this) {
                 stop()
                 if (m.what == WakeService.HEARD) onHeard() else onError("Nasłuch hasła „OK Supla” nie działa na tym urządzeniu.")
             }
@@ -95,7 +108,7 @@ class RemoteWake(private val context: Context, private val onHeard: () -> Unit, 
             onLost(step)
         }
 
-        fun send(what: Int) { try { service?.send(Message.obtain(null, what).also { it.replyTo = answers }) } catch (e: RemoteException) { Log.w("Suplus", "nasluch", e) } }
+        fun send(what: Int) { try { service?.send(Message.obtain(null, what, gain, if (meter) 1 else 0).also { it.replyTo = answers }) } catch (e: RemoteException) { Log.w("Suplus", "nasluch", e) } }
     }
 
     override fun start() {

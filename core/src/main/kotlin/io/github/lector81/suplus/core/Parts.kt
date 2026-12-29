@@ -20,7 +20,7 @@ private fun roleOf(type: Int): PartRole? = when (type) {
     in 5..8 -> PartRole.AUX
     P.RELATION_PUMP -> PartRole.PUMP
     P.RELATION_SOURCE -> PartRole.SOURCE
-    0, 1, 2 -> PartRole.SENSOR
+    0, 1, 2, LOCK_LINK -> PartRole.SENSOR
     else -> null
 }
 
@@ -32,6 +32,7 @@ private fun labelOf(type: Int, func: Int): String = when (type) {
     8 -> "Chłodzenie"
     P.RELATION_PUMP -> "Pompa"
     P.RELATION_SOURCE -> "Źródło"
+    LOCK_LINK -> "Zamek"
     else -> when (func) {
         50, 100 -> "Drzwi"
         60, 70 -> "Brama"

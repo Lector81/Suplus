@@ -10,6 +10,9 @@ import io.github.lector81.suplus.core.Kind
 /** Kanaly, ktore maja pokazywac wlasna ikone z SUPLA Cloud, i ich obrazki. */
 internal val LocalOwnIcons = staticCompositionLocalOf<Map<Int, List<ImageBitmap>>> { emptyMap() }
 
+/** Kanaly z ikona z bazy Suplus: nazwa z [ROOM_ICONS]. */
+internal val LocalTileIcons = staticCompositionLocalOf<Map<Int, String>> { emptyMap() }
+
 internal fun ownIcons(ui: UiState): Map<Int, List<ImageBitmap>> =
     if (ui.settings.cloudIcons.isEmpty()) emptyMap()
     else ui.channels.filter { it.id in ui.settings.cloudIcons }.mapNotNull { v -> ui.icons[v.userIcon]?.takeIf { it.isNotEmpty() }?.let { v.id to it } }.toMap()

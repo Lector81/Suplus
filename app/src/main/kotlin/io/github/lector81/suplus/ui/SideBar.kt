@@ -212,19 +212,7 @@ internal fun SideDialogs(ui: UiState, items: List<SideItem>, tab: Tab, editor: S
         else Shade({ editor.icon = null }) {
             val now = ui.settings.sideIcons[k] ?: x.room?.let { roomIcon(it.name) }
             fun set(name: String?) { actions.change { s -> s.copy(sideIcons = if (name == null) s.sideIcons - k else s.sideIcons + (k to name)) }; editor.icon = null }
-            Column(Modifier.width(860.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt("Ikona: ${x.name}", T.s24, modifier = Modifier.weight(1f), lines = 1)
-                    Btn({ set(null) }, Modifier.height(48.dp), "Domyślna", style = T.s16, enabled = k in ui.settings.sideIcons)
-                }
-                for (row in ROOM_ICONS.keys.chunked(9)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (n in row) Btn(
-                        { set(n) }, Modifier.weight(1f).height(66.dp), icon = ROOM_ICONS.getValue(n).value, iconSize = 30, label = "ikona $n",
-                        bg = if (n == now) C.Acc else C.Btn, fg = if (n == now) C.OnAcc else C.Fg,
-                    )
-                }
-                Btn({ editor.icon = null }, Modifier.fillMaxWidth().height(48.dp), "Anuluj", style = T.s16, bg = C.Card, fg = C.Mut)
-            }
+            IconBox("Ikona: ${x.name}", now, { editor.icon = null }, { set(null) }.takeIf { k in ui.settings.sideIcons }) { set(it) }
         }
     }
     if (!ui.settings.logoSeen && tab != Tab.PANEL) {

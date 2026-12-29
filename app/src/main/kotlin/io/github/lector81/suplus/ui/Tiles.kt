@@ -190,17 +190,18 @@ private fun KindIcon(v: ChannelView, color: Color, size: Int = 20) {
     // osobny czujnik bramy: ta sama ikona co brama, zamknieta albo otwarta
     val own = LocalOwnIcons.current[v.id]?.let { imageOf(v, it) }
     if (own != null) return OwnIcon(own, v, size + 6)
-    val gate = if (v.kind == Kind.READONLY && v.look != null) GateIcons.of(v.look, if (v.event == Event.ON) Gate.OPEN else Gate.CLOSED) else null
+    val base = LocalTileIcons.current[v.id]?.let { ROOM_ICONS[it]?.value }
+    val gate = if (base != null) null else if (v.kind == Kind.READONLY && v.look != null) GateIcons.of(v.look, if (v.event == Event.ON) Gate.OPEN else Gate.CLOSED) else null
     val wide = if (gate != null) size + 10 else size + 2
     Box(Modifier.size(wide.dp, (size + 2).dp).drawWithContent { drawContent(); if (!v.online) drawOffline() }, contentAlignment = Alignment.Center) {
-        Icon(gate ?: Icons.of(v.func), null, Modifier.height(size.dp).widthIn(max = wide.dp), tint = color)
+        Icon(base ?: gate ?: Icons.of(v.func), null, Modifier.height(size.dp).widthIn(max = wide.dp), tint = color)
     }
 }
 
 /** Obrazek z SUPLA Cloud w swoich kolorach; bez lacznosci wyblakly i z wykrzyknikiem. */
 @Composable
 private fun OwnIcon(image: ImageBitmap, v: ChannelView, size: Int, away: Boolean = !v.online, describe: String? = null) = Image(
-    image, describe, Modifier.size(size.dp).drawWithContent { drawContent(); if (away) drawOffline() }, alpha = if (v.online) 1f else 0.45f,
+    image, describe, Modifier.size(size.dp).drawWithContent { drawContent(); if (away) drawOffline() else v.locked?.let { drawLock(it) } }, alpha = if (v.online) 1f else 0.45f,
 )
 
 private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
@@ -238,13 +239,13 @@ internal fun gateColor(v: ChannelView): Color = when (v.gate) {
 /** Ksztalt i kolor zastepuja napis ze stanem; wykrzyknik takze wtedy, gdy milczy sam czujnik. */
 @Composable
 internal fun GateIcon(v: ChannelView, look: GateLook?, height: Int) {
-    val image = GateIcons.of(look, v.gate)
+    val image = LocalTileIcons.current[v.id]?.let { ROOM_ICONS[it]?.value } ?: GateIcons.of(look, v.gate)
     val away = !v.online || v.parts.any { it.role == PartRole.SENSOR && !it.online }
     val own = LocalOwnIcons.current[v.id]?.let { imageOf(v, it) }
     if (own != null) return OwnIcon(own, v, height, away, "${v.name}: ${if (!v.online) "offline" else v.state.ifEmpty { "bez czujnika" }.lowercase()}")
     Box(
         Modifier.size((height * 1.6f).dp, height.dp).semantics { contentDescription = "${v.name}: ${if (!v.online) "offline" else v.state.ifEmpty { "bez czujnika" }.lowercase()}" }
-            .drawWithContent { drawContent(); if (away) drawOffline() },
+            .drawWithContent { drawContent(); if (away) drawOffline() else v.locked?.let { drawLock(it) } },
         contentAlignment = Alignment.Center,
     ) { Icon(image, null, Modifier.height(height.dp).width((height * image.viewportWidth / image.viewportHeight).dp), tint = gateColor(v)) }
 }

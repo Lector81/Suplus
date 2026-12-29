@@ -146,14 +146,14 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
 }
 
 @Composable
-private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun Card(title: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().background(C.Card, RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Txt(title, T.s16, C.Mut)
         content()
     }
 
 @Composable
-private fun Line(title: String, hint: String = "", content: @Composable () -> Unit) =
+internal fun Line(title: String, hint: String = "", content: @Composable () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             Txt(title, T.s20)
@@ -533,6 +533,7 @@ private fun VoicePage(ui: UiState, actions: Actions) {
         )
         if (s.wakeNote.isNotEmpty() && !s.wakeWord) Txt(s.wakeNote, T.s16, C.Orange)
     }
+    if (s.voice && s.wakeWord) MicCard(ui, actions)
     Card("ODPOWIEDZI") {
         Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”. Gdy o coś pyta, możesz odpowiedzieć głosem: „tak”, „nie” albo nazwą. Bramy, drzwi i zawory potwierdzasz tylko na ekranie.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)

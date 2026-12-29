@@ -57,19 +57,36 @@ class HistoriaTest {
     fun wykres() {
         val zone = java.time.ZoneId.of("Europe/Warsaw")
         val now = java.time.LocalDateTime.of(2026, 12, 21, 18, 42).atZone(zone).toEpochSecond()
-        val day = chartEdges(Period.DAY, true, now, zone)
-        assertEquals(listOf(25, 8, 31), listOf(Period.DAY, Period.WEEK, Period.MONTH).map { chartEdges(it, true, now, zone).size })
+        val day = chartEdges(Range.DAY, true, now, zone)
+        assertEquals(listOf(25, 8, 31, 91, 13), Range.entries.map { chartEdges(it, true, now, zone).size })
         assertEquals(true, day[23] <= now && now < day[24] && day[23] % 3600 == 0L)
-        assertEquals(listOf(145, 169, 181), listOf(Period.DAY, Period.WEEK, Period.MONTH).map { p -> chartEdges(p, false, now, zone).also { assertEquals(true, now < it.last() && now >= it[it.size - 2]) }.size })
+        assertEquals(listOf(145, 169, 181, 181, 366), Range.entries.map { p -> chartEdges(p, false, now, zone).also { assertEquals(true, now < it.last() && now >= it[it.size - 2]) }.size })
         // zmiana czasu: doba ma 25 godzin, ale nadal jest jednym slupkiem
         val autumn = java.time.LocalDateTime.of(2026, 10, 26, 12, 0).atZone(zone).toEpochSecond()
-        assertEquals(25 * 3600L, chartEdges(Period.WEEK, true, autumn, zone).let { it[6] - it[5] })
-        // zuzycie rozlozone miedzy zapisy, licznik wyzerowany w trakcie
+        assertEquals(25 * 3600L, chartEdges(Range.WEEK, true, autumn, zone).let { it[6] - it[5] })
+        // zuzycie jak w aplikacji Supla: do godziny pozniejszego zapisu, a dluzsza przerwa rowno co 10 minut
+        fun m(vararg x: Long) = x.map { it * 60 }
+        fun u(vararg s: Pair<Long, Double>) = usePerSlot(s.map { Sample(it.first * 60, it.second) }, m(0, 60, 120, 180))
+        assertEquals(listOf(1.0, 2.0, null), u(50L to 5.0, 59L to 6.0, 69L to 8.0))
+        assertEquals(listOf(null, 3.0, null), u(55L to 5.0, 60L to 8.0))
+        assertEquals(listOf(1.0, 3.0, null), u(40L to 5.0, 80L to 9.0))
+        assertEquals(listOf(2.0, 2.0, null), u(35L to 5.0, 75L to 9.0))
+        assertEquals(listOf(1.0, null, 2.0), u(10L to 5.0, 20L to 6.0, 100L to 0.0, 120L to 1.0, 130L to 2.0))
+        // rok: z samych granic
+        val marks = listOf(Sample(-5, 1.0), Sample(90, 4.0), Sample(90, 4.0), Sample(290, 2.0), Sample(390, 7.0))
         val e = listOf(0L, 100L, 200L, 300L, 400L)
-        fun u(vararg s: Pair<Long, Double>) = usePerSlot(s.map { Sample(it.first, it.second) }, e)
-        assertEquals(listOf(1.0, 2.0, null, null), u(0L to 5.0, 100L to 6.0, 200L to 8.0))
-        assertEquals(listOf(1.0, 1.0, 1.0, null), u(0L to 5.0, 300L to 8.0))
-        assertEquals(listOf(1.0, null, 2.0, null), u(0L to 5.0, 100L to 6.0, 200L to 0.0, 300L to 2.0))
+        assertEquals(listOf(3.0, null, null, 5.0), usePerMark(marks, e) { it.value })
+        // strzalka wstecz: pelne okresy z kalendarza
+        val day0 = java.time.LocalDate.of(2026, 12, 29)
+        assertEquals(listOf("wczoraj", "21–27.12.2026", "listopad 2026", "lip–wrz 2026", "2025"), Range.entries.map { rangeText(it, 1, day0) })
+        assertEquals(listOf("nd 27.12.2026", "30.11–6.12.2026", "ostatnie 90 dni"), listOf(rangeText(Range.DAY, 2, day0), rangeText(Range.WEEK, 4, day0), rangeText(Range.QUARTER, 0, day0)))
+        val noon = day0.atTime(12, 0).atZone(zone).toEpochSecond()
+        assertEquals(listOf(25, 8, 31, 93, 13), Range.entries.map { chartEdges(it, true, noon, zone, 1).size })
+        for (r in Range.entries) for (bars in listOf(true, false)) chartDays(r, 1, day0).let { (a, b) ->
+            val l = chartEdges(r, bars, noon, zone, 1)
+            assertEquals(a.atStartOfDay(zone).toEpochSecond() to b.atStartOfDay(zone).toEpochSecond(), l.first() to l.last())
+            assertEquals(l.sorted().distinct(), l)
+        }
         // linia: pojedynczy brak nie przerywa, dluzszy tak
         assertEquals(listOf(1.0, 2.0, 3.0, null), avgPerSlot(listOf(Sample(10, 1.0), Sample(250, 2.0), Sample(260, 4.0)), e) { it.value })
         assertEquals(listOf(1.0, null, null, 4.0), avgPerSlot(listOf(Sample(10, 1.0), Sample(350, 4.0)), e) { it.value })
@@ -79,7 +96,7 @@ class HistoriaTest {
         assertEquals(listOf("0,5", "0,25", "-10"), listOf(tickText(0.5, 0.5), tickText(0.25, 0.25), tickText(-10.0, 5.0)))
         for ((a, b) in listOf(0.0 to 0.0, -3.0 to -3.0, 0.0 to 123456.0)) assertEquals(true, chartTicks(a, b, a == 0.0).let { it.size in 2..7 && it.first() <= a && it.last() >= b })
         val l = java.time.LocalDateTime.of(2026, 12, 21, 18, 42)
-        assertEquals(listOf("dziś 18:00–19:00", "wczoraj 19:00–20:00"), listOf(23, 0).map { slotText(day[it], day[it + 1], Period.DAY, true, l, zone) })
+        assertEquals(listOf("dziś 18:00–19:00", "wczoraj 19:00–20:00"), listOf(23, 0).map { slotText(day[it], day[it + 1], Range.DAY, true, l, zone) })
         val c = viewsOf(listOf(SuplaChannel(1, 420, true, thermoId = 2), SuplaChannel(2, 45, true), SuplaChannel(3, 130, true, meterId = 4), SuplaChannel(4, 310, true), SuplaChannel(5, 140, true), SuplaChannel(6, 350, true)), emptySet())
         assertEquals(listOf(2, 2, 4, 4, null, null), c.map { it.chart?.id })
     }

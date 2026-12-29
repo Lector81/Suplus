@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,18 +42,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lector81.suplus.ChartData
 import io.github.lector81.suplus.core.ChannelView
+import io.github.lector81.suplus.core.ChartKey
 import io.github.lector81.suplus.core.CounterRef
-import io.github.lector81.suplus.core.Period
+import io.github.lector81.suplus.core.Range
 import io.github.lector81.suplus.core.Series
 import io.github.lector81.suplus.core.chartTicks
 import io.github.lector81.suplus.core.chartUnit
 import io.github.lector81.suplus.core.chartValue
 import io.github.lector81.suplus.core.dayShort
+import io.github.lector81.suplus.core.monthShort
+import io.github.lector81.suplus.core.rangeText
 import io.github.lector81.suplus.core.seriesOf
 import io.github.lector81.suplus.core.slotText
 import io.github.lector81.suplus.core.tickText
@@ -63,65 +68,76 @@ import kotlin.math.abs
 
 /** Wykres z historii SUPLA Cloud: zuzycie w slupkach, temperatura i wilgotnosc jako linia. */
 @Composable
-internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Actions, back: () -> Unit) {
-    var period by remember { mutableStateOf(Period.DAY) }
+internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Actions, close: () -> Unit) {
+    var range by remember { mutableStateOf(Range.DAY) }
+    var back by remember { mutableStateOf(0) }               // o ile okresow wstecz
+    val key = ChartKey(ref.id, range, back)
     val kinds = seriesOf(ref.func)
     var kind by remember { mutableStateOf(kinds[0]) }
-    DisposableEffect(ref.id, period) {
-        actions.chart(ref to period)
+    DisposableEffect(key) {
+        actions.chart(ref to key)
         onDispose { actions.chart(null) }
     }
     var phase by remember { mutableStateOf(0) }              // 0 = razem
-    val all = ui.charts[ref.id to period]
+    val all = ui.charts[key]
     val data = if (phase == 0) all else all?.copy(lines = all.phases[phase].orEmpty())
     val values = data?.lines?.get(kind)
     val given = data?.lines?.get(Series.GIVEN)
-    var chosen by remember(period, kind, phase, all?.edges) { mutableStateOf<Int?>(null) }
+    var chosen by remember(key, kind, phase, all?.edges) { mutableStateOf<Int?>(null) }
     Column(
-        Modifier.width(1120.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.padding(vertical = 16.dp).width(1120.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Txt(v.name, T.s24, lines = 1)
-                val per = if (kind != Series.USE) "" else if (period == Period.DAY) " na godzinę" else " na dzień"
+                val per = if (kind != Series.USE) "" else if (range == Range.DAY) " na godzinę" else if (range == Range.YEAR) " na miesiąc" else " na dzień"
                 Txt((if (given != null) "Energia" else kind.title) + per + chartUnit(ref, kind).let { if (it.isEmpty()) "" else " · $it" }, T.s16, C.Mut, lines = 1)
             }
+            for (r in Range.entries) Choice(r.title, r == range, 92) { range = r; back = 0 }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn({ back++ }, Modifier.size(56.dp, 48.dp), icon = Icons.Left, label = "wcześniejszy okres", enabled = back < 400, pad = PaddingValues(0.dp))
+            Txt(rangeText(range, back, ui.now.toLocalDate()), T.s20, modifier = Modifier.width(200.dp), lines = 1, align = TextAlign.Center)
+            Btn({ back-- }, Modifier.size(56.dp, 48.dp), icon = Icons.Right, label = "późniejszy okres", enabled = back > 0, pad = PaddingValues(0.dp))
+            Box(Modifier.weight(1f))
             if (given != null) for ((color, name) in listOf(C.Green to "Pobrana", C.Blue to "Oddana")) {
                 Box(Modifier.size(14.dp).background(color, RoundedCornerShape(4.dp)))
                 Txt(name, T.s16, lines = 1)
-                Box(Modifier.width(8.dp))
+                Box(Modifier.width(4.dp))
             }
-            for ((p, name) in listOf(Period.DAY to "24 h", Period.WEEK to "7 dni", Period.MONTH to "30 dni")) Choice(name, p == period) { period = p }
+            if (kinds.size > 1) for (k in kinds) Choice(k.title, k == kind, 150) { kind = k }
+            if (all?.phases.orEmpty().isNotEmpty() || phase != 0) {
+                Choice("Razem", phase == 0, 92) { phase = 0 }
+                for (n in 1..3) if (phase == n || n in all?.phases.orEmpty()) Choice("L$n", phase == n, 64) { phase = n }
+            }
         }
-        if (kinds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (k in kinds) Choice(k.title, k == kind) { kind = k } }
-        if (all?.phases.orEmpty().isNotEmpty() || phase != 0) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Choice("Razem", phase == 0) { phase = 0 }
-            for (n in 1..3) if (phase == n || n in all?.phases.orEmpty()) Choice("L$n", phase == n) { phase = n }
-        }
-        Box(Modifier.fillMaxWidth().height(380.dp), contentAlignment = Alignment.Center) {
-            if (values != null && values.any { it != null }) Plot(ref, kind, period, data, values, given, ui.now, chosen) { chosen = it }
+        // na niskim ekranie maleje tylko wykres, zeby przyciski i podpisy zostaly widoczne
+        Box(Modifier.weight(1f, fill = false).fillMaxWidth().height(380.dp), contentAlignment = Alignment.Center) {
+            if (values != null && values.any { it != null }) Plot(ref, kind, range, data, values, given, ui.now, chosen) { chosen = it }
             else Txt(
                 data?.error?.ifEmpty { null } ?: if (data == null) "Pobieram historię z SUPLA Cloud..." else "Brak zapisów z tego okresu w SUPLA Cloud.",
                 T.s20, if (data?.error.isNullOrEmpty()) C.Mut else C.Orange,
             )
         }
-        Txt(if (values == null || data == null) " " else readout(ref, kind, period, data, values, ui.now, chosen), T.s20, lines = 2)
-        Txt(
-            if (values != null && !data?.error.isNullOrEmpty()) data!!.error + " Wykres może być nieaktualny."
-            else "Dotknij wykresu, aby zobaczyć wartość. Historię zapisuje SUPLA Cloud co 10 minut.",
-            T.s16, if (values != null && !data?.error.isNullOrEmpty()) C.Orange else C.Mut, lines = 1,
-        )
-        Btn(back, Modifier.fillMaxWidth().height(56.dp), "Wróć", style = T.s24, bg = C.Acc, fg = C.OnAcc)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt(if (values == null || data == null) " " else readout(ref, kind, range, data, values, ui.now, chosen), T.s20, lines = 2)
+            Txt(
+                if (values != null && !data?.error.isNullOrEmpty()) data!!.error + " Wykres może być nieaktualny."
+                else "Dotknij wykresu, aby zobaczyć wartość. Historię zapisuje SUPLA Cloud co 10 minut.",
+                T.s16, if (values != null && !data?.error.isNullOrEmpty()) C.Orange else C.Mut, lines = 1,
+            )
+        }
+        Btn(close, Modifier.fillMaxWidth().height(52.dp), "Wróć", style = T.s24, bg = C.Acc, fg = C.OnAcc)
     }
 }
 
 @Composable
-private fun Choice(text: String, on: Boolean, click: () -> Unit) =
-    Btn(click, Modifier.size(if (text.length > 7) 170.dp else 110.dp, 48.dp), text, style = T.s16, bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg)
+private fun Choice(text: String, on: Boolean, width: Int, click: () -> Unit) =
+    Btn(click, Modifier.size(width.dp, 48.dp), text, style = T.s16, pad = PaddingValues(horizontal = 4.dp), bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg)
 
 /** Wybrany punkt albo podsumowanie calego okresu. */
-private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, values: List<Double?>, now: LocalDateTime, chosen: Int?): String {
+private fun readout(ref: CounterRef, kind: Series, p: Range, d: ChartData, values: List<Double?>, now: LocalDateTime, chosen: Int?): String {
     val bars = kind == Series.USE
     fun at(i: Int) = slotText(d.edges[i], d.edges[i + 1], p, bars, now, ZoneId.systemDefault())
     fun text(x: Double) = chartValue(ref, kind, x)
@@ -129,7 +145,7 @@ private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, valu
     if (given != null) {
         if (chosen != null && chosen in values.indices) return at(chosen) + ": " + if (values[chosen] == null && given[chosen] == null) "brak zapisu" else "pobrana ${text(values[chosen] ?: 0.0)}, oddana ${text(given[chosen] ?: 0.0)}"
         fun top(l: List<Double?>) = l.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }?.let { "${text(it.value!!)}, ${at(it.index)}" } ?: "--"
-        return "Najwięcej pobrana: ${top(values)} · oddana: ${top(given)}"
+        return "Razem pobrana: ${text(values.sumOf { it ?: 0.0 })}, najwięcej ${top(values)}\nRazem oddana: ${text(given.sumOf { it ?: 0.0 })}, najwięcej ${top(given)}"
     }
     if (chosen != null && chosen in values.indices) return at(chosen) + ": " + (values[chosen]?.let(::text) ?: "brak zapisu")
     val known = values.withIndex().filter { it.value != null }
@@ -137,12 +153,12 @@ private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, valu
     val max = known.maxBy { it.value!! }
     val min = known.minBy { it.value!! }
     val avg = known.sumOf { it.value!! } / known.size
-    return if (bars) "Średnio: ${text(avg)} · Najwięcej: ${text(max.value!!)}, ${at(max.index)}"
+    return if (bars) "Razem: ${text(known.sumOf { it.value!! })} · Średnio: ${text(avg)} · Najwięcej: ${text(max.value!!)}, ${at(max.index)}"
     else "Od ${text(min.value!!)}, ${at(min.index)}, do ${text(max.value!!)}, ${at(max.index)} · Średnio: ${text(avg)}"
 }
 
 @Composable
-private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values: List<Double?>, given: List<Double?>?, now: LocalDateTime, chosen: Int?, choose: (Int?) -> Unit) {
+private fun Plot(ref: CounterRef, kind: Series, p: Range, d: ChartData, values: List<Double?>, given: List<Double?>?, now: LocalDateTime, chosen: Int?, choose: (Int?) -> Unit) {
     val bars = kind == Series.USE
     val color = when (kind) { Series.USE -> C.Green; Series.GIVEN -> C.Blue; Series.TEMP -> C.Heat; Series.HUM -> C.Blue; Series.VALUE -> C.Yellow }
     val known = values.filterNotNull()
@@ -188,13 +204,14 @@ private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values:
             val l = measurer.measure(tickText(if (bars) abs(t) else t, step), style, maxLines = 1)
             drawText(l, topLeft = Offset(left - 10.dp.toPx() - l.size.width, y(t) - l.size.height / 2))
         }
-        // godziny co 3, dni pod kazdym slupkiem, a przy miesiacu co kilka dni
+        // godziny co 3, dni i miesiace pod kazdym slupkiem, a gdy brakuje miejsca, co kilka
         var free = 0f
         for (i in 0 until n) {
             val t = Instant.ofEpochSecond(d.edges[i]).atZone(ZoneId.systemDefault()).toLocalDateTime()
             val text = when {
-                p == Period.DAY -> if (t.minute == 0 && t.hour % 3 == 0) "${t.hour}:00" else null
-                bars || t.hour < (d.edges[1] - d.edges[0]) / 3600 -> if (p == Period.WEEK) dayShort(t) else "${t.dayOfMonth}.${"%02d".format(t.monthValue)}"
+                p == Range.DAY -> if (t.minute == 0 && t.hour % 3 == 0) "${t.hour}:00" else null
+                p == Range.YEAR -> if (bars || t.dayOfMonth == 1) monthShort(t) else null
+                bars || t.hour < (d.edges[1] - d.edges[0]) / 3600 -> if (p == Range.WEEK) dayShort(t) else "${t.dayOfMonth}.${"%02d".format(t.monthValue)}"
                 else -> null
             } ?: continue
             val l = measurer.measure(text, style, maxLines = 1)

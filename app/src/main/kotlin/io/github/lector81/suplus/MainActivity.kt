@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
             PanelScreen(
                 UiState(
-                    settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
+                    mic = panel.mic, settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
                     voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, charts = charts, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons, share = share, canUndo = canUndo,
@@ -195,7 +195,8 @@ class MainActivity : ComponentActivity() {
         override fun group(op: io.github.lector81.suplus.core.Op, id: Int, param: Int) = panel.group(op, id, param)
         override fun scene(id: Int, run: Boolean) = panel.scene(id, run)
         override fun history(id: Int?) { panel.cloud.watched = id }
-        override fun chart(what: Pair<io.github.lector81.suplus.core.CounterRef, io.github.lector81.suplus.core.Period>?) { panel.cloud.viewed = what }
+        override fun chart(what: Pair<io.github.lector81.suplus.core.CounterRef, io.github.lector81.suplus.core.ChartKey>?) { panel.cloud.viewed = what }
+        override fun watchMic(on: Boolean) = panel.watchMic(on)
         override fun readNotices() = panel.readNotices()
         override fun clearNotices() = panel.clearNotices()
         override fun testNotice(kind: Int) = panel.testNotice(kind)

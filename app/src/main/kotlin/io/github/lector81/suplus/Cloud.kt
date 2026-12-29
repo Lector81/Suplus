@@ -6,11 +6,14 @@ import android.util.Base64
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lector81.suplus.core.ChartKey
+import io.github.lector81.suplus.core.Range
 import io.github.lector81.suplus.core.Sample
 import io.github.lector81.suplus.core.Series
 import io.github.lector81.suplus.core.avgPerSlot
 import io.github.lector81.suplus.core.chartEdges
 import io.github.lector81.suplus.core.seriesOf
+import io.github.lector81.suplus.core.usePerMark
 import io.github.lector81.suplus.core.usePerSlot
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.CloudToken
@@ -81,11 +84,12 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
     private var iconJob: Job? = null
     private var iconAt = NEVER
     private val refused = HashSet<Int>()                     // ikony, ktorych Cloud nie oddal
-    private val chartState = MutableStateFlow<Map<Pair<Int, Period>, ChartData>>(emptyMap())
-    val charts: StateFlow<Map<Pair<Int, Period>, ChartData>> get() = chartState
+    private val chartState = MutableStateFlow<Map<ChartKey, ChartData>>(emptyMap())
+    val charts: StateFlow<Map<ChartKey, ChartData>> get() = chartState
     private var chartJob: Job? = null
+    private var chartFor: ChartKey? = null
     /** Wykres, ktory jest teraz na ekranie. */
-    var viewed: Pair<CounterRef, Period>? = null
+    var viewed: Pair<CounterRef, ChartKey>? = null
     /** Licznik z otwartego okna: odswiezany od razu. */
     var watched: Int? = null
 
@@ -119,9 +123,14 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
             if (next != null) job = scope.launch { load(next) }
         }
         val v = viewed
+        if (chartJob?.isActive == true && chartFor != v?.second) chartJob?.cancel()     // uzytkownik przeszedl juz dalej
         if (v != null && chartJob?.isActive != true) {
-            val old = chartState.value[v.first.id to v.second]
-            if (old == null || now - old.at > if (old.error.isNotEmpty()) 30_000 else REFRESH) chartJob = scope.launch { loadChart(v.first, v.second) }
+            val old = chartState.value[v.second]
+            // zamkniety okres juz sie nie zmieni
+            if (old == null || now - old.at > if (old.error.isNotEmpty()) 30_000 else if (v.second.back > 0 || v.second.range == Range.YEAR) 3600_000 else REFRESH) {
+                chartFor = v.second
+                chartJob = scope.launch { loadChart(v.first, v.second) }
+            }
         }
         val missing = iconIds - iconState.value.keys - refused
         if (missing.isNotEmpty() && iconJob?.isActive != true && now - iconAt > (if (iconAt == NEVER) 0 else 30_000)) {
@@ -151,31 +160,56 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
     }
 
     /** Oddana tylko wtedy, gdy cos oddano: bez fotowoltaiki wykres zostaje zwykly. */
-    private fun energy(all: List<Sample>, edges: List<Long>, taken: (Sample) -> Double?, given: (Sample) -> Double?): Map<Series, List<Double?>> {
-        val back = usePerSlot(all.map { Sample(it.at, given(it)) }, edges)
-        return mapOf(Series.USE to usePerSlot(all.map { Sample(it.at, taken(it)) }, edges)) + if (back.any { (it ?: 0.0) >= 0.005 }) mapOf(Series.GIVEN to back) else emptyMap()
+    private fun energy(slots: ((Sample) -> Double?) -> List<Double?>, taken: (Sample) -> Double?, given: (Sample) -> Double?): Map<Series, List<Double?>> {
+        val back = slots(given)
+        return mapOf(Series.USE to slots(taken)) + if (back.any { (it ?: 0.0) >= 0.005 }) mapOf(Series.GIVEN to back) else emptyMap()
     }
 
-    private suspend fun loadChart(r: CounterRef, p: Period) {
-        val key = r.id to p
+    /** Wszystkie zapisy od [from] do [to], stronami. */
+    private suspend fun samples(r: CounterRef, from: Long, to: Long, pages: Int): List<Sample> {
+        val all = ArrayList<Sample>()
+        var after = from
+        for (page in 1..pages) {
+            val text = get("/api/3/channels/${r.id}/measurement-logs?order=ASC&limit=$PAGE&afterTimestamp=$after&beforeTimestamp=$to")
+            val rows = withContext(Dispatchers.Default) { JSONArray(text).let { a -> (0 until a.length()).mapNotNull { parseSample(r.func, a.getJSONObject(it)) } to a.length() } }
+            all += rows.first
+            if (rows.second < PAGE || rows.first.isEmpty()) break
+            after = rows.first.last().at
+        }
+        return all
+    }
+
+    private suspend fun one(r: CounterRef, query: String): Sample? =
+        JSONArray(get("/api/3/channels/${r.id}/measurement-logs?limit=1&$query")).let { a -> if (a.length() == 0) null else parseSample(r.func, a.getJSONObject(0)) }
+
+    /** Ostatni zapis przed kazda granica; przed poczatkiem historii pierwszy zapis w ogole. */
+    private suspend fun marks(r: CounterRef, edges: List<Long>): List<Sample?> {
+        val list = edges.map { e -> one(r, "order=DESC&beforeTimestamp=$e") }
+        val i = list.indexOfLast { it == null }
+        if (i < 0 || i == list.size - 1) return list
+        return list.toMutableList().also { it[i] = one(r, "order=ASC") }
+    }
+
+    private suspend fun loadChart(r: CounterRef, key: ChartKey) {
         val kinds = seriesOf(r.func)
         val bars = kinds[0] == Series.USE
-        val edges = chartEdges(p, bars, System.currentTimeMillis() / 1000, ZoneId.systemDefault())
+        val now = System.currentTimeMillis() / 1000
+        val edges = chartEdges(key.range, bars, now, ZoneId.systemDefault(), key.back)
         val result = try {
-            val all = ArrayList<Sample>()
-            var after = edges.first() - if (bars) 2 * 3600 else 0    // stan licznika sprzed pierwszego slupka
-            for (page in 1..3) {
-                val text = get("/api/3/channels/${r.id}/measurement-logs?order=ASC&limit=$PAGE&afterTimestamp=$after")
-                val rows = withContext(Dispatchers.Default) { JSONArray(text).let { a -> (0 until a.length()).mapNotNull { parseSample(r.func, a.getJSONObject(it)) } to a.length() } }
-                all += rows.first
-                if (rows.second < PAGE || rows.first.isEmpty()) break
-                after = rows.first.last().at
+            val slots: ((Sample) -> Double?) -> List<Double?>
+            if (bars && key.range == Range.YEAR) {
+                val m = marks(r, edges)
+                slots = { pick -> usePerMark(m, edges, pick) }
+            } else {
+                // stan licznika sprzed pierwszego slupka
+                val all = samples(r, edges.first() - if (bars) 2 * 3600 else 1, edges.last(), if (key.range == Range.YEAR) 12 else 4)
+                slots = { pick -> if (bars) usePerSlot(all.map { Sample(it.at, pick(it)) }, edges) else avgPerSlot(all, edges, pick) }
             }
             val lines = withContext(Dispatchers.Default) {
-                if (bars) energy(all, edges, { it.value }, { it.given }) else kinds.associateWith { k -> avgPerSlot(all, edges) { if (k == Series.HUM) it.hum else it.value } }
+                if (bars) energy(slots, { it.value }, { it.given }) else kinds.associateWith { k -> slots { if (k == Series.HUM) it.hum else it.value } }
             }
             val phases = withContext(Dispatchers.Default) {
-                (1..3).associateWith { n -> energy(all, edges, { it.phases.getOrNull(n - 1)?.first }, { it.phases.getOrNull(n - 1)?.second }) }.filterValues { l -> l.values.any { v -> v.any { (it ?: 0.0) > 0 } } }
+                if (!bars) emptyMap() else (1..3).associateWith { n -> energy(slots, { it.phases.getOrNull(n - 1)?.first }, { it.phases.getOrNull(n - 1)?.second }) }.filterValues { l -> l.values.any { v -> v.any { (it ?: 0.0) > 0 } } }
             }
             ChartData(edges, lines, if (phases.size > 1) phases else emptyMap(), SystemClock.elapsedRealtime())
         } catch (e: IOException) {
