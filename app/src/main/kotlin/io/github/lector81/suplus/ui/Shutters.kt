@@ -68,9 +68,9 @@ internal fun rememberPosition(level: Int?): Position {
 }
 
 @Composable
-internal fun ShutterButtons(v: ChannelView, actions: Actions) {
+internal fun ShutterButtons(v: ChannelView, actions: Actions, wide: Int = 44) {
     for ((icon, op, label) in listOf(Triple(Icons.Up, Op.A, "podnieś"), Triple(Icons.Stop, Op.STOP, "stop"), Triple(Icons.Down, Op.B, "opuść")))
-        Btn({ actions.send(op, v.id) }, Modifier.size(44.dp), icon = icon, label = "$label: ${v.name}", enabled = v.online, pad = PaddingValues(0.dp))
+        Btn({ actions.send(op, v.id) }, Modifier.size(wide.dp, 44.dp), icon = icon, label = "$label: ${v.name}", enabled = v.online, pad = PaddingValues(0.dp))
 }
 
 /** Roleta jako okno, w ktorym przesuwa sie jej dolna krawedz. */

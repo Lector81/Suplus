@@ -124,7 +124,7 @@ internal fun NoticeBox(ui: UiState, seen: Long, actions: Actions, all: () -> Uni
             if (list.isNotEmpty()) Btn({ actions.change { it.copy(noticesCleared = list.first().at) } }, Modifier.height(44.dp), "Wyczyść listę", style = T.s16)
         }
         if (list.isEmpty() && ui.notices.isNotEmpty()) Txt("Lista jest pusta. Wcześniejsze powiadomienia znajdziesz w całej historii.", T.s20, C.Mut)
-        if (ui.notices.isEmpty()) Txt("Nie ma jeszcze żadnych powiadomień. W Panel → Kanały wybierzesz, o czym panel ma powiadamiać.", T.s20, C.Mut)
+        if (ui.notices.isEmpty()) Txt("Nie ma jeszcze żadnych powiadomień. W Panel → Wygląd → Kanały wybierzesz, o czym panel ma powiadamiać.", T.s20, C.Mut)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list) { NoticeRow(it, ui.now, it.at > seen) }
         }

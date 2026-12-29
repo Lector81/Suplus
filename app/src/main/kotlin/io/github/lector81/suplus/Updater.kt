@@ -146,13 +146,8 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
                 404 -> throw IOException("Brak publicznych wydań na GitHubie.")
                 else -> throw IOException("GitHub odpowiedział kodem $code.")
             }
-            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val assets = o.getJSONArray("assets")
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.getString("name") == BuildConfig.PLIK) return Release(o.getString("tag_name").removePrefix("v"), a.getString("browser_download_url"))
-            }
-            return null
+            val text = c.inputStream.bufferedReader().use { it.readText() }
+            return assetOf(JSONObject(text))?.let { (v, url) -> Release(v, url) }
         } finally {
             c.disconnect()
         }
@@ -184,6 +179,16 @@ class Updater(private val context: Context, private val store: SettingsStore, pr
             c.disconnect()
         }
     }
+}
+
+/** Numer i adres pliku tej odmiany aplikacji albo null, gdy wydanie go nie ma. */
+internal fun assetOf(o: JSONObject, file: String = BuildConfig.PLIK): Pair<String, String>? {
+    val assets = o.getJSONArray("assets")
+    for (i in 0 until assets.length()) {
+        val a = assets.getJSONObject(i)
+        if (a.getString("name") == file) return o.getString("tag_name").removePrefix("v") to a.getString("browser_download_url")
+    }
+    return null
 }
 
 class InstallReceiver : BroadcastReceiver() {

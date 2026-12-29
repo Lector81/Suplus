@@ -156,7 +156,7 @@ internal fun AskChoice(asks: Asks, subject: Int, id: Int, type: Ask, actions: Ac
     }
     Txt(
         when (own) {
-            null -> "Teraz: dotyk ${asksText(asks.touch(type))}, głos ${asksText(asks.voice(type))}. Zmienisz to w Panel → Potwierdzenia."
+            null -> "Teraz: dotyk ${asksText(asks.touch(type))}, głos ${asksText(asks.voice(type))}. Zmienisz to w Panel → Sterowanie."
             true -> "Pyta przed każdym poleceniem, dotykiem i głosem."
             false -> "Wykonuje od razu, dotykiem i głosem." + if (type == Ask.VALVE || type == Ask.GROUP_RISKY) " Po zalaniu i przy niepewnym stanie panel i tak zapyta." else ""
         },

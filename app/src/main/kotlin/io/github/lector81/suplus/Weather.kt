@@ -4,6 +4,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -147,7 +148,11 @@ class WeatherSource(private val store: SettingsStore, private val scope: Corouti
         search = scope.launch {
             found.value = try {
                 val url = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=pl&name=" + URLEncoder.encode(q, "UTF-8")
-                val list = withContext(Dispatchers.IO) { parseCities(load(url)) }
+                var list = try { withContext(Dispatchers.IO) { parseCities(load(url)) } } catch (e: IOException) { emptyList() }
+                if (list.isEmpty()) {                        // serwis czasem nie odpowiada za pierwszym razem
+                    delay(800)
+                    list = withContext(Dispatchers.IO) { parseCities(load(url)) }
+                }
                 if (list.isEmpty()) CitySearch.Failed("Nie znaleziono miasta „$q”.") else CitySearch.Found(list)
             } catch (e: IOException) {
                 CitySearch.Failed("Nie udało się połączyć z serwisem pogodowym.")

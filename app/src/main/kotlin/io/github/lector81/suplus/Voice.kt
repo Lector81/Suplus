@@ -15,7 +15,8 @@ import io.github.lector81.suplus.core.VoiceReply
 sealed interface VoiceState {
     data object Off : VoiceState
     data class Listening(val text: String = "") : VoiceState
-    data class Reply(val heard: String, val reply: VoiceReply) : VoiceState
+    /** listening = panel czeka na odpowiedz takze glosem. */
+    data class Reply(val heard: String, val reply: VoiceReply, val listening: Boolean = false) : VoiceState
 }
 
 /** Zamienia mowe na tekst usluga rozpoznawania z tabletu (zwykle Google). Slucha tylko po dotknieciu mikrofonu. Wolac na glownym watku. */

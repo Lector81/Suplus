@@ -12,9 +12,18 @@ class ProbaReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val wav = intent.getStringExtra("wav")
         if (wav != null) return proba(context, wav)
+        if (intent.hasExtra("nasluch")) return nasluch(context.applicationContext)
         runCatching { (context.applicationContext as SuplusApp).panel.updater.commit(File(context.filesDir, "nowa.apk")) }
             .onFailure { Log.e("Suplus", "proba", it) }
     }
+
+    /** Nasluch w osobnym procesie: skrypt go ubija i sprawdza, czy panel zostal. */
+    private fun nasluch(app: Context) {
+        val w = RemoteWake(app, { Log.i("Suplus", "NASLUCH haslo") }, { Log.i("Suplus", "NASLUCH blad $it") }, { Log.i("Suplus", "NASLUCH padl: $it") })
+        w.start()
+        keep = w
+    }
+    private companion object { var keep: Wake? = null }
 
     /** Podaje wykrywaczowi hasla nagranie zamiast mikrofonu i zapisuje wynik w logu. */
     private fun proba(context: Context, name: String) = thread {

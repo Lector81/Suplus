@@ -22,6 +22,8 @@ object P {
     const val VALUE_UPDATE = 170
     const val VALUE_UPDATE_B = 171
     const val GET_NEXT = 180
+    const val OAUTH_REQUEST = 340
+    const val OAUTH_RESULT = 350
     const val CHANNEL_PACK_D = 362
     const val CHANNEL_PACK_E = 363
     const val GROUP_PACK = 380
@@ -53,6 +55,7 @@ object P {
     const val EXTENDED_PACK_MAX = 5
     const val CHANNEL_STATE = 50                             // TDSC_ChannelState
     const val UNIT = 15
+    const val OAUTH_TOKEN = 256
     const val EV_IMPULSE_COUNTER = 20
     const val EV_ELECTRICITY_METER_V3 = 14
     const val METER_HEAD = 144                               // TElectricityMeter_ExtendedValue_V3 bez listy pomiarow

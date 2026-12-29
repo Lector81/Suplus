@@ -1,5 +1,21 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.ItemKind
+import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.BoxItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import java.time.ZoneId
+import java.time.LocalDateTime
+import java.time.Instant
+import io.github.lector81.suplus.core.funcName
+import io.github.lector81.suplus.core.amountText
+import io.github.lector81.suplus.core.awayText
+import io.github.lector81.suplus.core.Period
+import io.github.lector81.suplus.core.CounterRef
+import io.github.lector81.suplus.Usage
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,7 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Gate
 import io.github.lector81.suplus.core.GateLook
@@ -93,7 +108,6 @@ internal fun PartIcon(p: Part, size: Int = 20) {
 /** Dotkniecie nazwy otwiera szczegoly, a przytrzymanie takze ustawienia kanalu, ktorym mozna sterowac. Pilot trafia w same ikony. */
 internal fun Modifier.opens(v: ChannelView, open: (Int) -> Unit): Modifier {
     val parts = v.parts.isNotEmpty()
-    if (!parts && v.kind == Kind.READONLY) return this
     return pointerInput(v.id, parts) { detectTapGestures(onLongPress = { open(v.id) }, onTap = { if (parts) open(v.id) }) }
 }
 
@@ -153,31 +167,40 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
     }
 }
 
-/** Okno po przytrzymaniu: wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
+/** Okno po przytrzymaniu: stan i historia, wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun PartsBox(v: ChannelView, asks: Asks, looks: Map<Int, GateLook>, actions: Asking, close: () -> Unit) = Shade(close) {
+internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) = Shade(close) {
+    val s = ui.settings
+    var moving by remember { mutableStateOf(false) }
+    if (moving) {
+        val own = ownPage(ui, v)
+        return@Shade TargetBox(ui, pagesOf(ui).filter { s.pickAny || it.main || it == own }, v, page?.takeIf { p -> Boxes.has(boxesOf(ui, p), BoxItem(ItemKind.CHANNEL, v.id)) }, actions, close)
+    }
+    DisposableEffect(v.id) {
+        if (v.meterRef != null) actions.history(v.id)
+        onDispose { actions.history(null) }
+    }
     Column(
-        Modifier.width(640.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        Modifier.padding(vertical = 20.dp).width(720.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Txt(v.name, T.s24, lines = 2)
+        Column {
+            Txt(v.name, T.s24, lines = 2)
+            Txt(listOfNotNull(funcName(v.func), v.room?.name).joinToString(" · "), T.s16, C.Mut, lines = 1)
+        }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (v.kind == Kind.GATE || v.kind == Kind.LOCK) Value("Stan", v.state.ifEmpty { "Bez czujnika położenia" })
-        if (v.counter != null || v.parts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (v.counter != null) {
-                val m = v.meter
-                Value("Stan licznika", v.counter.orEmpty())
+            if (v.kind == Kind.GATE || v.kind == Kind.LOCK) Value("Stan", v.state.ifEmpty { "Bez czujnika położenia" })
+            else if (v.kind == Kind.READONLY && v.meterRef == null) Value(if (v.online) "Stan" else "Offline", if (v.online) v.state.ifEmpty { "--" } else v.old?.let { "ostatnio ${it.state}" } ?: "--")
+            val m = v.meter
+            if (v.meterRef == null || v.kind == Kind.SWITCH && v.counter == null) Unit else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 m?.power?.let { Value("Moc", powerText(it)) }
                 val one = m?.phases?.singleOrNull()
                 if (one != null) {
                     one.volts?.let { Value("Napięcie", fmt("%.0f V", it)) }
                     one.amps?.let { Value("Natężenie", fmt("%.2f A", it)) }
                 } else for (p in m?.phases ?: emptyList()) Value("Faza L${p.number}", phaseText(p, true))
-                val given = m?.given
-                if (given != null && given > 0) {
-                    m.taken?.let { Value("Energia pobrana", fmt("%.2f kWh", it)) }
-                    Value("Energia oddana", fmt("%.2f kWh", given))
-                }
+                m?.given?.takeIf { it > 0 }?.let { Value("Energia oddana", fmt("%.2f kWh", it)) }
+                History(v, v.meterRef!!, ui.usage[v.meterRef!!.id], s.periods[v.id] ?: Period.TOTAL, ui.now, actions)
             }
             for (p in v.parts) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 PartIcon(p, 24)
@@ -188,14 +211,62 @@ internal fun PartsBox(v: ChannelView, asks: Asks, looks: Map<Int, GateLook>, act
                 BatteryIcon(p.battery, percent = true)
                 Txt(p.state.ifEmpty { "--" }, T.s20, if (p.active) partColor(p) else if (p.online && p.temp != null) C.Fg else C.Mut, lines = 1)
             }
+            // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
+            if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
+            if (v.kind != Kind.READONLY) askOf(v.func)?.let { AskChoice(s.asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
+            if (v.kind == Kind.GATE && v.id !in s.cloudIcons) LookChoice(v, s.gateLooks[v.id], actions)
+            if (v.kind != Kind.SHUTTER && v.kind != Kind.HVAC) IconChoice(v, ui, actions)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Txt("Ustawienia kanału", T.s20)
+                ChannelSwitches(v, ui, actions)
+                // z karty przenosimy na jej boksy i na Dom; na pozostale karty dopiero po wlaczeniu „Dowolne”
+                if (!v.child && page != null && !s.layoutLock) Btn({ moving = true }, Modifier.fillMaxWidth().height(52.dp), "Przenieś do boksu...")
+            }
         }
-        askOf(v.func)?.let { AskChoice(asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
-        if (v.kind == Kind.GATE) LookChoice(v, looks[v.id], actions)
-        // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
-        if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
-        }
-        Btn(close, Modifier.fillMaxWidth().height(60.dp), "Gotowe", style = T.s24)
+        Btn(close, Modifier.fillMaxWidth().height(56.dp), "Gotowe", style = T.s24, bg = C.Acc, fg = C.OnAcc)
     }
+}
+
+/** Stan licznika i zuzycie z historii SUPLA Cloud. Wybrany wiersz widac na kafelku. */
+@Composable
+private fun History(v: ChannelView, ref: CounterRef, u: Usage?, chosen: Period, now: LocalDateTime, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Txt("Zużycie · zaznaczone widać na kafelku", T.s16, C.Mut)
+    val total = if (v.kind == Kind.SWITCH) v.counter else v.state.ifEmpty { null }
+    for (p in Period.entries) {
+        val span = u?.spans?.get(p)
+        val on = p == chosen
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            Modifier.fillMaxWidth().ring(shape).clip(shape).background(if (on) C.Acc else C.Btn)
+                .clickable(role = Role.RadioButton) { actions.change { it.copy(periods = if (p == Period.TOTAL) it.periods - v.id else it.periods + (v.id to p)) } }.height(48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val fg = if (on) C.OnAcc else C.Fg
+            Txt(p.title, T.s20, fg, lines = 1)
+            Txt(span?.since?.let { "od ${awayText(LocalDateTime.ofInstant(Instant.ofEpochSecond(it), ZoneId.systemDefault()), now)}" }.orEmpty(), T.s16, if (on) C.OnAcc else C.Mut, Modifier.weight(1f), lines = 1)
+            Txt(if (p == Period.TOTAL) total ?: "--" else span?.value?.let { amountText(ref, it) } ?: if (u == null || u.loading && u.spans.isEmpty()) "..." else "--", T.s20, fg, lines = 1)
+        }
+    }
+    Txt(u?.error?.ifEmpty { null } ?: "Historię zapisuje SUPLA Cloud co 10 minut.", T.s16, if (u?.error.isNullOrEmpty()) C.Mut else C.Orange)
+}
+
+/** Ikona Suplusa albo wlasna, wgrana do SUPLA Cloud. */
+@Composable
+private fun IconChoice(v: ChannelView, ui: UiState, actions: Actions) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val on = v.id in ui.settings.cloudIcons
+    Txt("Ikona", T.s20)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((cloud, name) in listOf(false to "Standardowa Suplus", true to "Z SUPLA Cloud")) Btn(
+            { actions.change { it.copy(cloudIcons = if (cloud) it.cloudIcons + v.id else it.cloudIcons - v.id) } }, Modifier.weight(1f).height(52.dp), name, style = T.s16,
+            bg = if (on == cloud) C.Acc else C.Btn, fg = if (on == cloud) C.OnAcc else C.Fg, enabled = !cloud || v.userIcon != 0 || on,
+        )
+    }
+    Txt(
+        if (v.userIcon == 0) "Ten kanał nie ma w SUPLA Cloud własnej ikony. Wgraj ją tam w ustawieniach kanału, a tu będzie można ją wybrać."
+        else if (on && ui.icons[v.userIcon] == null) "Pobieram ikonę z SUPLA Cloud. Do tego czasu widać standardową."
+        else "Własna ikona zmienia tylko wygląd kafelka. Sterowanie zostaje bez zmian.",
+        T.s16, C.Mut,
+    )
 }
 
 /** Rodzaj bramy na ikonie; sterowania nie zmienia. */

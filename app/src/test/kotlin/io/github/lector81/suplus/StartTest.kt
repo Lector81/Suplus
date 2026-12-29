@@ -59,11 +59,11 @@ class StartTest {
         rule.waitForIdle()
         assertEquals(0.1f, brightness, 0.001f)
 
-        touch(48f, 744f)                                                         // zakladka Panel: pierwszy dotyk tylko rozjasnia
+        touch(48f, 44f)                                                          // logo = ustawienia: pierwszy dotyk tylko rozjasnia
         rule.waitForIdle()
         assertTrue(brightness < 0)
         rule.onNodeWithText("STAN PANELU").assertDoesNotExist()
-        touch(48f, 744f)
+        touch(48f, 44f)
         rule.waitForIdle()
         rule.onNodeWithText("STAN PANELU").assertIsDisplayed()
 

@@ -19,15 +19,15 @@ import kotlin.concurrent.thread
  * Wykrywa haslo "OK Supla" na samym tablecie - dzwiek nie opuszcza urzadzenia i nie jest zapisywany.
  * Model: sherpa-onnx, gigaspeech 3.3M (Apache-2.0). Slucha po angielsku, dlatego assets/haslo/hasla.txt zawiera warianty dobrane do polskiej wymowy.
  */
-class WakeWord(private val assets: AssetManager, private val guard: Guard, private val onHeard: () -> Unit, private val onError: (String) -> Unit) {
+class WakeWord(private val assets: AssetManager, private val guard: Guard, private val onHeard: () -> Unit, private val onError: (String) -> Unit) : Wake {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var turn = 0
     private var worker: Thread? = null
 
-    val running get() = worker != null
+    override val running get() = worker != null
 
     /** Wymaga zgody na mikrofon. Wolac na glownym watku. */
-    fun start() {
+    override fun start() {
         if (worker != null) return
         val my = ++turn
         guard.begin()
@@ -52,7 +52,7 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
     }
 
     /** Oddaje mikrofon (czeka chwile, zeby rozpoznawanie mowy dostalo go wolnego). */
-    fun stop() {
+    override fun stop() {
         turn++
         guard.end()
         val w = worker ?: return

@@ -1,5 +1,11 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.ShareState
+import androidx.compose.ui.geometry.Offset
+import io.github.lector81.suplus.core.withPeriod
+import io.github.lector81.suplus.core.Period
+import io.github.lector81.suplus.Usage
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
@@ -50,6 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
@@ -83,6 +90,7 @@ import io.github.lector81.suplus.core.Room
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.VoiceCommand
+import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.channelsFor
 import io.github.lector81.suplus.core.channelsIn
 import io.github.lector81.suplus.core.fmt
@@ -121,7 +129,16 @@ data class UiState(
     val speech: SpeechStatus = SpeechStatus.NONE,
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
+    val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
+    val share: ShareState = ShareState.Off,
+    val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
+    val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
+    /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu. */
+    fun forTiles(): UiState = if (settings.periods.isEmpty()) this else copy(channels = channels.map { v ->
+        val p = settings.periods[v.id] ?: Period.TOTAL
+        withPeriod(v, p, usage[v.meterRef?.id]?.spans?.get(p))
+    })
     /** Ukryte recznie i te, ktore sa za dlugo offline. */
     val hidden: Set<Int> get() = settings.hidden + hiddenOffline
     val hiddenOffline: Set<Int> get() = hiddenAway(away, settings.hideOffline, settings.watched(channels), now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
@@ -141,6 +158,7 @@ interface Actions {
     fun enableWakeWord()
     fun enableCamera()
     fun runVoice(commands: List<VoiceCommand>)
+    fun pickVoice(r: VoiceReply)                             // pozycja wybrana z listy
     fun checkUpdate()
     fun installUpdate()
     fun withOverlay(f: (Settings) -> Settings)             // zmiana dopiero po zgodzie na wyswietlanie nad innymi aplikacjami
@@ -153,24 +171,28 @@ interface Actions {
     fun hideOffline(ids: Set<Int>)
     fun group(op: Op, id: Int, param: Int = 0)
     fun scene(id: Int, run: Boolean)
+    fun keepLook()                                           // zapamietaj wyglad, zeby dalo sie cofnac nastepna zmiane
+    fun undoLook()
+    fun saveLook(then: () -> Unit)                           // then = po udanym zapisie
+    fun loadLook()
+    fun shareLook(send: Boolean)
+    fun shareCode(code: String)
+    fun closeShare()
+    fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 
 /** Pytanie na srodku ekranu. */
 class Question(
     val title: String, val text: String, val yes: String = "Tak",           // puste yes = wybor tylko z [extra]
-    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val action: () -> Unit,
+    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val first: Boolean = false /* pierwszy wybor zielony */, val action: () -> Unit,
 )
 
 internal val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
 internal val MONTHS = listOf("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
 
-private val ICONS = mapOf(
-    Tab.HOME to { Icons.Home }, Tab.GATES to { Icons.Garage }, Tab.SHUTTERS to { Icons.Blind }, Tab.CLIMATE to { Icons.Thermo },
-    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers }, Tab.PANEL to { Icons.Gear },
-)
-
 @Composable
-fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
+    val ui = remember(full) { full.forTiles() }
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var room by rememberSaveable { mutableStateOf(startRoom) }
     var lamp by remember { mutableStateOf<Int?>(null) }     // otwarte okno swiatla: ID kanalu
@@ -181,6 +203,8 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
     val openBell = { bell = ui.settings.noticesSeen; actions.readNotices() }
     var picking by remember { mutableStateOf(false) }         // wybor termometru do gornego paska
     var question by remember { mutableStateOf<Question?>(null) }
+    val home = remember { HomeEditor() }
+    val side = remember { SideEditor() }
     val asking = remember(actions, ui.channels, ui.groups, ui.scenes, ui.settings) { Asking(actions, ui) { question = it } }
     val hold = { subject: Int, id: Int -> details = subject to id }
 
@@ -188,8 +212,8 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f))) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui)) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val byRoom = ui.settings.byLocation
                 val scenes = ui.scenes.isNotEmpty()
@@ -199,19 +223,29 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                 }
                 val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
                 if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
+                val items = sideItems(tabs, rooms, ui.settings.sideOrder)
+                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold, if (ui.settings.layoutLock) null else ({ at, id -> home.menu = at?.let { c -> home.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to id })) { hold(P.SUBJECT_CHANNEL, it) }
+                val here = remember(ui.channels, ui.settings, tab, room) { pageOf(ui, tab, room) }
+                LaunchedEffect(here?.key) { home.leave() }
+                LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
-                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter) {
-                    if (tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
+                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.editing) {
+                    if (!home.editing && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
                         delay(ui.settings.homeAfter * 60_000L)
                         tab = Tab.HOME
                     }
                 }
                 if (!ui.settings.setupDone && ui.link.link != Link.OK) SetupScreen(ui, actions)
                 else Row(Modifier.fillMaxSize()) {
-                    SideBar(tab, tabs, rooms, room, ui.channels) { t, r -> tab = t; room = r; page = Page.STATUS }
+                    SideBar(ui, tab, room, items, side, actions) { t, r ->
+                        side.sorting = false
+                        if (t == Tab.PANEL && !ui.settings.logoSeen) actions.change { it.copy(logoSeen = true) }
+                        tab = t; room = r; page = Page.STATUS
+                    }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-                        Header(ui, { tab = Tab.PANEL }, openBell) {
+                        if (home.editing && here != null) EditBar(ui, here, actions, home)
+                        else Header(ui, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
                                 "Sterowanie głosem",
@@ -222,11 +256,13 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                 actions.listen()
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
+                        val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
+                        Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }) { question = it }
+                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
+                            else if (boxed) BoxesPage(ui, here!!, env, home)
                             else BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val width = maxWidth.value.toInt()
                                 val list = remember(ui.channels, ui.settings.favourites, hidden, ui.settings.order) {
@@ -234,18 +270,19 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                                     if (tab == Tab.ROOM) channelsIn(room, all, hidden) else channelsFor(tab, all, ui.settings.favourites, hidden)
                                 }
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                                    val extra = tab == Tab.HOME && HomeExtras(ui, asking, hold)
-                                    if (list.isEmpty() && extra) Unit
-                                    else if (list.isEmpty()) Txt(
+                                    if (list.isEmpty()) Txt(
                                         if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...",
                                         T.s24, C.Mut, Modifier.padding(20.dp),
                                     )
-                                    else Sections(list, tab == Tab.HOME || tab == Tab.ROOM, width, TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }) { hold(P.SUBJECT_CHANNEL, it) })
+                                    else Sections(list, tab == Tab.ROOM, width, env)
                                 }
                             }
                         }
                     }
                 }
+                SideDialogs(ui, items, tab, side, actions)
+                if (here != null) HomeDialogs(ui, here, env, home)
+                if (here != null && home.strip) StripBox(ui, here, actions, home)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
                 bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
@@ -262,7 +299,7 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null && (v.parts.isNotEmpty() || v.counter != null || v.kind != Kind.READONLY)) PartsBox(v, asks, ui.settings.gateLooks, asking, close)
+                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, here, asking, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()
@@ -271,55 +308,13 @@ fun PanelScreen(ui: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPa
                     val v = ui.channels.firstOrNull { it.id == id }
                     if (v?.light != null) LampBox(v, asking, { lamp = null; hold(P.SUBJECT_CHANNEL, id) }) { lamp = null } else lamp = null
                 }
+                if (ui.share != ShareState.Off) ShareBox(ui.share, actions)
                 question?.let { q -> QuestionBox(q) { question = null } }
                 if (ui.warnings.isNotEmpty()) WarningBox(ui.warnings, actions::muteWarning)
             }
             if (ui.asleep && ui.settings.saver > 0 && ui.warnings.isEmpty()) Saver(ui)
             if (ui.blackout) Box(Modifier.fillMaxSize().background(Color.Black))
         }
-    }
-}
-
-@Composable
-private fun SideBar(tab: Tab, visible: Set<Tab>, rooms: List<Room>, room: Int, channels: List<ChannelView>, onTab: (Tab, Int) -> Unit) {
-    val high = if (visible.size + rooms.size > 10) 58 else if (visible.size + rooms.size > 8) 64 else 72              // komplet zakladek miesci sie bez przewijania
-    Row(Modifier.width(96.dp).fillMaxHeight().background(C.Side)) {
-        Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.logo), null, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
-            Spacer(Modifier.height(20.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (high < 64) 4.dp else if (high < 72) 6.dp else 8.dp)) {
-                for (t in Tab.entries) if (t != Tab.PANEL && t in visible) TabButton(t, t == tab, high) { onTab(t, 0) }
-                for (r in rooms) RoomButton(r, tab == Tab.ROOM && r.id == room, high, channels) { onTab(Tab.ROOM, r.id) }
-            }
-            TabButton(Tab.PANEL, tab == Tab.PANEL, high) { onTab(Tab.PANEL, 0) }
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFF222C33)))
-    }
-}
-
-@Composable
-private fun TabButton(t: Tab, on: Boolean, high: Int, onClick: () -> Unit) {
-    val c = if (on) C.Fg else C.TabOff
-    Column(
-        Modifier.size(84.dp, high.dp).ring(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(if (on) C.Tile else C.Side).clickable(role = Role.Tab, onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(ICONS.getValue(t)(), null, Modifier.height(24.dp).widthIn(max = 32.dp), tint = c)
-        Txt(t.title, T.s16.copy(fontSize = 15.sp), c, lines = 1)
-    }
-}
-
-/** Zakladka lokalizacji: nazwa i temperatura, jesli jest tam termometr. */
-@Composable
-private fun RoomButton(r: Room, on: Boolean, high: Int, channels: List<ChannelView>, onClick: () -> Unit) {
-    val temp = channels.firstOrNull { it.room?.id == r.id && it.temp != null }?.temp
-    Column(
-        Modifier.size(84.dp, high.dp).ring(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(if (on) C.Tile else C.Side)
-            .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Txt(r.name, T.s16.copy(fontSize = 15.sp, lineHeight = 18.sp), if (on) C.Fg else C.TabOff, lines = if (temp == null) 3 else 2, align = TextAlign.Center)
-        if (temp != null) Txt(fmt("%.1f°", temp), T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), if (on) C.Blue else C.TabOff, lines = 1)
     }
 }
 
@@ -367,14 +362,14 @@ private fun Toast(message: Pair<Int, String>) {
 /** Przyciemnione tlo pod oknem. Pilot nie wychodzi poza okno, a Wstecz je zamyka. [step] = zmienila sie tresc okna, wiec pilot zaczyna w nim od nowa. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun Shade(onClick: () -> Unit, step: Any = Unit, content: @Composable () -> Unit) {
+internal fun Shade(onClick: () -> Unit, light: Boolean = false, step: Any = Unit, content: @Composable () -> Unit) {
     val inside = remember { FocusRequester() }
     val click by rememberUpdatedState(onClick)
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     BackHandler(onBack = onClick)
     LaunchedEffect(keys, step) { if (keys) runCatching { inside.requestFocus() } }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).pointerInput(Unit) { detectTapGestures { click() } },
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (light) 0.35f else 0.8f)).pointerInput(Unit) { detectTapGestures { click() } }.then(if (light) Modifier else Modifier.imePadding()),
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.focusRequester(inside).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) { content() } }
 }
@@ -416,7 +411,7 @@ private fun QuestionBox(q: Question, close: () -> Unit) = Shade(close) {
             Txt(state, T.s20, if (state == "otwarta" || state == "uchylona") C.Orange else C.Mut, lines = 1)
         }
         if (q.text.isNotEmpty()) Txt(q.text, T.s20, C.Mut)
-        if (q.yes.isEmpty()) for ((name, run) in q.extra) Btn({ close(); run() }, Modifier.fillMaxWidth().height(56.dp), name)
+        if (q.yes.isEmpty()) for ((i, x) in q.extra.withIndex()) Btn({ close(); x.second() }, Modifier.fillMaxWidth().height(56.dp), x.first, bg = if (i == 0 && q.first) C.Acc else C.Btn, fg = if (i == 0 && q.first) C.OnAcc else C.Fg)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Btn(close, Modifier.weight(1f).height(64.dp), "Anuluj", style = T.s24)
             if (q.yes.isNotEmpty()) Btn({ close(); q.action() }, Modifier.weight(1f).height(64.dp), q.yes, style = T.s24, bg = C.Acc, fg = C.OnAcc)
