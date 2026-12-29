@@ -47,6 +47,9 @@ sleep 8
 [ "$(adb shell pidof $P:nasluch | tr -d '\r')" = "$N" ] || koniec "nasluch sam sie zamknal"
 adb shell run-as $P cat shared_prefs/nasluch-osobno.xml
 adb shell run-as $P kill -9 "$N"
+sleep 2
+# na niektorych obrazach run-as nie moze wyslac sygnalu: wtedy awarie wywoluje sam Android
+adb shell pidof $P:nasluch >/dev/null && adb shell am crash "$N"
 sleep 4
 [ "$(adb shell pidof $P | tr -d '\r')" = "$PANEL" ] || koniec "awaria nasluchu zamknela panel"
 adb logcat -d -s Suplus:V | grep "NASLUCH padl" || koniec "panel nie zauwazyl awarii nasluchu"

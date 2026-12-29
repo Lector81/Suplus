@@ -1,7 +1,26 @@
 # Co się zmieniło
 
 ## 0.6.0
-W przygotowaniu.
+### Ekran po swojemu
+- **Boksy na każdej karcie, nie tylko na Domu.** Przytrzymaj tytuł boksu, żeby zmienić jego nazwę, wielkość, miejsce i kanały. Dopóki niczego nie zmienisz, wszystko wygląda tak jak dotąd.
+- **Dowolny skład boksu:** kanały, sceny i grupy obok siebie. Kolejność zmieniasz, przeciągając, a kanał przeniesiesz do innego boksu z okna po przytrzymaniu kafelka.
+- **Pasek „Poza boksami”** na dole karty pokazuje kanały, których nie widać nigdzie, więc żaden się nie zgubi.
+- **Osobno dla każdego boksu:** małe albo duże kafelki, rolety jako pasek albo okno.
+- **Lewy pasek:** przytrzymaj zakładkę, żeby zmienić jej ikonę albo kolejność.
+- **Kopia wyglądu:** zapis do pliku, wczytanie i przesłanie na drugie urządzenie w domu 9-cyfrowym kodem. Jest też „Cofnij”.
+- **Blokada układu**, np. gdy panel wisi na ścianie.
+
+### Kanały
+- **Zużycie z liczników** za ostatnie 24 godziny, 7 i 30 dni, z historii SUPLA Cloud. Wybrany okres widać na kafelku.
+- **Własne ikony z SUPLA Cloud:** wgraj obrazek w Cloud i wybierz go w oknie po przytrzymaniu kafelka.
+- **Wszystkie ustawienia kanału w jednym oknie**, po przytrzymaniu kafelka: powiadomienia, ostrzeżenia, progi, ukrywanie, odwracanie czujnika.
+- **Przekaźnik jako czujnik:** panel tylko pokazuje jego stan i nie przełączy go przypadkiem.
+
+### Reszta
+- **Ustawienia są pod logo**, podzielone na Wygląd, Sterowanie, Alarmy, Urządzenie i System.
+- **Rozmowa z panelem:** gdy pasuje kilka kanałów albo panel o coś pyta, możesz odpowiedzieć głosem. Wymaga włączonych odpowiedzi głosem. Bramy, drzwi i zawory nadal potwierdzasz na ekranie.
+- **„OK Supla” na telewizorach** działa w osobnym procesie. Jeśli zawiedzie, wyłączy się samo, a panel zostanie na ekranie.
+- Szukanie miasta do pogody ponawia próbę, gdy serwis nie odpowie za pierwszym razem.
 
 ## 0.5.14
 - **Ikona furtki** pasuje do ikon bram: sztachety nie wystają już nad poprzeczkę. Tak samo osobny czujnik furtki.
