@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -265,7 +266,9 @@ private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, b
     }
     val high = 36.dp.roundToPx()
     val gap = 8.dp.roundToPx()
-    if (placed.size < lines.size) while (placed.isNotEmpty() && placed.last().let { it.first + it.second.height } + gap + high > c.maxHeight) placed.removeAt(placed.size - 1)
+    // pierwszy wiersz zostaje zawsze, nawet gdy przycisk zakryje jego dol: pusty boks nic by nie mowil
+    if (placed.isEmpty() && lines.isNotEmpty()) subcompose("first") { LineRow(lines[0], inner, ui, env, box) }.forEach { placed += 0 to it.measure(loose) }
+    if (placed.size < lines.size) while (placed.size > 1 && placed.last().let { it.first + it.second.height } + gap + high > c.maxHeight) placed.removeAt(placed.size - 1)
     val left = lines.drop(placed.size).sumOf { it.items.size }
     val more = if (left == 0) null else subcompose("more") {
         Btn(onMore, Modifier.fillMaxWidth().height(36.dp), "jeszcze $left", style = T.s16, fg = C.Mut)
@@ -301,7 +304,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
             }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
         }
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b), inner, ui, env, b) { editor.full = b.id }
             else if (b.items.isNotEmpty()) Txt(if (ui.link.link == Link.OK) "Kanały z tego boksu są ukryte albo zniknęły z konta." else "Czekam na połączenie...", T.s16, C.Mut)
         }
@@ -450,7 +453,7 @@ private fun HomeBoxes(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdit
     if (editor.editing && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
         val scope = rememberCoroutineScope()
         val step = with(density) { (view * 0.7f).toPx() }
-        Column(Modifier.align(Alignment.CenterEnd).zIndex(9f).background(Color(0xE6223039), RoundedCornerShape(18.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 16.dp, end = 4.dp).zIndex(9f).background(Color(0xE6223039), RoundedCornerShape(18.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn({ scope.launch { scroll.animateScrollBy(-step) } }, Modifier.size(52.dp), icon = Icons.Up, label = "przewiń w górę", enabled = scroll.value > 0, pad = PaddingValues(0.dp))
             Btn({ scope.launch { scroll.animateScrollBy(step) } }, Modifier.size(52.dp), icon = Icons.Down, label = "przewiń w dół", enabled = scroll.value < scroll.maxValue, pad = PaddingValues(0.dp))
         }
@@ -574,8 +577,8 @@ internal fun StripBox(ui: UiState, page: BoxPage, actions: Actions, editor: Home
                 items(list, key = { it.id }) { v ->
                     val at = placesOf(ui, BoxItem(ItemKind.CHANNEL, v.id)).filter { it != page }
                     Item(Icons.of(v.func), v.name, funcName(v.func) + if (at.isEmpty()) "" else " · jest na: ${at.joinToString { it.title }}") {
-                        Btn({ target = v }, Modifier.height(44.dp), "Do boksu", style = T.s16, label = "do boksu: ${v.name}")
-                        Btn({ actions.change { it.copy(hidden = it.hidden + v.id) } }, Modifier.height(44.dp), "Ukryj", style = T.s16, fg = C.Mut, label = "ukryj: ${v.name}")
+                        Btn({ target = v }, Modifier.height(44.dp), "Do boksu", style = T.s16, describe = "do boksu: ${v.name}")
+                        Btn({ actions.change { it.copy(hidden = it.hidden + v.id) } }, Modifier.height(44.dp), "Ukryj", style = T.s16, fg = C.Mut, describe = "ukryj: ${v.name}")
                     }
                 }
             }
@@ -587,7 +590,7 @@ internal fun StripBox(ui: UiState, page: BoxPage, actions: Actions, editor: Home
 
 /** Wybor boksu: na jednej karcie albo na wszystkich, na ktore wolno przeniesc kanal. */
 @Composable
-internal fun TargetBox(ui: UiState, pages: List<BoxPage>, v: ChannelView, from: BoxPage?, actions: Actions, close: () -> Unit) = Shade(close) {
+internal fun TargetBox(ui: UiState, pages: List<BoxPage>, v: ChannelView, from: BoxPage?, actions: Actions, close: () -> Unit) = Shade(close, light = true) {
     val item = BoxItem(ItemKind.CHANNEL, v.id)
     Column(Modifier.padding(vertical = 20.dp).width(620.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Txt("Przenieś: ${v.name}", T.s24, lines = 1)
@@ -597,9 +600,9 @@ internal fun TargetBox(ui: UiState, pages: List<BoxPage>, v: ChannelView, from: 
                 val all = boxesOf(ui, p)
                 items(all, key = { "${p.key} ${it.id}" }) { b ->
                     val here = item in b.items
-                    Btn({ actions.change { moveTo(ui, it, item, from, p, b.id, "") }; close() }, Modifier.fillMaxWidth().height(52.dp), b.title.ifEmpty { "Boks bez nazwy" } + if (here) " · jest tutaj" else "", style = T.s20, enabled = !here, label = "${p.title}: ${b.title}")
+                    Btn({ actions.change { moveTo(ui, it, item, from, p, b.id, "") }; close() }, Modifier.fillMaxWidth().height(52.dp), b.title.ifEmpty { "Boks bez nazwy" } + if (here) " · jest tutaj" else "", style = T.s20, enabled = !here, describe = "${p.title}: ${b.title}")
                 }
-                item(key = "${p.key} nowy") { Btn({ actions.change { moveTo(ui, it, item, from, p, null, sectionOf(v, p.compact).title) }; close() }, Modifier.fillMaxWidth().height(52.dp), "Nowy boks", icon = null, style = T.s20, fg = C.Green, label = "${p.title}: nowy boks") }
+                item(key = "${p.key} nowy") { Btn({ actions.change { moveTo(ui, it, item, from, p, null, sectionOf(v, p.compact).title) }; close() }, Modifier.fillMaxWidth().height(52.dp), "Nowy boks", icon = null, style = T.s20, fg = C.Green, describe = "${p.title}: nowy boks") }
             }
         }
         Btn(close, Modifier.fillMaxWidth().height(48.dp), "Anuluj", style = T.s16, bg = C.Card, fg = C.Mut)

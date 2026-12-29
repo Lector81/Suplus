@@ -1375,7 +1375,7 @@ class EkranyTest {
         val before = ui.settings.pages["SHUTTERS"]!!.single().items
         rule.onNodeWithContentDescription("przeciągnij: Salon").performTouchInput { down(center); moveBy(Offset(0f, 30f)); moveBy(Offset(0f, 60f)); up() }
         assertEquals(listOf(before[1], before[0]) + before.drop(2), ui.settings.pages["SHUTTERS"]!!.single().items)
-        rule.onNodeWithText("Sceny").performClick()
+        rule.onAllNodesWithText("Sceny").onLast().performClick()
         rule.onNodeWithContentDescription("dodaj: Dobranoc").performClick()
         assertEquals(BoxItem(ItemKind.SCENE, 1), ui.settings.pages["SHUTTERS"]!!.single().items.last())
     }
@@ -1429,7 +1429,7 @@ class EkranyTest {
         rule.onNode(hasSetTextAction()).performTextReplacement("gabinet")
         rule.onNodeWithContentDescription("dodaj: Gabinet").performClick()
         rule.onNodeWithContentDescription("wyczyść").performClick()
-        rule.onNodeWithText("W BOKSIE · 3").assertIsDisplayed()
+        rule.onNodeWithText("W BOKSIE · 3", substring = true).assertIsDisplayed()
         shot("boksy-06")
         rule.onNodeWithContentDescription("wyżej: Kino domowe").performClick()
         assertEquals(listOf("s3", "c33", "c8"), saved.named("WIECZÓR").items.map { it.toString() })
