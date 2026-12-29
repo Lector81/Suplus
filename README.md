@@ -5,21 +5,22 @@
 **Nieoficjalny panel [SUPLA](https://www.supla.org) na tablet z Androidem.** Łączy się z SUPLA Cloud tak jak aplikacja na telefonie, ale pokazuje cały dom
 na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuflady. Nie potrzebuje serwera w domu i jest darmowy.
 
-**[Pobierz najnowszą wersję](https://github.com/Lector81/Suplus/releases/latest/download/Suplus.apk)** · [Co nowego](ZMIANY.md) · [Instalacja](#instalacja) · [Pierwsze uruchomienie](#pierwsze-uruchomienie) · [Wesprzyj projekt](#wesprzyj-projekt)
+**[Pobierz najnowszą wersję](https://github.com/Lector81/Suplus/releases/latest/download/Suplus.apk)** · [Co nowego](ZMIANY.md) · [Instalacja](#instalacja) · [Pierwsze uruchomienie](#pierwsze-uruchomienie) · [Kilka tabletów](#ten-sam-układ-na-kilku-urządzeniach) · [Wesprzyj projekt](#wesprzyj-projekt)
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
 > **Status (0.6.3):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> Na tablet z Androidem 6 lub 7 jest osobna wersja próbna: [Suplus beta 0.7.0](https://github.com/Lector81/Suplus/releases/tag/v0.7.0-beta1).
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
 ## Co potrafi
 
 ### Sterowanie
 
-- **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta.
+- **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta. Gdy brama z dwoma czujnikami jest w połowie drogi, panel ostrzega, że impuls może ją zatrzymać.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
 - **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
-- **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni, moc, napięcie i natężenie. Wszystkie wartości są w oknie po przytrzymaniu.
+- **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni, moc, napięcie i natężenie. Sam ustawiasz, co jest pierwsze na kafelku, np. aktualna moc w watach.
 - **Termostaty:** temperatura co 0,5° albo 0,1°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają, także w procentach.
 - **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
 - **Zawory:** także na zwykłym przekaźniku. Widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
@@ -43,6 +44,22 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 <tr><td><img src="docs/ekran-czujniki-kafelki.png" alt="Czujniki i liczniki"></td><td><img src="docs/okno-licznika.png" alt="Gniazdko z licznikiem"></td></tr>
 </table>
 
+### Wykresy
+
+Przytrzymaj kafelek i wybierz **Wykres**. Dane za 24 godziny, 7 albo 30 dni pochodzą z historii w SUPLA Cloud.
+
+- **Zużycie liczników** w słupkach: co godzinę albo co dzień. Także z gniazdka z przypisanym licznikiem.
+- **Energia pobrana i oddana** na jednym wykresie, dla domu z fotowoltaiką.
+- **Fazy L1, L2 i L3** osobno albo razem.
+- **Temperatura i wilgotność** jako linia, także z termometru przypisanego do termostatu.
+- Dotknij wykresu albo przesuń po nim palcem, żeby odczytać dokładną wartość.
+
+![Wykresy: energia pobrana i oddana oraz temperatura](grafiki/wykresy.png)
+
+<table>
+<tr><td><img src="docs/wykres-tydzien.png" alt="Zużycie z 7 dni"></td><td><img src="docs/wykres-miesiac.png" alt="Zużycie z 30 dni"></td></tr>
+</table>
+
 ### Powiadomienia i ostrzeżenia
 
 - **Dzwonek z historią** do 1000 wpisów, okienko na ekranie, dźwięk do wyboru i czytanie na głos.
@@ -61,6 +78,8 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 - Przykłady: „zapal światło w salonie”, „zamknij wszystkie rolety”, „ustaw 21 stopni w sypialni”, „co jest otwarte”.
 - Bramy, drzwi, zawory i sceny domyślnie pytają o potwierdzenie. Zmienisz to w Sterowanie → Potwierdzenia, a wyjątek ustawisz na każdym kafelku.
 - Sceny i grupy też działają głosem: „uruchom scenę dobranoc”, „włącz grupę ogród”.
+- **Panel sprawdza stan, zanim odpowie:** gdy roleta jest już otwarta, powie „już otwarta”, a nie „otwieram”.
+- Gdy pasuje kilka kanałów, pyta „które?”, a Ty możesz odpowiedzieć głosem. Pytanie o bramę, drzwi albo zawór potwierdzasz tylko na ekranie.
 - Panel może odpowiadać głosem, jeśli tablet ma polski głos, zwykle z usług Google.
 
 ### Panel ścienny
@@ -81,7 +100,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 - **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
 - **Własne ikony kanałów** z SUPLA Cloud oraz ikony i kolejność zakładek.
-- **Kopia wyglądu** do pliku albo na drugie urządzenie w tej samej sieci.
+- **Kopia wyglądu** do pliku albo na drugie urządzenie: [jak to zrobić](#ten-sam-układ-na-kilku-urządzeniach).
 - Lupka do szukania kanałów, scen i grup.
 - Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.
 - Ukrywanie wybranych kanałów oraz tych, które są offline.
@@ -105,6 +124,34 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zgodzie. Po minucie w tle rozłącza się z SUPLA, więc ostrzeżenia działają tylko, gdy jest na ekranie.
 
+## Ten sam układ na kilku urządzeniach
+
+Ustawiasz jeden tablet, a potem przenosisz jego wygląd na następne, bez układania wszystkiego od nowa.
+
+![Pierwszy tablet pokazuje kod, na drugim go wpisujesz](grafiki/synchronizacja.png)
+
+1. Na obu urządzeniach zaloguj Suplusa do **tego samego konta SUPLA** i podłącz je do **tej samej sieci Wi-Fi**. Oba muszą mieć wersję 0.6.0 lub nowszą.
+2. Na gotowym tablecie dotknij logo i otwórz **Wygląd → Boksy i kafelki → Kopia wyglądu → Wyślij**. Zobaczysz 9-cyfrowy kod.
+3. Na drugim w tym samym miejscu wybierz **Odbierz** i wpisz kod.
+
+Kod działa raz i tylko wtedy, gdy okno z nim jest otwarte. Dla kolejnego tabletu wyślij wygląd jeszcze raz.
+
+| Przenosi się | Zostaje osobno na każdym urządzeniu |
+|---|---|
+| boksy i karty, kolejność i ukryte kanały | konto, hasła i adres serwera |
+| ikony i kolejność zakładek | miasto do pogody |
+| rodzaj bram, własne ikony, wartości i okresy na kafelkach | dźwięki, ostrzeżenia i powiadomienia |
+| wygląd rolet i wygaszacz | potwierdzenia i ustawienia głosu |
+
+- **To jednorazowa kopia, a nie stałe połączenie.** Późniejsza zmiana na jednym tablecie nie pojawi się sama na drugim, trzeba ją wysłać ponownie.
+- **Coś poszło nie tak?** Przycisk **Cofnij** w tym samym miejscu przywraca poprzedni układ.
+- **Tablety są daleko od siebie albo w różnych sieciach?** Wybierz **Zapisz**, przenieś plik na drugie urządzenie i tam użyj **Wczytaj**.
+- Drugi tablet pokaże tylko te kanały, które ma w swoim identyfikatorze dostępu.
+
+<table>
+<tr><td><img src="docs/panel-kopia.png" alt="Kopia wyglądu w ustawieniach"></td><td><img src="docs/kopia-pytanie.png" alt="Zapis kopii przed wysłaniem"></td></tr>
+</table>
+
 ## Bezpieczeństwo
 
 - Hasło konta nie jest zapisywane. Tablet pamięta tylko losowy klucz aplikacji, który możesz w każdej chwili zablokować w SUPLA Cloud.
@@ -112,7 +159,7 @@ Panel sam sprawdza, czy jest nowa wersja, ale instaluje ją dopiero po Twojej zg
   zatrzymuje połączenie do czasu potwierdzenia w **System → Konto SUPLA**.
 - Hasło „OK Supla” rozpoznaje sam tablet i ten dźwięk go nie opuszcza. Polecenie, gdy widać „Słucham”, trafia do usługi rozpoznawania mowy tabletu, zwykle Google.
 - Kamera jest domyślnie wyłączona. Po włączeniu działa tylko przy przygaszonym ekranie i 10 s przed przygaszeniem, żeby wykryć ruch. Obraz nie jest zapisywany ani wysyłany.
-- Zużycie liczników i własne ikony panel pobiera z SUPLA Cloud, z dostępem do odczytu, o który prosi serwer SUPLA. Nie zapisuje go i nie potrzebuje do tego hasła konta.
+- Zużycie liczników, dane do wykresów i własne ikony panel pobiera z SUPLA Cloud, z dostępem do odczytu, o który prosi serwer SUPLA. Nie zapisuje go i nie potrzebuje do tego hasła konta.
 - Kopia wyglądu nie zawiera konta, haseł ani adresu serwera. Na drugie urządzenie idzie bezpośrednio przez sieć domową, a kod działa raz.
 - Pogoda jest pobierana tylko po wybraniu miasta. Serwis Open-Meteo dostaje nazwę i położenie miasta, bez danych konta i kanałów.
 - Ustawienia nie są chronione hasłem: kto ma dostęp do tabletu, może je zmienić.
@@ -140,7 +187,7 @@ nie powstaje. Wersja do prób (`Suplus-test.apk`) jest tylko w Actions, na stron
 
 Aplikacja szuka nowych wersji w wydaniach tego repozytorium.
 
-Baner odświeża `python3 narzedzia/baner.py`, a animację z tego opisu `python3 narzedzia/pokaz.py`. Oba korzystają ze zrzutów w `docs/`.
+Baner odświeża `python3 narzedzia/baner.py`, animację z tego opisu `python3 narzedzia/pokaz.py`, a grafiki wykresów i synchronizacji `python3 narzedzia/grafiki.py`. Wszystkie korzystają ze zrzutów w `docs/`.
 
 ## Podziękowania
 
