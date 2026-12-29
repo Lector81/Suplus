@@ -1321,7 +1321,7 @@ class EkranyTest {
         val run = VoiceReply.Run(listOf(VoiceCommand(Op.A, 6)))
         open(state.copy(voice = VoiceState.Reply("otwórz roletę salon", VoiceReply.Choose(listOf("Roleta salon" to run, "Roleta salon taras" to run, "Roleta salon duża" to run)), listening = true)))
         rule.onNodeWithText("Powiedz nazwę", substring = true).assertIsDisplayed()
-        shot("glos-wybor")
+        shot("glos-odpowiedz")
         rule.onNodeWithText("Roleta salon taras").performClick()
         assertEquals("A 6 0", sent.last())
         ui = ui.copy(voice = VoiceState.Reply("dobranoc", VoiceReply.Confirm("Uruchomić scenę: Dobranoc?", run.commands), listening = true))
