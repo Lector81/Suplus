@@ -130,7 +130,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.api == 23 && 'default' || 'google_apis' }}   # obraz google_apis Androida 6 sam sie restartuje
           arch: x86_64
           profile: pixel_c
           disable-animations: true
@@ -141,6 +141,8 @@ jobs:
           name: ekran-po-aktualizacji-${{ matrix.api }}
           path: proba.png
           if-no-files-found: ignore
+      - if: matrix.api < 26
+        run: echo "PNG=$(base64 -w0 proba.png)"
 
   # emulatory Androida sa 64-bitowe, a telewizory i tanie tablety czesto 32-bitowe
   arm32:
