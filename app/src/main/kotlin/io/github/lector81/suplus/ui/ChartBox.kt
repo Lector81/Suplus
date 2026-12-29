@@ -87,7 +87,7 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
                 val per = if (kind != Series.USE) "" else if (period == Period.DAY) " na godzinę" else " na dzień"
                 Txt((if (given != null) "Energia" else kind.title) + per + chartUnit(ref, kind).let { if (it.isEmpty()) "" else " · $it" }, T.s16, C.Mut, lines = 1)
             }
-            if (given != null) for ((color, name) in listOf(C.Green to "Pobrana", C.Orange to "Oddana")) {
+            if (given != null) for ((color, name) in listOf(C.Green to "Pobrana", C.Blue to "Oddana")) {
                 Box(Modifier.size(14.dp).background(color, RoundedCornerShape(4.dp)))
                 Txt(name, T.s16, lines = 1)
                 Box(Modifier.width(8.dp))
@@ -144,7 +144,7 @@ private fun readout(ref: CounterRef, kind: Series, p: Period, d: ChartData, valu
 @Composable
 private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values: List<Double?>, given: List<Double?>?, now: LocalDateTime, chosen: Int?, choose: (Int?) -> Unit) {
     val bars = kind == Series.USE
-    val color = when (kind) { Series.USE -> C.Green; Series.GIVEN -> C.Orange; Series.TEMP -> C.Heat; Series.HUM -> C.Blue; Series.VALUE -> C.Yellow }
+    val color = when (kind) { Series.USE -> C.Green; Series.GIVEN -> C.Blue; Series.TEMP -> C.Heat; Series.HUM -> C.Blue; Series.VALUE -> C.Yellow }
     val known = values.filterNotNull()
     val ticks = remember(values, given) { chartTicks(given?.maxOf { it ?: 0.0 }?.let { -it } ?: known.min(), known.max(), bars) }
     val step = ticks[1] - ticks[0]
@@ -219,7 +219,7 @@ private fun Plot(ref: CounterRef, kind: Series, p: Period, d: ChartData, values:
                 val down = maxOf(y(-v), zero + 1.dp.toPx())
                 val r = CornerRadius(minOf(4.dp.toPx(), down - zero))
                 val bar = Path().apply { addRoundRect(RoundRect(Rect(x(i) - wide / 2, zero, x(i) + wide / 2, down), bottomLeft = r, bottomRight = r)) }
-                drawPath(bar, if (chosen == null || chosen == i) C.Orange else C.Orange.copy(alpha = 0.45f))
+                drawPath(bar, if (chosen == null || chosen == i) C.Blue else C.Blue.copy(alpha = 0.45f))
             }
         } else {
             val line = Path()
