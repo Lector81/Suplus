@@ -1,5 +1,6 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.Span
 import io.github.lector81.suplus.core.Period
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1314,6 +1315,20 @@ class EkranyTest {
     private val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
     private fun open(from: UiState, tab: Tab = Tab.HOME, page: Page = Page.STATUS) { ui = from; rule.setContent { PanelScreen(ui, live, tab, page) } }
     private fun hold(x: Float, y: Float) = rule.onRoot().performTouchInput { longClick(Offset(x, y)) }
+
+    @Test
+    fun odpowiedzGlosem() {
+        val run = VoiceReply.Run(listOf(VoiceCommand(Op.A, 6)))
+        open(state.copy(voice = VoiceState.Reply("otwórz roletę salon", VoiceReply.Choose(listOf("Roleta salon" to run, "Roleta salon taras" to run, "Roleta salon duża" to run)), listening = true)))
+        rule.onNodeWithText("Powiedz nazwę", substring = true).assertIsDisplayed()
+        shot("glos-wybor")
+        rule.onNodeWithText("Roleta salon taras").performClick()
+        assertEquals("A 6 0", sent.last())
+        ui = ui.copy(voice = VoiceState.Reply("dobranoc", VoiceReply.Confirm("Uruchomić scenę: Dobranoc?", run.commands), listening = true))
+        rule.waitForIdle()
+        shot("glos-tak-nie")
+        rule.onNodeWithText("Powiedz „tak” albo „nie”.").assertIsDisplayed()
+    }
 
     // ---- kopia wygladu ----
     @Test
