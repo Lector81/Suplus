@@ -3,9 +3,12 @@
 # Uzycie: narzedzia/proba_aktualizacji.sh stara.apk nowa.apk   (wersje debug, nowa ma numer 9.9.9)
 P=io.github.lector81.suplus.debug
 wersja() { adb shell dumpsys package $P | sed -n 's/^ *versionName=//p' | head -1 | tr -d '\r'; }
+# pidof na Androidzie 6 bywa zawodny; stare ps nie zna -A i samo pokazuje wszystko
+pid() { { adb shell ps -A; adb shell ps; } 2>/dev/null | tr -d '\r' | awk -v p="$1" '$NF==p{print $2; exit}'; }
 widac() { adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q "$P/"; }
 koniec() {
   echo "::error::$1"
+  adb shell ps | grep suplus; adb logcat -d -s DEBUG:V libc:V AudioRecord:V ActivityManager:W | tail -30
   adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
   adb shell uiautomator dump /sdcard/o.xml
   adb exec-out cat /sdcard/o.xml | tr '>' '\n' | grep -oE '(text|package)="[^"]+"' | sort | uniq -c | head -40
@@ -46,19 +49,19 @@ echo "OK haslo dziala"
 # nasluch w osobnym procesie: jego awaria nie moze zamknac panelu
 adb shell pm grant $P android.permission.RECORD_AUDIO
 widac || adb shell am start -W -n $P/io.github.lector81.suplus.MainActivity
-PANEL=$(adb shell pidof $P | tr -d '\r')
+PANEL=$(pid $P)
 adb shell am broadcast -n $P/io.github.lector81.suplus.ProbaReceiver --es nasluch tak
-i=0; N=""; while [ $i -lt 15 ] && [ -z "$N" ]; do sleep 2; N=$(adb shell pidof $P:nasluch | tr -d '\r'); i=$((i+1)); done
+i=0; N=""; while [ $i -lt 15 ] && [ -z "$N" ]; do sleep 2; N=$(pid $P:nasluch); i=$((i+1)); done
 [ -n "$N" ] || koniec "nasluch nie ruszyl w osobnym procesie"
 sleep 8
-[ "$(adb shell pidof $P:nasluch | tr -d '\r')" = "$N" ] || koniec "nasluch sam sie zamknal"
+[ "$(pid $P:nasluch)" = "$N" ] || koniec "nasluch sam sie zamknal"
 adb shell run-as $P cat shared_prefs/nasluch-osobno.xml
 adb shell run-as $P kill -9 "$N"
 sleep 2
 # na niektorych obrazach run-as nie moze wyslac sygnalu: wtedy awarie wywoluje sam Android
-adb shell pidof $P:nasluch >/dev/null && adb shell am crash "$N"
+[ -n "$(pid $P:nasluch)" ] && adb shell am crash "$N"
 sleep 4
-[ "$(adb shell pidof $P | tr -d '\r')" = "$PANEL" ] || koniec "awaria nasluchu zamknela panel"
+[ "$(pid $P)" = "$PANEL" ] || koniec "awaria nasluchu zamknela panel"
 adb logcat -d -s Suplus:V | grep "NASLUCH padl" || koniec "panel nie zauwazyl awarii nasluchu"
 echo "OK panel przetrwal awarie nasluchu"
 adb logcat -c
