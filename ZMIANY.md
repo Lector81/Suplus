@@ -1,5 +1,8 @@
 # Co się zmieniło
 
+## 0.6.1
+- **„OK Supla” na 32-bitowym Androidzie** (wiele telewizorów i starszych tabletów): nowsza biblioteka usuwa błąd, przez który nasłuch wyłączał się zaraz po włączeniu.
+
 ## 0.6.0
 ### Ekran po swojemu
 - **Boksy na każdej karcie, nie tylko na Domu.** Przytrzymaj tytuł boksu, żeby zmienić jego nazwę, wielkość, miejsce i kanały. Dopóki niczego nie zmienisz, wszystko wygląda tak jak dotąd.

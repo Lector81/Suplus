@@ -133,8 +133,17 @@ jobs:
           path: proba.png
           if-no-files-found: ignore
 
+  # emulatory Androida sa 64-bitowe, a telewizory i tanie tablety czesto 32-bitowe
+  arm32:
+    name: OK Supla na 32 bitach
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash narzedzia/arm32/proba.sh
+
   wydanie:
-    needs: [buduj, aktualizacja]
+    needs: [buduj, aktualizacja, arm32]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
