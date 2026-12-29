@@ -965,7 +965,7 @@ class EkranyTest {
     fun scenaPytaDotykiem() {
         live(more, Tab.SCENES)
         rule.onNodeWithText("Dobranoc").performTouchInput { longClick() }
-        rule.onNodeWithText("Zawsze pytaj").performScrollTo().performClick()
+        rule.onNodeWithText("Zawsze pytaj").performClick()
         rule.onNodeWithText("Gotowe").performClick()
         rule.onAllNodesWithText("Uruchom").onFirst().performClick()
         assertEquals(emptyList<String>(), sent)

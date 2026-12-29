@@ -170,7 +170,7 @@ internal fun HoldBox(v: ChannelView, ui: UiState, actions: Asking, close: () -> 
         onDispose { actions.history(null) }
     }
     Column(
-        Modifier.width(720.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
+        Modifier.padding(vertical = 20.dp).width(720.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column {
