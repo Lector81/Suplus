@@ -1,5 +1,10 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.fetchShared
+import io.github.lector81.suplus.core.ShareCode
+import io.github.lector81.suplus.core.ShareServer
+import java.io.IOException
+import org.json.JSONException
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -376,7 +381,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         // aplikacja padla zaraz po wlaczeniu nasluchu: bez tego zamykalaby sie przy kazdym otwarciu
         if (guard.failed() && settings.value.wakeWord) {
             store.update { it.copy(wakeWord = false) }
-            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Głos, a przyczyna jest w Panel → Stan.")
+            say("Suplus zamknął się podczas nasłuchu „OK Supla”, więc nasłuch jest wyłączony. Włączysz go ponownie w Panel → Sterowanie → Głos, a przyczyna jest w Panel → System.")
         }
         app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = client.retryNow()
@@ -421,6 +426,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     /** Po minucie w tle aplikacja rozlacza sie, zeby nie zuzywac baterii. */
     fun hide() {
         closeVoice()
+        closeShare()
         keepReadings()
         store.noticeMemory = notices.save()
         stopping?.cancel()
@@ -433,6 +439,73 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             if (releaseSocket()) delay(1500)                 // polecenie musi zdazyc wyjsc
             client.stop()
         }
+    }
+
+    // ---- kopia wygladu ----
+    private val shareState = MutableStateFlow<ShareState>(ShareState.Off)
+    val share: StateFlow<ShareState> get() = shareState
+    private val undoState = MutableStateFlow(store.previousLook.isNotEmpty())
+    val canUndo: StateFlow<Boolean> get() = undoState
+    private var server: ShareServer? = null
+
+    fun lookText() = Appearance.write(settings.value, BuildConfig.VERSION_NAME)
+
+    fun keepLook() {
+        store.previousLook = lookText()
+        undoState.value = true
+    }
+
+    /** Drugie cofniecie przywraca to, co bylo przed pierwszym. */
+    fun undoLook() {
+        val old = store.previousLook
+        if (old.isEmpty()) return
+        useLook(old)
+        say("Przywrócono poprzedni wygląd.")
+    }
+
+    /** Pusty tekst = udalo sie, inaczej uwaga albo powod do pokazania. */
+    private fun useLook(text: String): String? {
+        val next = try { Appearance.read(text, settings.value) } catch (e: JSONException) { return null }
+        keepLook()
+        store.update { next }
+        val ids = Appearance.channels(next)
+        val here = raw.value.map { it.id }.toSet()
+        val gone = ids.count { it !in here }
+        return if (here.isNotEmpty() && gone * 2 > ids.size && gone > 0) "Na tym koncie nie ma $gone z ${ids.size} kanałów z tej kopii. To pewnie wygląd z innego konta SUPLA. „Cofnij” przywróci poprzedni." else ""
+    }
+
+    fun loadLook(text: String) = say(when (val note = useLook(text)) { null -> "To nie jest kopia wyglądu Suplusa."; "" -> "Wczytano wygląd. Poprzedni przywróci „Cofnij”."; else -> note })
+
+    fun shareLook(send: Boolean) {
+        closeShare()
+        if (!send) { shareState.value = ShareState.Entering(); return }
+        val s = try {
+            ShareServer(lookText()) { ok -> scope.launch { shareState.value = if (ok) ShareState.Done("Drugie urządzenie odebrało wygląd.") else ShareState.Failed("Zbyt wiele błędnych prób. Zacznij od nowa, dostaniesz inny kod.") } }
+        } catch (e: IOException) { null }
+        val code = s?.let { localAddress(app)?.let { a -> ShareCode.make(a, it.secret) } }
+        if (code == null) s?.close() else server = s
+        shareState.value = if (code != null) ShareState.Sending(code) else ShareState.Failed("To urządzenie nie jest w sieci domowej. Połącz je z Wi-Fi albo kablem.")
+    }
+
+    fun shareCode(code: String) {
+        val to = localAddress(app)?.let { ShareCode.read(code, it) }
+        if (to == null) { shareState.value = ShareState.Entering(error = "Ten kod jest nieprawidłowy albo tablet nie jest w sieci domowej."); return }
+        shareState.value = ShareState.Entering(busy = true)
+        scope.launch {
+            val next = try {
+                val text = withContext(Dispatchers.IO) { fetchShared(to.first, to.second) }
+                when (val note = useLook(text)) { null -> ShareState.Failed("Drugie urządzenie przysłało coś, czego Suplus nie rozumie."); "" -> ShareState.Done("Wygląd jest już na tym urządzeniu. Poprzedni przywróci „Cofnij”."); else -> ShareState.Done(note) }
+            } catch (e: IOException) {
+                ShareState.Entering(error = e.message ?: "Nie udało się połączyć.")
+            }
+            if (shareState.value is ShareState.Entering) shareState.value = next
+        }
+    }
+
+    fun closeShare() {
+        server?.close()
+        server = null
+        shareState.value = ShareState.Off
     }
 
     // ---- polecenia ----

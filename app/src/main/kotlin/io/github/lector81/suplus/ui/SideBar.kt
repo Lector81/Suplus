@@ -151,7 +151,7 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
                         onDragEnd = { held = null }, onDragCancel = { held = null },
                     ) { ch, by -> ch.consume(); at = (at + by.y).coerceIn(0f, (list.size - 1) * pitch); settle() }
                 } else Modifier.combinedClickable(role = Role.Tab, onLongClickLabel = "zmień ikonę lub kolejność", onLongClick = {
-                    if (ui.settings.layoutLock) actions.say("Układ jest zablokowany. Odblokujesz go w ustawieniach: Ekran i dźwięk.") else menu()
+                    if (ui.settings.layoutLock) actions.say("Układ jest zablokowany. Odblokujesz go w Panel → Wygląd.") else menu()
                 }) { onTab(x.tab, x.room?.id ?: 0) }
                 SideTab(
                     x.icon(ui.settings.sideIcons), x.name,

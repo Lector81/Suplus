@@ -1,5 +1,6 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.ShareState
 import androidx.compose.ui.geometry.Offset
 import io.github.lector81.suplus.core.withPeriod
 import io.github.lector81.suplus.core.Period
@@ -128,6 +129,8 @@ data class UiState(
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
     val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
+    val share: ShareState = ShareState.Off,
+    val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
     val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
     /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu. */
@@ -166,13 +169,20 @@ interface Actions {
     fun hideOffline(ids: Set<Int>)
     fun group(op: Op, id: Int, param: Int = 0)
     fun scene(id: Int, run: Boolean)
+    fun keepLook()                                           // zapamietaj wyglad, zeby dalo sie cofnac nastepna zmiane
+    fun undoLook()
+    fun saveLook(then: () -> Unit)                           // then = po udanym zapisie
+    fun loadLook()
+    fun shareLook(send: Boolean)
+    fun shareCode(code: String)
+    fun closeShare()
     fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 
 /** Pytanie na srodku ekranu. */
 class Question(
     val title: String, val text: String, val yes: String = "Tak",           // puste yes = wybor tylko z [extra]
-    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val action: () -> Unit,
+    val extra: List<Pair<String, () -> Unit>> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val first: Boolean = false /* pierwszy wybor zielony */, val action: () -> Unit,
 )
 
 internal val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
@@ -247,7 +257,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                         val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }) { question = it }
+                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
                             else if (boxed) BoxesPage(ui, here!!, env, home)
@@ -296,6 +306,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     val v = ui.channels.firstOrNull { it.id == id }
                     if (v?.light != null) LampBox(v, asking, { lamp = null; hold(P.SUBJECT_CHANNEL, id) }) { lamp = null } else lamp = null
                 }
+                if (ui.share != ShareState.Off) ShareBox(ui.share, actions)
                 question?.let { q -> QuestionBox(q) { question = null } }
                 if (ui.warnings.isNotEmpty()) WarningBox(ui.warnings, actions::muteWarning)
             }
@@ -398,7 +409,7 @@ private fun QuestionBox(q: Question, close: () -> Unit) = Shade(close) {
             Txt(state, T.s20, if (state == "otwarta" || state == "uchylona") C.Orange else C.Mut, lines = 1)
         }
         if (q.text.isNotEmpty()) Txt(q.text, T.s20, C.Mut)
-        if (q.yes.isEmpty()) for ((name, run) in q.extra) Btn({ close(); run() }, Modifier.fillMaxWidth().height(56.dp), name)
+        if (q.yes.isEmpty()) for ((i, x) in q.extra.withIndex()) Btn({ close(); x.second() }, Modifier.fillMaxWidth().height(56.dp), x.first, bg = if (i == 0 && q.first) C.Acc else C.Btn, fg = if (i == 0 && q.first) C.OnAcc else C.Fg)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Btn(close, Modifier.weight(1f).height(64.dp), "Anuluj", style = T.s24)
             if (q.yes.isNotEmpty()) Btn({ close(); q.action() }, Modifier.weight(1f).height(64.dp), q.yes, style = T.s24, bg = C.Acc, fg = C.OnAcc)

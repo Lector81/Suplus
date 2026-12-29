@@ -253,6 +253,11 @@ class SettingsStore(context: Context) : PinStore {
         get() = prefs.getString("offline", "") ?: ""
         set(v) = prefs.edit { putString("offline", v) }
 
+    /** Wyglad sprzed ostatniego wczytania (Appearance.write); pusty = nie ma do czego wrocic. */
+    var previousLook: String
+        get() = prefs.getString("undo", "") ?: ""
+        set(v) = prefs.edit { putString("undo", v) }
+
     override fun get(host: String): String? = prefs.getString("pin:$host", null)
     override fun set(host: String, pin: String) = prefs.edit { putString("pin:$host", pin) }
     /** Panel ma sie otworzyc po podmianie na nowa wersje (jednorazowo). */

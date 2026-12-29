@@ -1,5 +1,7 @@
 package io.github.lector81.suplus
 
+import java.io.File
+import android.content.ActivityNotFoundException
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -64,6 +66,8 @@ class MainActivity : ComponentActivity() {
             val weather by panel.weather.flow.collectAsState()
             val battery by panel.battery.collectAsState()
             val cities by panel.weather.cities.collectAsState()
+            val share by panel.share.collectAsState()
+            val canUndo by panel.canUndo.collectAsState()
             val usage by panel.cloud.usage.collectAsState()
             val icons by panel.cloud.icons.collectAsState()
             val wake by panel.wake.collectAsState()
@@ -105,7 +109,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
-                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons,
+                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons, share = share, canUndo = canUndo,
                     canAutostart = canOpen(), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),
                 actions,
@@ -125,7 +129,47 @@ class MainActivity : ComponentActivity() {
         if (ok) panel.store.update { it.copy(camera = true) } else panel.say("Bez zgody na kamerę panel nie zobaczy ruchu. Zgodę włączysz w ustawieniach Androida.")
     }
 
+    // telewizory czesto nie maja okna wyboru plikow: kopia zostaje wtedy w pamieci aplikacji
+    private val innerCopy get() = File(filesDir, "wyglad.json")
+    private var afterSave: (() -> Unit)? = null
+    private val pickNew = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val then = afterSave
+        afterSave = null
+        if (uri == null) return@registerForActivityResult
+        val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(panel.lookText().toByteArray()) } }.isSuccess
+        panel.say(if (ok) "Zapisano kopię wyglądu." else "Nie udało się zapisać pliku.")
+        if (ok) then?.invoke()
+    }
+    private val pickOld = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = runCatching { contentResolver.openInputStream(uri)!!.use { s -> s.readNBytesSafe(1_000_000) } }.getOrNull()
+        if (text == null) panel.say("Nie udało się odczytać pliku.") else panel.loadLook(text)
+    }
+
     internal val actions = object : Actions {
+        override fun keepLook() = panel.keepLook()
+        override fun undoLook() = panel.undoLook()
+        override fun saveLook(then: () -> Unit) {
+            afterSave = then
+            try {
+                pickNew.launch("Suplus wygląd ${java.time.LocalDate.now()}.json")
+            } catch (e: ActivityNotFoundException) {
+                afterSave = null
+                val ok = runCatching { innerCopy.writeText(panel.lookText()) }.isSuccess
+                panel.say(if (ok) "To urządzenie nie ma wyboru plików. Kopia jest w pamięci Suplusa i zniknie po jego odinstalowaniu." else "Nie udało się zapisać kopii.")
+                if (ok) then()
+            }
+        }
+        override fun loadLook() {
+            try {
+                pickOld.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+            } catch (e: ActivityNotFoundException) {
+                if (innerCopy.exists()) panel.loadLook(innerCopy.readText()) else panel.say("To urządzenie nie ma wyboru plików ani kopii w pamięci Suplusa.")
+            }
+        }
+        override fun shareLook(send: Boolean) = panel.shareLook(send)
+        override fun shareCode(code: String) = panel.shareCode(code)
+        override fun closeShare() = panel.closeShare()
         override fun enableCamera() = askCamera.launch(Manifest.permission.CAMERA)
         override fun enableWakeWord() {
             if (hasMicrophone(this@MainActivity)) askWake.launch(Manifest.permission.RECORD_AUDIO)
@@ -268,6 +312,14 @@ class MainActivity : ComponentActivity() {
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (fullscreen) c.hide(WindowInsetsCompat.Type.systemBars()) else c.show(WindowInsetsCompat.Type.systemBars())
     }
+}
+
+/** Tekst z pliku, ale nie wiecej niz [max] bajtow. */
+private fun java.io.InputStream.readNBytesSafe(max: Int): String {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) { val n = read(buf); if (n < 0) break; out.write(buf, 0, n) }
+    return out.toString("UTF-8")
 }
 
 private const val WATCH_BEFORE = 10_000L

@@ -167,6 +167,13 @@ class EkranyTest {
         override fun group(op: Op, id: Int, param: Int) { sent += "grupa $op $id $param" }
         override fun scene(id: Int, run: Boolean) { sent += "scena $id $run" }
         override fun history(id: Int?) = Unit
+        override fun keepLook() { sent += "zapamietaj" }
+        override fun undoLook() { sent += "cofnij" }
+        override fun saveLook(then: () -> Unit) { sent += "zapisz"; then() }
+        override fun loadLook() { sent += "wczytaj" }
+        override fun shareLook(send: Boolean) { sent += "przekaz $send" }
+        override fun shareCode(code: String) { sent += "kod $code" }
+        override fun closeShare() { sent += "koniec" }
         override fun readNotices() { sent += "przeczytane" }
         override fun clearNotices() { sent += "wyczysc" }
         override fun testNotice(kind: Int) { sent += "dzwiek $kind" }
@@ -406,9 +413,8 @@ class EkranyTest {
     @Test
     fun ochronaBaterii() {
         val ui = set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true, "Ładowanie do 80%."))
-        show(ui, Tab.PANEL, Page.DISPLAY)
+        show(ui, Tab.PANEL, Page.SOUND)
         rule.onNodeWithText("Gniazdko z ładowarką tabletu").performScrollTo()
-        rule.onNodeWithText("co 0,1°").performScrollTo()
         rule.onNodeWithText("Włącz przy 40%").assertIsDisplayed()
         rule.onNodeWithText("Wyłącz przy 80%").assertIsDisplayed()
         shot("panel-ochrona-baterii")
@@ -423,14 +429,13 @@ class EkranyTest {
 
     @Test
     fun suwakLadowania() {
-        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.DISPLAY)
-        rule.onNodeWithText("co 0,1°").performScrollTo()
+        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.SOUND)
         // lewy uchwyt pchany za prawy zatrzymuje sie 10% przed nim
         rule.onNodeWithContentDescription("progi ładowania").performTouchInput { swipe(Offset(width * 20f / 75, centerY), Offset(width * 0.98f, centerY), 400) }
         rule.waitForIdle()
         assertEquals(70 to 80, changed?.let { it.chargeLow to it.chargeHigh })
     }
-    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.DISPLAY); rule.onNodeWithText("Gniazdko z ładowarką tabletu").assertDoesNotExist() }
+    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.SOUND); rule.onNodeWithText("Gniazdko z ładowarką tabletu").assertDoesNotExist() }
 
     @Test
     fun termostatDokladniej() {
@@ -483,7 +488,7 @@ class EkranyTest {
 
     @Test
     fun offlineUstawienia() {
-        show(set { copy(hideOffline = 168) }.copy(away = away), Tab.PANEL, Page.DISPLAY)
+        show(set { copy(hideOffline = 168) }.copy(away = away), Tab.PANEL, Page.LAYOUT)
         rule.onNodeWithText("Teraz offline: 3, w tym ukryte: 2").performScrollTo()
         shot("panel-offline")
         rule.onNodeWithText("Cofnij ukrycie").assertDoesNotExist()
@@ -493,7 +498,7 @@ class EkranyTest {
 
     @Test
     fun offlineCofnij() {
-        show(state.copy(away = away + (27 to Away(at, put = true))), Tab.PANEL, Page.DISPLAY)
+        show(state.copy(away = away + (27 to Away(at, put = true))), Tab.PANEL, Page.LAYOUT)
         rule.onNodeWithText("Cofnij ukrycie").performScrollTo().performClick()
         assertEquals(listOf("offline []"), sent)
     }
@@ -669,7 +674,7 @@ class EkranyTest {
         assertEquals(listOf("mute"), sent)
     }
     @Test fun panel() { show(tab = Tab.PANEL); shot("panel-stan") }
-    @Test fun panelRolety() { show(tab = Tab.PANEL, page = Page.DISPLAY); rule.onNodeWithText("Okno z roletą").performScrollTo().assertIsDisplayed(); shot("panel-rolety") }
+    @Test fun panelRolety() { show(tab = Tab.PANEL, page = Page.LAYOUT); rule.onNodeWithText("Okno z roletą").performScrollTo().assertIsDisplayed(); shot("panel-rolety") }
     @Test fun panelEkran() { show(tab = Tab.PANEL, page = Page.DISPLAY); shot("panel-ekran") }
 
     /** Bez zgody Androida oba przelaczniki sa wylaczone, a dotkniecie o nia prosi. */
@@ -824,7 +829,7 @@ class EkranyTest {
     fun pogodaUstawienia() {
         var ui by mutableStateOf(state.copy(settings = state.settings.copy(city = ""), cities = CitySearch.Found(listOf(City("Poznań", "Województwo wielkopolskie, Polska", 52.40692, 16.92993), City("Poznań", "Województwo lubelskie, Polska", 51.1, 22.3)))))
         val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
-        rule.setContent { PanelScreen(ui, live, Tab.PANEL, Page.DISPLAY) }
+        rule.setContent { PanelScreen(ui, live, Tab.PANEL, Page.WEATHER) }
         rule.onNodeWithText("Taras").performScrollTo()
         shot("panel-pogoda")
         rule.onNodeWithText("Poznań · Województwo wielkopolskie, Polska").performClick()
@@ -1116,7 +1121,7 @@ class EkranyTest {
     fun wyborRolet() {
         var ui by mutableStateOf(state)
         val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
-        rule.setContent { PanelScreen(ui, live, Tab.PANEL, Page.DISPLAY) }
+        rule.setContent { PanelScreen(ui, live, Tab.PANEL, Page.LAYOUT) }
         rule.onNodeWithText("Okno tylko w zakładce Rolety").performScrollTo().performClick()
         assertEquals(true to false, ui.settings.shutterWindow to ui.settings.shutterHome)
         rule.onNodeWithText("Okno z roletą").performClick()
@@ -1309,6 +1314,56 @@ class EkranyTest {
     private fun open(from: UiState, tab: Tab = Tab.HOME, page: Page = Page.STATUS) { ui = from; rule.setContent { PanelScreen(ui, live, tab, page) } }
     private fun hold(x: Float, y: Float) = rule.onRoot().performTouchInput { longClick(Offset(x, y)) }
 
+    // ---- kopia wygladu ----
+    @Test
+    fun kopiaWygladu() {
+        open(state.copy(canUndo = true), Tab.PANEL, Page.LAYOUT)
+        rule.onNodeWithText("Cofnij").performScrollTo()
+        shot("panel-kopia")
+        rule.onNodeWithText("Wyślij").performClick()
+        shot("kopia-pytanie")
+        rule.onNodeWithText("Zapisz kopię i dalej").performClick()
+        assertEquals(listOf("zapisz", "przekaz true"), sent)
+        rule.onNodeWithText("Odbierz").performClick()
+        rule.onNodeWithText("Dalej bez kopii").performClick()
+        assertEquals("przekaz false", sent.last())
+        ui = ui.copy(share = ShareState.Sending("003330042"))
+        rule.waitForIdle()
+        shot("kopia-kod")
+        ui = ui.copy(share = ShareState.Entering(error = "Kod się nie zgadza. Sprawdź go na drugim urządzeniu."))
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performTextInput("003 330 042")
+        shot("kopia-odbierz")
+        rule.onAllNodesWithText("Odbierz").onLast().performClick()
+        assertEquals("kod 003330042", sent.last())
+    }
+
+    @Test
+    fun plikWygladu() {
+        val s = Settings(
+            server = "svr5.supla.org", email = "jan@example.com", city = "Poznań", hidden = setOf(4), order = listOf(3, 2), favourites = listOf(1), homeScenes = listOf(5), sideOrder = listOf("GATES", "r12"),
+            sideIcons = mapOf("r12" to "bed"), gateLooks = mapOf(1 to GateLook.WING), periods = mapOf(39 to Period.WEEK), cloudIcons = setOf(2), asSensor = setOf(19), bigTiles = true, byLocation = true, shutterWindow = true,
+            boxes = listOf(HomeBox(1, "Żółty | boks", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 7)))), pages = mapOf("GATES" to listOf(HomeBox(2, "B", 1, 0, 2, 4, listOf(BoxItem(ItemKind.CHANNEL, 8))))), saver = 2,
+        ).let { it.copy(boxes = Boxes.read(Boxes.write(it.boxes!!.map { b -> b.copy(title = Boxes.clip(b.title)) }))) }
+        val text = Appearance.write(s, "0.6.0")
+        for (secret in listOf("svr5", "example", "Poznań")) assertEquals(false, secret in text)
+        val other = Settings(server = "inny", email = "ola@example.com", city = "Gniezno", volume = 30)
+        assertEquals(s.copy(server = "inny", email = "ola@example.com", city = "Gniezno", volume = 30), Appearance.read(text, other))
+        assertEquals(setOf(1, 2, 3, 4, 7, 8), Appearance.channels(s))
+        for (bad in listOf("", "{}", "[1]", "tekst")) assertEquals(true, runCatching { Appearance.read(bad, other) }.exceptionOrNull() is org.json.JSONException)
+    }
+
+    @Test
+    fun dzialyUstawien() {
+        open(state, Tab.PANEL, Page.STATUS)
+        shot("panel-stan")
+        for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk i bateria", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
+            rule.onNodeWithText(group).performClick()
+            rule.onNodeWithText(page).performClick()
+        }
+        rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
+    }
+
     // ---- boksy na pozostalych kartach ----
     private val sensors get() = ui.settings.pages["SENSORS"]!!
 
@@ -1344,7 +1399,7 @@ class EkranyTest {
         rule.onNodeWithContentDescription("ukryj: Gaz").performClick()
         assertEquals(true, 39 in ui.settings.hidden)
         rule.onNodeWithContentDescription("do boksu: Ciepło").performClick()
-        rule.onNodeWithText("LICZNIKI ENERGII").performClick()
+        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performClick()
         assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
         assertEquals(emptyList<String>(), sent)
     }
@@ -1458,7 +1513,7 @@ class EkranyTest {
 
     @Test
     fun boksPrzyciskamiIPowrotDoDomyslnego() {
-        open(state, Tab.PANEL, Page.DISPLAY)
+        open(state, Tab.PANEL, Page.LAYOUT)
         shot("panel-uklad")
         rule.onNodeWithText("Przywróć domyślny").assertDoesNotExist()
         rule.onNodeWithText("Zmień układ").performClick()
@@ -1470,7 +1525,7 @@ class EkranyTest {
         rule.onNodeWithContentDescription("w dół").performClick()
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithContentDescription("Ustawienia").performClick()
-        rule.onNodeWithText("Ekran i dźwięk").performClick()
+        rule.onNodeWithText("Wygląd").performClick()
         rule.onNodeWithText("Przywróć domyślny").performClick()
         rule.onNodeWithText("Przywróć").performClick()
         assertEquals(null, ui.settings.boxes)
