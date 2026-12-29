@@ -1,5 +1,8 @@
 package io.github.lector81.suplus.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
@@ -96,12 +99,10 @@ import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Section
-import io.github.lector81.suplus.core.channelsFor
 import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.matches
 import io.github.lector81.suplus.core.ordered
 import io.github.lector81.suplus.core.sectionOf
-import io.github.lector81.suplus.core.Tab
 import kotlin.math.roundToInt
 
 private const val GAP = 16
@@ -120,31 +121,44 @@ internal class HomeEditor {
     var rename by mutableStateOf<Int?>(null)
     var pick by mutableStateOf<Int?>(null)
     var full by mutableStateOf<Int?>(null)                   // caly boks w oknie, gdy na ekranie nie miesci sie wszystko
+    var strip by mutableStateOf(false)                       // otwarta lista kanalow poza boksami
     var root: LayoutCoordinates? = null
 
     fun stop() { editing = false; selected = 0 }
+
+    var later = false                                        // ukladanie ma sie zaczac po przejsciu na karte
+
+    /** Inna karta: nic z poprzedniej nie moze zostac otwarte. */
+    fun leave() {
+        stop()
+        menu = null; rename = null; pick = null; full = null; strip = false
+        if (later) { later = false; editing = true }
+    }
 }
 
 private class Shown(val item: BoxItem, val section: Section?, val channel: ChannelView? = null, val scene: Scene? = null, val group: GroupView? = null)
 
-/** Boksy na ekranie: wlasne albo ulozone same z wybranych kanalow, jak przed wprowadzeniem boksow. */
-internal fun boxesOf(ui: UiState): List<HomeBox> {
+/** Boksy na karcie: wlasne albo ulozone same, tak jak przed wprowadzeniem boksow. */
+internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
     val s = ui.settings
-    s.boxes?.let { return it }
+    s.layout(page)?.let { return it }
     val needs = ArrayList<Boxes.Need>()
-    val scenes = s.homeScenes.filter { id -> ui.scenes.any { it.id == id } }
-    val groups = s.homeGroups.filter { id -> ui.groups.any { it.id == id } }
     fun rows(n: Int, columns: Int) = (n + columns - 1) / columns
     fun tall(n: Int, columns: Int, one: Int, gap: Int) = rows(n, columns).let { Boxes.rowsFor(it * one + (it - 1) * gap) }
-    if (scenes.isNotEmpty()) needs += Boxes.Need(100, "SCENY", 1f, tall(scenes.size, 4, 64, 12), scenes.map { BoxItem(ItemKind.SCENE, it) })
-    if (groups.isNotEmpty()) needs += Boxes.Need(101, "GRUPY", 1f, tall(groups.size, 3, 138, 12), groups.map { BoxItem(ItemKind.GROUP, it) })
+    if (page.main) {
+        val scenes = s.homeScenes.filter { id -> ui.scenes.any { it.id == id } }
+        val groups = s.homeGroups.filter { id -> ui.groups.any { it.id == id } }
+        if (scenes.isNotEmpty()) needs += Boxes.Need(100, "SCENY", 1f, tall(scenes.size, 4, 64, 12), scenes.map { BoxItem(ItemKind.SCENE, it) })
+        if (groups.isNotEmpty()) needs += Boxes.Need(101, "GRUPY", 1f, tall(groups.size, 3, 138, 12), groups.map { BoxItem(ItemKind.GROUP, it) })
+    }
     // ukryte recznie wypadaja, a chwilowo offline zostaja: boks ma miec stale miejsce
-    val by = channelsFor(Tab.HOME, ordered(ui.channels, s.order), s.favourites, s.hidden).groupBy { sectionOf(it, true) }
+    val by = ownChannels(ui, page, s.hidden).groupBy { sectionOf(it, page.compact) }
     fun n(x: Section) = by[x]?.size ?: 0
     val small = Section.entries.count { it in SMALL && n(it) > 0 }
     for (x in Section.entries) by[x]?.let { list ->
         if (list.all { it.id in ui.hidden }) return@let
         val share = when {
+            !page.compact -> 1f
             x == Section.GATE || x == Section.HVAC -> if (n(Section.GATE) in 1..2 && n(Section.HVAC) in 1..2) 0.5f else 1f
             x == Section.SHUTTER -> if (small > 0) 0.5f else 1f
             small > 1 && n(Section.SHUTTER) > 0 -> 0.25f
@@ -152,7 +166,7 @@ internal fun boxesOf(ui: UiState): List<HomeBox> {
             else -> 1f
         }
         val inner = (share * Boxes.COLUMNS).toInt() * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
-        val look = Look(s, x, inner, true)
+        val look = Look(s, x, inner, page.main)
         val one = list.maxOf { tallOf(it, look, inner) }
         needs += Boxes.Need(x.ordinal + 1, x.title, share, tall(list.size, look.columns, one, look.gap), list.map { BoxItem(ItemKind.CHANNEL, it.id) })
     }
@@ -164,25 +178,25 @@ private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.sec
     Section.GATE -> if (v.kind == Kind.GATE && v.gate == Gate.UNKNOWN) 168 else 138
     Section.HVAC -> 136 + if (v.parts.any { it.role != PartRole.MAIN }) 44 else 0
     Section.SHUTTER -> if (look.window) 276 else if (inner / look.columns < 420) 92 else 60
+    Section.METER -> v.meter?.takeIf { it.power != null }?.let { m -> 108 + 30 * (m.phases.size.coerceAtLeast(1) + if ((m.given ?: 0.0) > 0) 2 else 1) } ?: 137
+    Section.MEDIA, Section.TEMP -> 137
     else -> if (look.big) 104 else 50
 }
 
-/** Zmienia wielkosc kafelkow w boksie. Boks rosnie, gdy duze by sie nie zmiescily. */
-private fun resized(ui: UiState, all: List<HomeBox>, box: HomeBox, big: Boolean, groups: List<GroupView>): List<HomeBox> {
-    val b = box.copy(big = big)
-    if (!big) return all.map { if (it.id == b.id) b else it }
+/** Zmienia wyglad kafelkow w boksie. Boks rosnie, gdy po zmianie by sie nie zmiescily. */
+private fun resized(ui: UiState, page: BoxPage, all: List<HomeBox>, b: HomeBox, groups: List<GroupView>): List<HomeBox> {
     val inner = b.w * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
-    val lines = linesOf(shownItems(ui, b, groups), inner, ui.settings, true, big)
+    val lines = linesOf(shownItems(ui, b, groups, page.compact), inner, ui.settings, page.main, b)
     val high = lines.withIndex().sumOf { (i, l) ->
-        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, true, own = big), inner) } ?: if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
+        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, page.main, box = b), inner) } ?: if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
     }
     return Boxes.put(all, b.copy(h = maxOf(b.h, Boxes.rowsFor(high))))
 }
 
 /** Ile kolumn i jakie odstepy maja kafelki w boksie o tej szerokosci. */
-private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, own: Boolean? = null) {
-    val window = section == Section.SHUTTER && s.shutterWindow && (s.shutterHome || !main)
-    val big = (own ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
+private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, box: HomeBox? = null) {
+    val window = section == Section.SHUTTER && (box?.window ?: (s.shutterWindow && (s.shutterHome || !main)))
+    val big = (box?.big ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE)
     val columns = when {
         section == null -> (inner / if (group) 300 else 250).coerceIn(1, 4)
         big -> (inner / 200).coerceIn(1, 6)
@@ -193,9 +207,9 @@ private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean
     val gap = if (section in SMALL || section == Section.SHUTTER && !window) 10 else 12
 }
 
-private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>): List<Shown> = box.items.mapNotNull { i ->
+private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>, compact: Boolean): List<Shown> = box.items.mapNotNull { i ->
     when (i.kind) {
-        ItemKind.CHANNEL -> ui.channels.firstOrNull { it.id == i.id && it.func != 0 && it.id !in ui.hidden }?.let { Shown(i, sectionOf(it, true), channel = it) }
+        ItemKind.CHANNEL -> ui.channels.firstOrNull { it.id == i.id && it.func != 0 && it.id !in ui.hidden }?.let { Shown(i, sectionOf(it, compact), channel = it) }
         ItemKind.SCENE -> ui.scenes.firstOrNull { it.id == i.id }?.let { Shown(i, null, scene = it) }
         ItemKind.GROUP -> groups.firstOrNull { it.id == i.id }?.let { Shown(i, null, group = it) }
     }
@@ -204,13 +218,13 @@ private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>): List
 private class Line(val items: List<Shown>, val columns: Int, val gap: Int)
 
 /** Sasiednie pozycje o tej samej liczbie kolumn staja obok siebie, nawet gdy to rozne urzadzenia. */
-private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, big: Boolean?): List<Line> {
+private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
     val out = ArrayList<Line>()
     var run = ArrayList<Shown>()
     var last: Look? = null
     fun flush() { last?.let { l -> run.chunked(l.columns).forEach { out += Line(it, l.columns, l.gap) } }; run = ArrayList() }
     for (x in list) {
-        val l = Look(s, x.section, inner, main, x.group != null, big)
+        val l = Look(s, x.section, inner, main, x.group != null, box)
         if (last != null && (last!!.columns != l.columns || (last!!.gap == 0) != (l.gap == 0))) flush()
         last = l
         run += x
@@ -220,13 +234,13 @@ private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, b
 }
 
 @Composable
-private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, big: Boolean?) {
+private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, box: HomeBox) {
     val cell = (inner - (line.columns - 1) * 12) / line.columns
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (x in line.items) key(x.item) {
             Box(Modifier.weight(1f)) {
                 val v = x.channel
-                if (v != null) Look(env.settings, x.section, inner, env.main, own = big).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
+                if (v != null) Look(env.settings, x.section, inner, env.main, box = box).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
                 x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold) }
                 x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300) }
             }
@@ -237,12 +251,12 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, big: Bool
 
 /** Uklada tyle wierszy, ile miesci boks; zamiast reszty jest przycisk „jeszcze N”. */
 @Composable
-private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, big: Boolean?, onMore: () -> Unit) = SubcomposeLayout(Modifier.fillMaxSize()) { c ->
+private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, box: HomeBox, onMore: () -> Unit) = SubcomposeLayout(Modifier.fillMaxSize()) { c ->
     val loose = c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
     val placed = ArrayList<Pair<Int, Placeable>>()
     var y = 0
     for ((i, l) in lines.withIndex()) {
-        val p = subcompose(i) { LineRow(l, inner, ui, env, big) }.map { it.measure(loose) }
+        val p = subcompose(i) { LineRow(l, inner, ui, env, box) }.map { it.measure(loose) }
         val h = p.maxOfOrNull { it.height } ?: 0
         val top = if (i == 0) 0 else y + maxOf(l.gap, lines[i - 1].gap).dp.roundToPx()
         if (top + h > c.maxHeight + 6.dp.roundToPx()) break
@@ -265,10 +279,10 @@ private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, b
 /** Boks z tytulem i kafelkami. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, env: TileEnv, editor: HomeEditor) {
+private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, page: BoxPage, env: TileEnv, editor: HomeEditor) {
     val locked = ui.settings.layoutLock
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val list = shownItems(ui, b, groups)
+    val list = shownItems(ui, b, groups, page.compact)
     val inner = w - 2 * PAD
     var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val menu = { editor.menu = at?.let { c -> editor.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to b.id }
@@ -288,7 +302,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, en
         }
         Spacer(Modifier.height(10.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b.big), inner, ui, env, b.big) { editor.full = b.id }
+            if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b), inner, ui, env, b) { editor.full = b.id }
             else if (b.items.isNotEmpty()) Txt(if (ui.link.link == Link.OK) "Kanały z tego boksu są ukryte albo zniknęły z konta." else "Czekam na połączenie...", T.s16, C.Mut)
         }
     }
@@ -297,28 +311,49 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, en
 private class Drag(val base: List<HomeBox>, val id: Int, val side: Side, val want: HomeBox, val now: List<HomeBox>)
 private enum class Side(val dx: Int, val dy: Int, val text: String) { MOVE(0, 0, ""), LEFT(-1, 0, "lewy"), RIGHT(1, 0, "prawy"), TOP(0, -1, "górny"), BOTTOM(0, 1, "dolny") }
 
-/** Ekran glowny z boksami na siatce: 4 kolumny, wiersz 80 jednostek. */
+/** Karta z boksami i pasek kanalow, ktore w zadnym nie stoja. */
 @Composable
-internal fun HomeBoxes(ui: UiState, env: TileEnv, editor: HomeEditor) = BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEditor) = Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f)) { HomeBoxes(ui, page, env, editor) }
+    val out = remember(ui.channels, ui.settings, ui.hidden, editor.editing) { outside(ui, page, lost = !editor.editing) }
+    if (out.isEmpty()) return@Column
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).ring(shape).clip(shape).background(C.Card).border(1.5.dp, C.Orange.copy(alpha = 0.6f), shape)
+            .combinedClickable(onClickLabel = "pokaż kanały poza boksami") { editor.strip = true }.height(56.dp).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Txt("Poza boksami: ${countText(out.size)}", T.s20, C.Orange, lines = 1)
+        Txt(out.joinToString { it.name }, T.s16, C.Mut, Modifier.weight(1f), lines = 1)
+        Icon(Icons.Up, null, Modifier.size(18.dp), tint = C.Mut)
+    }
+}
+
+internal fun countText(n: Int) = "$n " + if (n == 1) "kanał" else if (n % 10 in 2..4 && n % 100 !in 12..14) "kanały" else "kanałów"
+
+/** Boksy na siatce: 4 kolumny, wiersz 80 jednostek. */
+@Composable
+private fun HomeBoxes(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEditor) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val view = maxHeight
     val unit = (maxWidth.value + GAP) / Boxes.COLUMNS
     val groups = groupsOf(ui)
-    val boxes = remember(ui.channels, ui.scenes, ui.groups, ui.settings, ui.hidden) { boxesOf(ui) }
+    val boxes = remember(ui.channels, ui.scenes, ui.groups, ui.settings, ui.hidden, page) { boxesOf(ui, page) }
+    val own = ui.settings.layout(page) != null
     val now by rememberUpdatedState(boxes)
     val density = LocalDensity.current
     var drag by remember { mutableStateOf<Drag?>(null) }
     var finger by remember { mutableStateOf(Offset.Zero) }           // czytane dopiero przy ukladaniu, zeby nie rysowac wszystkiego od nowa
     val scroll = rememberScrollState()
-    val ready = ui.settings.boxes != null || ui.channels.isNotEmpty()
+    val ready = own || ui.channels.isNotEmpty()
     val hold by rememberUpdatedState(ready && !ui.settings.layoutLock)
     var grid by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    fun save(list: List<HomeBox>) = env.actions.change { it.copy(boxes = list) }
+    fun save(list: List<HomeBox>) = env.actions.change { it.withLayout(page, list) }
     BackHandler(editor.editing) { editor.stop() }
 
     if (boxes.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(20.dp).pointerInput(Unit) { detectTapGestures(onLongPress = { if (hold) { editor.cell = 0 to 0; editor.menu = null to 0 } }) }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Txt(if (ui.settings.boxes != null) "Ekran główny jest pusty." else if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...", T.s24, C.Mut)
-            if (ui.settings.boxes != null && !ui.settings.layoutLock) Btn({ editor.cell = 0 to 0; newBox(ui, env.actions, editor) }, Modifier.height(56.dp), "Dodaj boks", bg = C.Acc, fg = C.OnAcc)
+            Txt(if (own) "Ta karta jest pusta." else if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...", T.s24, C.Mut)
+            if (own && !ui.settings.layoutLock) Btn({ editor.cell = 0 to 0; newBox(ui, page, env.actions, editor) }, Modifier.height(56.dp), "Dodaj boks", bg = C.Acc, fg = C.OnAcc)
         }
         return@BoxWithConstraints
     }
@@ -390,7 +425,7 @@ internal fun HomeBoxes(ui: UiState, env: TileEnv, editor: HomeEditor) = BoxWithC
                     ) { ch, by -> ch.consume(); drag?.let { moved(side, finger + by, it.base) } }
                 }
                 Box(place.zIndex(if (lift) 5f else if (on) 2f else 1f).graphicsLayer { val k = if (lift) 1.02f else 1f; scaleX = k; scaleY = k }.then(if (lift) Modifier.shadow(18.dp, RoundedCornerShape(20.dp)) else Modifier)) {
-                    BoxCard(b, (b.w * unit).toInt() - GAP, ui, groups, env, editor)
+                    BoxCard(b, (b.w * unit).toInt() - GAP, ui, groups, page, env, editor)
                     if (editor.editing) {
                         // przezroczysta warstwa: podczas ukladania kafelki niczego nie wysylaja
                         Box(
@@ -411,6 +446,15 @@ internal fun HomeBoxes(ui: UiState, env: TileEnv, editor: HomeEditor) = BoxWithC
             }
         }
     }
+    // podczas ukladania palec przesuwa boksy, wiec do przewijania sa osobne przyciski
+    if (editor.editing && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
+        val scope = rememberCoroutineScope()
+        val step = with(density) { (view * 0.7f).toPx() }
+        Column(Modifier.align(Alignment.CenterEnd).zIndex(9f).background(Color(0xE6223039), RoundedCornerShape(18.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn({ scope.launch { scroll.animateScrollBy(-step) } }, Modifier.size(52.dp), icon = Icons.Up, label = "przewiń w górę", enabled = scroll.value > 0, pad = PaddingValues(0.dp))
+            Btn({ scope.launch { scroll.animateScrollBy(step) } }, Modifier.size(52.dp), icon = Icons.Down, label = "przewiń w dół", enabled = scroll.value < scroll.maxValue, pad = PaddingValues(0.dp))
+        }
+    }
 }
 
 private fun changed(o: HomeBox, side: Side, dx: Int, dy: Int): HomeBox = when (side) {
@@ -421,10 +465,10 @@ private fun changed(o: HomeBox, side: Side, dx: Int, dy: Int): HomeBox = when (s
     Side.TOP -> dy.coerceIn(maxOf(-o.y, o.h - Boxes.MAX_H), o.h - Boxes.MIN_H).let { o.copy(y = o.y + it, h = o.h - it) }
 }
 
-private fun newBox(ui: UiState, actions: Actions, editor: HomeEditor) {
+private fun newBox(ui: UiState, page: BoxPage, actions: Actions, editor: HomeEditor) {
     val (x, y) = editor.cell
-    val all = Boxes.add(boxesOf(ui), x, y, "NOWY BOKS")
-    actions.change { it.copy(boxes = all) }
+    val all = Boxes.add(boxesOf(ui, page), x, y, "NOWY BOKS")
+    actions.change { it.withLayout(page, all) }
     editor.selected = all.maxOf { it.id }
     editor.editing = true
     editor.rename = editor.selected
@@ -432,17 +476,17 @@ private fun newBox(ui: UiState, actions: Actions, editor: HomeEditor) {
 
 /** Gorny pasek podczas ukladania: strzalki i wielkosc wybranego boksu, takze dla pilota. */
 @Composable
-internal fun EditBar(ui: UiState, actions: Actions, editor: HomeEditor) = Row(
+internal fun EditBar(ui: UiState, page: BoxPage, actions: Actions, editor: HomeEditor) = Row(
     Modifier.fillMaxWidth().height(80.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    val boxes = boxesOf(ui)
+    val boxes = boxesOf(ui, page)
     val b = boxes.firstOrNull { it.id == editor.selected }
     Column(Modifier.weight(1f)) {
-        Txt("Układ ekranu", T.s24, lines = 1)
+        Txt("Układ: ${page.title}", T.s24, lines = 1)
         Txt(if (b == null) "Dotknij boksu, przeciągnij go albo przytrzymaj puste miejsce." else b.title, T.s16, C.Mut, lines = 2)
     }
     if (b != null) {
-        fun put(n: HomeBox) = actions.change { it.copy(boxes = Boxes.put(boxes, n)) }
+        fun put(n: HomeBox) = actions.change { it.withLayout(page, Boxes.put(boxes, n)) }
         @Composable
         fun Key(icon: ImageVector? = null, text: String? = null, label: String, on: Boolean = true, click: () -> Unit) =
             Btn(click, Modifier.size(48.dp), text, icon, 20, label, T.s24, enabled = on, pad = PaddingValues(0.dp), describe = label)
@@ -466,24 +510,27 @@ internal fun EditBar(ui: UiState, actions: Actions, editor: HomeEditor) = Row(
 
 /** Okna do ukladania: menu, nazwa, wybor kanalow i caly boks. */
 @Composable
-internal fun HomeDialogs(ui: UiState, env: TileEnv, editor: HomeEditor) {
-    val boxes = boxesOf(ui)
+internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEditor) {
+    val boxes = boxesOf(ui, page)
     val actions = env.actions
-    fun save(list: List<HomeBox>) = actions.change { it.copy(boxes = list) }
+    fun save(list: List<HomeBox>) = actions.change { it.withLayout(page, list) }
     fun box(id: Int?) = boxes.firstOrNull { it.id == id }
     val groups = groupsOf(ui)
     editor.menu?.let { (at, id) ->
         val b = box(id)
-        val add = Entry(Icons.Plus, "Dodaj boks") { if (b != null) editor.cell = b.x to b.bottom; newBox(ui, actions, editor) }
+        val inside = if (b == null) emptyList() else shownItems(ui, b, groups, page.compact)
+        val add = Entry(Icons.Plus, "Dodaj boks") { if (b != null) editor.cell = b.x to b.bottom; newBox(ui, page, actions, editor) }
         val list = if (b == null) listOf(add) + (if (boxes.isNotEmpty() && !editor.editing) listOf(Entry(Icons.Resize, "Zmień układ") { editor.selected = 0; editor.editing = true }) else emptyList()) else listOfNotNull(
             Entry(Icons.Pen, "Zmień nazwę") { editor.rename = b.id },
             Entry(Icons.Resize, "Zmień wielkość i miejsce") { editor.selected = b.id; editor.editing = true },
             Entry(Icons.Sliders, "Kanały i kolejność") { editor.pick = b.id },
-            (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, boxes, b, !big, groups)) } }
-                .takeIf { shownItems(ui, b, groups).any { it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
+            (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, page, boxes, b.copy(big = !big), groups)) } }
+                .takeIf { inside.any { it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
+            Look(ui.settings, Section.SHUTTER, 600, page.main, box = b).window.let { w -> Entry(Icons.Blind, if (w) "Rolety jako pasek" else "Rolety jako okno") { save(resized(ui, page, boxes, b.copy(window = !w), groups)) } }
+                .takeIf { inside.any { it.section == Section.SHUTTER } },
             add,
             Entry(Icons.Trash, "Usuń boks") {
-                env.ask(Question("Usunąć boks ${b.title}?", "Znika tylko z ekranu głównego. Kanały zostają w swoich zakładkach.", "Usuń") { save(Boxes.remove(boxes, b.id)) })
+                env.ask(Question("Usunąć boks ${b.title}?", if (page.main) "Znika tylko z ekranu głównego. Kanały zostają na swoich kartach." else "Kanały, których nie ma nigdzie indziej, znajdziesz na pasku „Poza boksami” na dole karty.", "Usuń") { save(Boxes.remove(boxes, b.id)) })
             },
         )
         MenuBox(at, list) { editor.menu = null }
@@ -495,22 +542,82 @@ internal fun HomeDialogs(ui: UiState, env: TileEnv, editor: HomeEditor) {
     }
     editor.pick?.let { id ->
         val b = box(id)
-        if (b == null) editor.pick = null else PickBox(ui, b, { save(Boxes.items(boxes, id, it)) }) { editor.pick = null }
+        if (b == null) editor.pick = null else PickBox(ui, page, b, { save(Boxes.items(boxes, id, it)) }) { editor.pick = null }
     }
     editor.full?.let { id ->
         val b = box(id)
-        val list = b?.let { shownItems(ui, it, groupsOf(ui)) } ?: emptyList()
+        val list = b?.let { shownItems(ui, it, groups, page.compact) } ?: emptyList()
         if (b == null || list.isEmpty()) editor.full = null
         else Shade({ editor.full = null }) {
             Column(Modifier.width(880.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Txt(b.title.ifEmpty { "Boks" }, T.s24, lines = 1)
                 Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
-                    for ((i, l) in linesOf(list, 824, env.settings, env.main, b.big).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b.big) }
+                    for ((i, l) in linesOf(list, 824, env.settings, env.main, b).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b) }
                 }
                 Btn({ editor.full = null }, Modifier.fillMaxWidth().height(52.dp), "Zamknij", style = T.s20)
             }
         }
     }
+}
+
+/** Lista kanalow, ktorych nie ma w boksach tej karty. */
+@Composable
+internal fun StripBox(ui: UiState, page: BoxPage, actions: Actions, editor: HomeEditor) {
+    val list = outside(ui, page, lost = !editor.editing)
+    var target by remember { mutableStateOf<ChannelView?>(null) }
+    if (list.isEmpty()) { editor.strip = false; return }
+    Shade({ editor.strip = false }) {
+        Column(Modifier.padding(vertical = 20.dp).width(760.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Txt("Poza boksami: ${countText(list.size)}", T.s24, lines = 1)
+            Txt("Te kanały należą do karty ${page.title}, ale nie ma ich w żadnym jej boksie.", T.s16, C.Mut)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(list, key = { it.id }) { v ->
+                    val at = placesOf(ui, BoxItem(ItemKind.CHANNEL, v.id)).filter { it != page }
+                    Item(Icons.of(v.func), v.name, funcName(v.func) + if (at.isEmpty()) "" else " · jest na: ${at.joinToString { it.title }}") {
+                        Btn({ target = v }, Modifier.height(44.dp), "Do boksu", style = T.s16, label = "do boksu: ${v.name}")
+                        Btn({ actions.change { it.copy(hidden = it.hidden + v.id) } }, Modifier.height(44.dp), "Ukryj", style = T.s16, fg = C.Mut, label = "ukryj: ${v.name}")
+                    }
+                }
+            }
+            Btn({ editor.strip = false }, Modifier.fillMaxWidth().height(56.dp), "Gotowe", bg = C.Acc, fg = C.OnAcc)
+        }
+    }
+    target?.let { v -> TargetBox(ui, listOf(page), v, null, actions) { target = null } }
+}
+
+/** Wybor boksu: na jednej karcie albo na wszystkich, na ktore wolno przeniesc kanal. */
+@Composable
+internal fun TargetBox(ui: UiState, pages: List<BoxPage>, v: ChannelView, from: BoxPage?, actions: Actions, close: () -> Unit) = Shade(close) {
+    val item = BoxItem(ItemKind.CHANNEL, v.id)
+    Column(Modifier.padding(vertical = 20.dp).width(620.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Txt("Przenieś: ${v.name}", T.s24, lines = 1)
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in pages) {
+                if (pages.size > 1) item(key = p.key) { Txt(p.title.uppercase(), T.s16, C.Mut, Modifier.padding(top = 6.dp), lines = 1) }
+                val all = boxesOf(ui, p)
+                items(all, key = { "${p.key} ${it.id}" }) { b ->
+                    val here = item in b.items
+                    Btn({ actions.change { moveTo(ui, it, item, from, p, b.id, "") }; close() }, Modifier.fillMaxWidth().height(52.dp), b.title.ifEmpty { "Boks bez nazwy" } + if (here) " · jest tutaj" else "", style = T.s20, enabled = !here, label = "${p.title}: ${b.title}")
+                }
+                item(key = "${p.key} nowy") { Btn({ actions.change { moveTo(ui, it, item, from, p, null, sectionOf(v, p.compact).title) }; close() }, Modifier.fillMaxWidth().height(52.dp), "Nowy boks", icon = null, style = T.s20, fg = C.Green, label = "${p.title}: nowy boks") }
+            }
+        }
+        Btn(close, Modifier.fillMaxWidth().height(48.dp), "Anuluj", style = T.s16, bg = C.Card, fg = C.Mut)
+    }
+}
+
+@Composable
+private fun Item(icon: ImageVector, name: String, about: String, modifier: Modifier = Modifier, lead: @Composable () -> Unit = {}, tail: @Composable () -> Unit) = Row(
+    modifier.fillMaxWidth().height(60.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    lead()
+    Icon(icon, null, Modifier.size(22.dp), tint = C.Mut)
+    Column(Modifier.weight(1f)) {
+        Txt(name, T.s16, lines = 1)
+        Txt(about, T.s16.copy(fontSize = T.s16.fontSize * 0.85f), C.Mut, lines = 1)
+    }
+    tail()
 }
 
 /** Menu przy palcu. Bez miejsca (pilot) stoi na srodku. */
@@ -555,47 +662,78 @@ private fun NameBox(old: String, close: () -> Unit, save: (String) -> Unit) = Sh
     }
 }
 
-private class Row2(val item: BoxItem, val name: String, val about: String, val icon: ImageVector)
+private class Row2(val item: BoxItem, val name: String, val about: String, val icon: ImageVector, val own: Boolean, val section: Int)
 
-/** Zawartosc boksu: u gory to, co w nim jest (ze zmiana kolejnosci), nizej reszta kanalow, scen i grup. */
+private enum class Filter(val title: String) { ALL("Wszystko"), OWN("Z tej karty"), LOST("Nieułożone"), SCENES("Sceny"), GROUPS("Grupy") }
+
+/** Zawartosc boksu: u gory to, co w nim jest (kolejnosc zmienia przeciaganie albo strzalki), nizej to, co mozna dodac. */
 @Composable
-private fun PickBox(ui: UiState, b: HomeBox, set: (List<BoxItem>) -> Unit, close: () -> Unit) = Shade(close) {
+private fun PickBox(ui: UiState, page: BoxPage, b: HomeBox, set: (List<BoxItem>) -> Unit, close: () -> Unit) = Shade(close) {
     var query by remember { mutableStateOf("") }
-    val all = remember(ui.channels, ui.scenes, ui.groups, ui.settings.order) {
-        ordered(ui.channels, ui.settings.order).filter { it.func != 0 && !it.child }.sortedBy { sectionOf(it, true).ordinal }
-            .map { Row2(BoxItem(ItemKind.CHANNEL, it.id), it.name, funcName(it.func) + (it.room?.name?.let { r -> " · $r" } ?: ""), Icons.of(it.func)) } +
-            ui.scenes.map { Row2(BoxItem(ItemKind.SCENE, it.id), it.name.ifBlank { "Scena ${it.id}" }, "Scena", Icons.Play) } +
-            ui.groups.map { Row2(BoxItem(ItemKind.GROUP, it.id), it.name.ifBlank { "Grupa ${it.id}" }, "Grupa", Icons.of(it.func)) }
+    var filter by remember { mutableStateOf(Filter.ALL) }
+    val any = page.main || ui.settings.pickAny
+    val all = remember(ui.channels, ui.scenes, ui.groups, ui.settings.order, any, page) {
+        val own = if (page.main) emptySet() else ownChannels(ui, page, emptySet()).map { it.id }.toSet()
+        ordered(ui.channels, ui.settings.order).filter { it.func != 0 && !it.child && (any || it.id in own) }
+            .map { Row2(BoxItem(ItemKind.CHANNEL, it.id), it.name, funcName(it.func) + (it.room?.name?.let { r -> " · $r" } ?: ""), Icons.of(it.func), it.id in own, sectionOf(it, true).ordinal) }.sortedBy { it.section + if (it.own) 0 else 100 } +
+            (if (!any) emptyList() else ui.scenes.map { Row2(BoxItem(ItemKind.SCENE, it.id), it.name.ifBlank { "Scena ${it.id}" }, "Scena", Icons.Play, false, 0) } +
+                ui.groups.map { Row2(BoxItem(ItemKind.GROUP, it.id), it.name.ifBlank { "Grupa ${it.id}" }, "Grupa", Icons.of(it.func), false, 0) })
     }
     val byItem = remember(all) { all.associateBy { it.item } }
-    val rest = all.filter { it.item !in b.items && it.item.let { i -> i.kind != ItemKind.CHANNEL || i.id !in ui.settings.hidden } && matches(query, it.name, it.about) }
-    @Composable
-    fun Item(r: Row2, tail: @Composable () -> Unit) = Row(
-        Modifier.fillMaxWidth().height(60.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(r.icon, null, Modifier.size(22.dp), tint = C.Mut)
-        Column(Modifier.weight(1f)) {
-            Txt(r.name, T.s16, lines = 1)
-            Txt(r.about, T.s16.copy(fontSize = T.s16.fontSize * 0.85f), C.Mut, lines = 1)
-        }
-        tail()
+    // gdzie co teraz stoi: jedno policzenie na wszystkie wiersze
+    val places = remember(ui.channels, ui.settings, ui.hidden) {
+        HashMap<BoxItem, MutableList<String>>().also { m -> for (p in pagesOf(ui)) for (x in boxesOf(ui, p)) for (i in x.items) m.getOrPut(i) { ArrayList() }.let { if (p.title !in it) it += p.title } }
     }
-    Column(Modifier.width(760.dp).fillMaxHeight(0.92f).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val rest = all.filter { r ->
+        r.item !in b.items && (r.item.kind != ItemKind.CHANNEL || r.item.id !in ui.settings.hidden) && matches(query, r.name, r.about) && when (filter) {
+            Filter.ALL -> true
+            Filter.OWN -> r.own
+            Filter.LOST -> r.item !in places
+            Filter.SCENES -> r.item.kind == ItemKind.SCENE
+            Filter.GROUPS -> r.item.kind == ItemKind.GROUP
+        }
+    }
+    val filters = listOfNotNull(Filter.ALL, Filter.OWN.takeIf { !page.main && any }, Filter.LOST, Filter.SCENES.takeIf { any && ui.scenes.isNotEmpty() }, Filter.GROUPS.takeIf { any && ui.groups.isNotEmpty() })
+    val inBox by rememberUpdatedState(b.items)
+    val save by rememberUpdatedState(set)
+    var held by remember { mutableStateOf<BoxItem?>(null) }
+    var shift by remember { mutableStateOf(0f) }
+    val pitch = with(LocalDensity.current) { 68.dp.toPx() }
+    Column(Modifier.width(760.dp).fillMaxHeight(0.94f).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("Kanały w boksie ${b.title}", T.s24, modifier = Modifier.weight(1f), lines = 1)
             Btn(close, Modifier.size(140.dp, 52.dp), "Gotowe", bg = C.Acc, fg = C.OnAcc)
         }
         SearchField(query, "") { query = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (f in filters) Btn({ filter = f }, Modifier.height(40.dp), f.title, style = T.s16, bg = if (f == filter) C.Acc else C.Btn, fg = if (f == filter) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 14.dp))
+        }
         val scroll = rememberLazyListState()
-        LaunchedEffect(query, b.items.isEmpty()) { scroll.scrollToItem(0) }
+        LaunchedEffect(query, filter, b.items.isEmpty()) { scroll.scrollToItem(0) }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (query.isBlank() && b.items.isNotEmpty()) {
-                item(key = "w") { Txt("W BOKSIE · ${b.items.size}", T.s16, C.Mut) }
+            if (query.isBlank() && filter == Filter.ALL && b.items.isNotEmpty()) {
+                item(key = "w") { Txt("W BOKSIE · ${b.items.size}" + if (b.items.size > 1) " · kolejność zmienisz, przeciągając za uchwyt" else "", T.s16, C.Mut, lines = 1) }
                 itemsIndexed(b.items, key = { _, i -> "w$i" }) { n, i ->
                     fun swap(d: Int) = set(b.items.toMutableList().apply { add(n + d, removeAt(n)) })
-                    Item(byItem[i] ?: Row2(i, "Niewidoczny (${i.id})", "zniknął z konta albo jest offline", Icons.Eye)) {
-                        val name = byItem[i]?.name ?: "${i.id}"
+                    val r = byItem[i]
+                    val c = ui.channels.firstOrNull { i.kind == ItemKind.CHANNEL && it.id == i.id }
+                    val name = r?.name ?: c?.name ?: "Niewidoczny (${i.id})"
+                    val lift = held == i
+                    Item(
+                        r?.icon ?: Icons.Eye, name, r?.about ?: c?.let { "z innej karty" } ?: "zniknął z konta albo jest offline",
+                        Modifier.zIndex(if (lift) 1f else 0f).graphicsLayer { translationY = if (lift) shift else 0f }.then(if (lift) Modifier.border(2.dp, C.Green, RoundedCornerShape(14.dp)) else Modifier),
+                        lead = {
+                            Box(Modifier.size(36.dp, 60.dp).semantics { contentDescription = "przeciągnij: $name" }.pointerInput(i) {
+                                detectDragGestures(onDragStart = { held = i; shift = 0f }, onDragEnd = { held = null }, onDragCancel = { held = null }) { ch, by ->
+                                    ch.consume()
+                                    shift += by.y
+                                    val at = inBox.indexOf(i)
+                                    val to = (at + (shift / pitch).roundToInt()).coerceIn(0, inBox.size - 1)
+                                    if (at >= 0 && to != at) { shift -= (to - at) * pitch; save(inBox.toMutableList().apply { add(to, removeAt(at)) }) }
+                                }
+                            }, contentAlignment = Alignment.CenterStart) { Icon(Icons.UpDown, null, Modifier.size(20.dp), tint = C.Mut) }
+                        },
+                    ) {
                         Btn({ swap(-1) }, Modifier.size(44.dp), icon = Icons.Up, label = "wyżej: $name", enabled = n > 0, pad = PaddingValues(0.dp))
                         Btn({ swap(1) }, Modifier.size(44.dp), icon = Icons.Down, label = "niżej: $name", enabled = n < b.items.size - 1, pad = PaddingValues(0.dp))
                         Btn({ set(b.items - i) }, Modifier.size(44.dp), icon = Icons.Close, label = "usuń z boksu: $name", fg = C.Red, pad = PaddingValues(0.dp))
@@ -604,8 +742,9 @@ private fun PickBox(ui: UiState, b: HomeBox, set: (List<BoxItem>) -> Unit, close
             }
             item(key = "r") { Txt(if (rest.isEmpty()) "NIC WIĘCEJ DO DODANIA" else "DO DODANIA", T.s16, C.Mut, Modifier.padding(top = 6.dp)) }
             items(rest, key = { "r${it.item}" }) { r ->
-                Item(r) { Btn({ set(b.items + r.item) }, Modifier.size(44.dp), icon = Icons.Plus, label = "dodaj: ${r.name}", fg = C.Green, pad = PaddingValues(0.dp)) }
+                Item(r.icon, r.name, r.about + (places[r.item]?.let { " · jest na: ${it.joinToString()}" } ?: "")) { Btn({ set(b.items + r.item) }, Modifier.size(44.dp), icon = Icons.Plus, label = "dodaj: ${r.name}", fg = C.Green, pad = PaddingValues(0.dp)) }
             }
+            if (!any) item(key = "x") { Txt("Kanały z innych kart dodasz po włączeniu „Dowolne” w ustawieniach układu.", T.s16, C.Mut, Modifier.padding(top = 6.dp)) }
         }
     }
 }

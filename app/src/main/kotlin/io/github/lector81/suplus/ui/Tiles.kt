@@ -1,5 +1,10 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
@@ -75,7 +80,7 @@ private const val GAP = 16
 internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
-class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val weather: Weather? = null, val hold: (Int, Int) -> Unit = { _, _ -> }, val details: (Int) -> Unit = {})
+class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val weather: Weather? = null, val hold: (Int, Int) -> Unit = { _, _ -> }, val menu: ((LayoutCoordinates?, Int) -> Unit)? = null, val details: (Int) -> Unit = {})
 
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
@@ -118,13 +123,23 @@ fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: TileEnv) {
     val settings = env.settings
     val actions = env.actions
     Column(Modifier.fillMaxWidth().fillMaxHeight().background(C.Card, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(s.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, Modifier.weight(1f), lines = 1)
+            var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+            val shape = RoundedCornerShape(10.dp)
+            // numer boksu jest taki sam jak w ukladzie, ktory powstanie z tej sekcji
+            val menu = env.menu?.let { m -> { m(at, s.ordinal + 1) } }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { at = it }.ring(shape).clip(shape)
+                    .then(if (menu == null) Modifier else Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "menu boksu ${s.title}", onLongClick = menu, onClick = { if (keys) menu() })),
+                contentAlignment = Alignment.CenterStart,
+            ) { Txt(s.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1) }
             if (s == Section.SHUTTER && list.size > 1) Btn({ actions.closeAll(list) }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
         }
         val window = s == Section.SHUTTER && settings.shutterWindow && (settings.shutterHome || !env.main)

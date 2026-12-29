@@ -204,12 +204,17 @@ private fun StatusPage(ui: UiState, actions: Actions) {
 @Composable
 private fun DisplayPage(ui: UiState, actions: Actions, onPick: () -> Unit, onArrange: () -> Unit, ask: (Question) -> Unit) {
     val s = ui.settings
-    Card("UKŁAD EKRANU GŁÓWNEGO I PASKA") {
+    Card("UKŁAD BOKSÓW I PASKA") {
         Switch("Zablokuj układ", s.layoutLock, "Przytrzymanie ikon i boksów niczego nie zmieni, np. gdy panel wisi na ścianie.") { v -> actions.change { it.copy(layoutLock = v) } }
         Line("Boksy na ekranie głównym", if (s.boxes == null) "Układają się same z wybranych kanałów. Własny układ zaczniesz, przytrzymując tytuł boksu albo puste miejsce." else "Własny układ.") {
             if (s.boxes != null) Btn({ ask(Question("Przywrócić układ domyślny?", "Boksy na ekranie głównym ułożą się od nowa. Własnego układu nie da się odzyskać.", "Przywróć") { actions.change { it.copy(boxes = null) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślne boksy")
             if (!s.layoutLock) Btn(onArrange, Modifier.height(48.dp), "Zmień układ", style = T.s16)
         }
+        val mine = pagesOf(ui).filter { !it.main && s.layout(it) != null }
+        Line("Boksy na kartach", if (s.pages.isEmpty()) "Karty układają się same. Własny układ zaczniesz, przytrzymując tytuł boksu na karcie." else "Własny układ: ${mine.joinToString { it.title }.ifEmpty { "karty z drugiego sposobu grupowania" }}.") {
+            if (s.pages.isNotEmpty()) Btn({ ask(Question("Przywrócić karty?", "Boksy na wszystkich kartach oprócz ekranu głównego ułożą się od nowa. Własnego układu nie da się odzyskać.", "Przywróć") { actions.change { it.copy(pages = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślne", style = T.s16, label = "przywróć domyślne karty")
+        }
+        Choice("Kanały do wyboru na kartach", if (s.pickAny) "Do boksu na karcie dodasz dowolny kanał, scenę i grupę." else "Do boksu na karcie dodasz tylko kanały tej karty. Na ekranie głównym zawsze dowolne.", "Z tej karty", "Dowolne", s.pickAny) { v -> actions.change { it.copy(pickAny = v) } }
         Line("Lewy pasek", if (s.sideOrder.isEmpty() && s.sideIcons.isEmpty()) "Ikonę i kolejność zmienisz, przytrzymując zakładkę." else "Własne ikony lub kolejność.") {
             if (s.sideOrder.isNotEmpty() || s.sideIcons.isNotEmpty()) Btn({ ask(Question("Przywrócić lewy pasek?", "Wrócą domyślne ikony i kolejność.", "Przywróć") { actions.change { it.copy(sideOrder = emptyList(), sideIcons = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślny pasek")
         }
@@ -738,7 +743,7 @@ private fun ChannelsPage(ui: UiState, actions: Actions) {
         }
         if (!searching && groups.isNotEmpty()) item {
             Card("KOLEJNOŚĆ W ZAKŁADKACH") {
-                Txt("Strzałki przy kanałach niżej ustawiają ich kolejność w zakładkach.", T.s16, C.Mut)
+                Txt("Strzałki przy kanałach niżej ustawiają ich kolejność w zakładkach. Na karcie z własnym układem kolejność zmienisz w boksie.", T.s16, C.Mut)
                 if (s.order.isNotEmpty()) Btn({ actions.change { it.copy(order = emptyList()) } }, Modifier.height(48.dp), "Przywróć kolejność z SUPLA", style = T.s16)
             }
         }

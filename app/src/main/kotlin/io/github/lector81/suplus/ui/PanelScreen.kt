@@ -1,5 +1,6 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.ui.geometry.Offset
 import io.github.lector81.suplus.core.withPeriod
 import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.Usage
@@ -211,12 +212,14 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
                 if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
                 val items = sideItems(tabs, rooms, ui.settings.sideOrder)
-                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold) { hold(P.SUBJECT_CHANNEL, it) }
-                LaunchedEffect(tab, ui.settings.layoutLock) { if (tab != Tab.HOME || ui.settings.layoutLock) home.stop() }
+                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold, if (ui.settings.layoutLock) null else ({ at, id -> home.menu = at?.let { c -> home.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to id })) { hold(P.SUBJECT_CHANNEL, it) }
+                val here = remember(ui.channels, ui.settings, tab, room) { pageOf(ui, tab, room) }
+                LaunchedEffect(here?.key) { home.leave() }
+                LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
-                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter) {
-                    if (tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
+                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.editing) {
+                    if (!home.editing && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
                         delay(ui.settings.homeAfter * 60_000L)
                         tab = Tab.HOME
                     }
@@ -229,7 +232,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                         tab = t; room = r; page = Page.STATUS
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-                        if (home.editing && tab == Tab.HOME) EditBar(ui, actions, home)
+                        if (home.editing && here != null) EditBar(ui, here, actions, home)
                         else Header(ui, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
@@ -241,12 +244,13 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                                 actions.listen()
                             }
                         }
-                        Spacer(Modifier.height((if (tab == Tab.HOME) 18 - TOP else 18).dp))
+                        val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
+                        Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.selected = 0; home.editing = true }) { question = it }
+                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }) { question = it }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
-                            else if (tab == Tab.HOME) HomeBoxes(ui, env, home)
+                            else if (boxed) BoxesPage(ui, here!!, env, home)
                             else BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val width = maxWidth.value.toInt()
                                 val list = remember(ui.channels, ui.settings.favourites, hidden, ui.settings.order) {
@@ -265,7 +269,8 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     }
                 }
                 SideDialogs(ui, items, tab, side, actions)
-                if (tab == Tab.HOME) HomeDialogs(ui, env, home)
+                if (here != null) HomeDialogs(ui, here, env, home)
+                if (here != null && home.strip) StripBox(ui, here, actions, home)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
                 bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
@@ -282,7 +287,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, asking, close)
+                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, here, asking, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()

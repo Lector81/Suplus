@@ -1309,6 +1309,98 @@ class EkranyTest {
     private fun open(from: UiState, tab: Tab = Tab.HOME, page: Page = Page.STATUS) { ui = from; rule.setContent { PanelScreen(ui, live, tab, page) } }
     private fun hold(x: Float, y: Float) = rule.onRoot().performTouchInput { longClick(Offset(x, y)) }
 
+    // ---- boksy na pozostalych kartach ----
+    private val sensors get() = ui.settings.pages["SENSORS"]!!
+
+    @Test
+    fun boksyNaKarcie() {
+        open(state, Tab.SENSORS)
+        rule.onNodeWithText("WODA, GAZ I CIEPŁO").performTouchInput { longClick() }
+        shot("karta-menu")
+        rule.onNodeWithText("Zmień wielkość i miejsce").performClick()
+        rule.onNodeWithText("Układ: Czujniki").assertIsDisplayed()
+        shot("karta-uklad")
+        assertEquals(emptyMap<String, List<HomeBox>>(), ui.settings.pages)                          // samo otwarcie niczego nie zapisuje
+        rule.onNodeWithContentDescription("węższy").performClick()
+        rule.onNodeWithContentDescription("węższy").performClick()
+        assertEquals(2, sensors.named("WODA, GAZ I CIEPŁO").w)
+        assertEquals(null, ui.settings.boxes)                                                       // Dom zostaje bez zmian
+        rule.onNodeWithText("Gotowe").performClick()
+        shot("karta-boksy")
+        rule.onNodeWithText("Bramy").performClick()
+        rule.onNodeWithText("BRAMY").assertIsDisplayed()
+    }
+
+    @Test
+    fun pasekPozaBoksami() {
+        open(state, Tab.SENSORS)
+        rule.onNodeWithText("Poza boksami", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("WODA, GAZ I CIEPŁO").performTouchInput { longClick() }
+        rule.onNodeWithText("Usuń boks").performClick()
+        rule.onNodeWithText("Usuń").performClick()
+        shot("karta-pasek")
+        rule.onNodeWithText("Poza boksami: ", substring = true).performClick()
+        shot("karta-poza-boksami")
+        rule.onNodeWithContentDescription("ukryj: Gaz").performClick()
+        assertEquals(true, 39 in ui.settings.hidden)
+        rule.onNodeWithContentDescription("do boksu: Ciepło").performClick()
+        rule.onNodeWithText("LICZNIKI ENERGII").performClick()
+        assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun przenoszenie() {
+        open(state, Tab.SENSORS)
+        rule.onNodeWithText("Gaz").performScrollTo().performClick()
+        rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
+        shot("przenies")
+        rule.onNodeWithContentDescription("Dom: nowy boks").performScrollTo().performClick()
+        val item = BoxItem(ItemKind.CHANNEL, 39)
+        assertEquals(true, ui.settings.boxes!!.last().items == listOf(item))
+        assertEquals(false, Boxes.has(sensors, item))
+        rule.onNodeWithText("Poza boksami", substring = true).assertDoesNotExist()                 // widac go na Domu
+    }
+
+    @Test
+    fun wyborKanalow() {
+        open(more.copy(settings = more.settings.copy(pickAny = true)), Tab.SHUTTERS)
+        rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
+        rule.onNodeWithText("Rolety jako okno").performClick()
+        assertEquals(true, ui.settings.pages["SHUTTERS"]!!.single().window)
+        shot("karta-rolety-okna")
+        rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
+        rule.onNodeWithText("Kanały i kolejność").performClick()
+        shot("wybor-kanalow")
+        val before = ui.settings.pages["SHUTTERS"]!!.single().items
+        rule.onNodeWithContentDescription("przeciągnij: Salon").performTouchInput { down(center); moveBy(Offset(0f, 30f)); moveBy(Offset(0f, 60f)); up() }
+        assertEquals(listOf(before[1], before[0]) + before.drop(2), ui.settings.pages["SHUTTERS"]!!.single().items)
+        rule.onNodeWithText("Sceny").performClick()
+        rule.onNodeWithContentDescription("dodaj: Dobranoc").performClick()
+        assertEquals(BoxItem(ItemKind.SCENE, 1), ui.settings.pages["SHUTTERS"]!!.single().items.last())
+    }
+
+    @Test
+    fun ukladyOsobneDlaLokalizacji() {
+        val custom = mapOf("GATES" to listOf(HomeBox(1, "MOJE", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 1)))))
+        open(rooms.copy(settings = rooms.settings.copy(pages = custom)))
+        rule.onNodeWithText("Wejście i ogród").performClick()
+        rule.onNodeWithText("MOJE").assertDoesNotExist()
+        ui = ui.copy(settings = ui.settings.copy(byLocation = false))
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Bramy").onFirst().performClick()
+        rule.onNodeWithText("MOJE").assertIsDisplayed()
+    }
+
+    @Test
+    fun zapisUkladow() {
+        val b = listOf(HomeBox(1, "A", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 7)), big = true, window = false))
+        val pages = mapOf("GATES" to b, "r12" to emptyList(), "SHUTTERS" to b.map { it.copy(big = null, window = true) })
+        assertEquals(pages, Boxes.readAll(Boxes.writeAll(pages)))
+        assertEquals(emptyMap<String, List<HomeBox>>(), Boxes.readAll(""))
+        assertEquals(b.map { it.copy(window = null) }, Boxes.read("1|0|0|2|3|A|c7|d"))               // zapis z bety
+    }
+
     /** Kazdy krok jest klatka animacji pokazujacej uklad. */
     @Test
     fun boksOdPoczatkuDoKonca() {

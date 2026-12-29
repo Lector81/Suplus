@@ -34,6 +34,8 @@ data class Settings(
     val homeScenes: List<Int> = emptyList(),                 // sceny i grupy na ekranie glownym
     val homeGroups: List<Int> = emptyList(),
     val boxes: List<HomeBox>? = null,                        // wlasny uklad ekranu glownego; null = boksy ukladaja sie same
+    val pages: Map<String, List<HomeBox>> = emptyMap(),      // wlasne uklady pozostalych kart; bez wpisu karta uklada sie sama
+    val pickAny: Boolean = false,                            // do boksow na kartach mozna dodac takze kanaly z innych kart
     val sideOrder: List<String> = emptyList(),               // kolejnosc lewego paska (bez Domu)
     val sideIcons: Map<String, String> = emptyMap(),         // wlasne ikony lewego paska
     val layoutLock: Boolean = false,                         // przytrzymanie niczego nie zmienia
@@ -161,6 +163,8 @@ class SettingsStore(context: Context) : PinStore {
             putString("fgr", s.homeGroups.joinToString(","))
             putInt("back", s.homeAfter)
             if (s.boxes == null) remove("boxes") else putString("boxes", Boxes.write(s.boxes))
+            putString("pages", Boxes.writeAll(s.pages))
+            putBoolean("pany", s.pickAny)
             putString("sord", s.sideOrder.joinToString(","))
             putString("sico", s.sideIcons.entries.joinToString(",") { (k, v) -> "$k=$v" })
             putBoolean("lock", s.layoutLock)
@@ -278,6 +282,8 @@ class SettingsStore(context: Context) : PinStore {
             homeGroups = ids("fgr"),
             homeAfter = prefs.getInt("back", d.homeAfter).coerceIn(0, 60),
             boxes = prefs.getString("boxes", null)?.let { Boxes.read(it) },
+            pages = Boxes.readAll(prefs.getString("pages", "").orEmpty()),
+            pickAny = prefs.getBoolean("pany", d.pickAny),
             sideOrder = (prefs.getString("sord", "") ?: "").split(',').filter { it.isNotEmpty() },
             sideIcons = (prefs.getString("sico", "") ?: "").split(',').mapNotNull { r -> r.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
             layoutLock = prefs.getBoolean("lock", false),

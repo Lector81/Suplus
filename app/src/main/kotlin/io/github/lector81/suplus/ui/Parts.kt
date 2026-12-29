@@ -1,5 +1,11 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.ItemKind
+import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.BoxItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import java.time.ZoneId
 import java.time.LocalDateTime
 import java.time.Instant
@@ -163,8 +169,13 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
 
 /** Okno po przytrzymaniu: stan i historia, wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun HoldBox(v: ChannelView, ui: UiState, actions: Asking, close: () -> Unit) = Shade(close) {
+internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) = Shade(close) {
     val s = ui.settings
+    var moving by remember { mutableStateOf(false) }
+    if (moving) {
+        val own = ownPage(ui, v)
+        return@Shade TargetBox(ui, pagesOf(ui).filter { s.pickAny || it.main || it == own }, v, page?.takeIf { p -> Boxes.has(boxesOf(ui, p), BoxItem(ItemKind.CHANNEL, v.id)) }, actions, close)
+    }
     DisposableEffect(v.id) {
         if (v.meterRef != null) actions.history(v.id)
         onDispose { actions.history(null) }
@@ -208,6 +219,8 @@ internal fun HoldBox(v: ChannelView, ui: UiState, actions: Asking, close: () -> 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Txt("Ustawienia kanału", T.s20)
                 ChannelSwitches(v, ui, actions)
+                // z karty przenosimy na jej boksy i na Dom; na pozostale karty dopiero po wlaczeniu „Dowolne”
+                if (!v.child && page != null && !s.layoutLock) Btn({ moving = true }, Modifier.fillMaxWidth().height(52.dp), "Przenieś do boksu...")
             }
         }
         Btn(close, Modifier.fillMaxWidth().height(56.dp), "Gotowe", style = T.s24, bg = C.Acc, fg = C.OnAcc)
