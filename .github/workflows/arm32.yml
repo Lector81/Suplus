@@ -1,0 +1,14 @@
+# Proba 32-bitowej biblioteki "OK Supla" na emulatorze procesora ARM.
+name: ARM 32
+on:
+  push:
+    branches: ["proba/arm32"]
+permissions:
+  contents: read
+jobs:
+  arm32:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash narzedzia/arm32/proba.sh 1.12.40 1.13.8 2.0.4
