@@ -211,6 +211,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
     var thermostat by remember { mutableStateOf<Int?>(null) }   // wybor trybu: ID termostatu
     var details by remember { mutableStateOf<Pair<Int, Int>?>(null) }   // okno po przytrzymaniu: P.SUBJECT_* i ID
     var page by rememberSaveable { mutableStateOf(startPage) }   // strona, na ktorej otworzy sie Panel
+    var visit by rememberSaveable { mutableStateOf(0) }       // bateria otwiera swoja strone takze wtedy, gdy ustawienia sa juz na ekranie
     var bell by remember { mutableStateOf<Long?>(null) }      // otwarta lista powiadomien: do kiedy byly przeczytane
     val openBell = { bell = ui.settings.noticesSeen; actions.readNotices() }
     var picking by remember { mutableStateOf(false) }         // wybor termometru do gornego paska
@@ -257,7 +258,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
                         if (home.editing && here != null) EditBar(ui, here, actions, home)
-                        else Header(ui, { tab = Tab.PANEL }, openBell) {
+                        else Header(ui, { page = Page.SOUND; visit++; tab = Tab.PANEL }, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
                                 "Sterowanie głosem",
@@ -271,7 +272,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                         val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it }
+                            if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it } }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
                             else if (boxed) BoxesPage(ui, here!!, env, home)
@@ -331,12 +332,9 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
 }
 
 @Composable
-private fun Header(ui: UiState, onUpdate: () -> Unit, onBell: () -> Unit, onMic: () -> Unit) {
+private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onBell: () -> Unit, onMic: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 80.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column {
-            Txt("%02d:%02d".format(ui.now.hour, ui.now.minute), T.s60, lines = 1)
-            Txt("${DAYS[ui.now.dayOfWeek.value - 1]}, ${ui.now.dayOfMonth} ${MONTHS[ui.now.monthValue - 1]}", T.s16, C.Mut, lines = 1)
-        }
+        ClockBox(ui, onBattery)
         WeatherBar(ui, Modifier.weight(1f))
         if (ui.update is UpdateState.Available || ui.update is UpdateState.Downloading)
             Btn(onUpdate, Modifier.size(230.dp, 48.dp), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)

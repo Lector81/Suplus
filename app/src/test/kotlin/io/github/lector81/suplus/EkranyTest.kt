@@ -555,6 +555,33 @@ class EkranyTest {
         assertEquals(2, ui().settings.wakeGain)
     }
 
+    /** Bateria tabletu przy zegarze; dotkniecie prowadzi do jej ustawien, takze z innej strony panelu. */
+    @Test
+    fun bateriaPrzyZegarze() {
+        rule.mainClock.autoAdvance = true
+        val ui = androidx.compose.runtime.mutableStateOf(state.copy(battery = TabletBattery(76, false)))
+        rule.setContent { PanelScreen(ui.value, actions) }
+        rule.onNodeWithText("76%").assertDoesNotExist()                               // opis ma cala ikona
+        rule.onNodeWithContentDescription("Bateria tabletu 76%").assertIsDisplayed()
+        shot("bateria-zwykla")
+        ui.value = ui.value.copy(battery = TabletBattery(54, true))
+        rule.waitForIdle()
+        shot("bateria-ladowanie")
+        ui.value = ui.value.copy(battery = TabletBattery(14, false))
+        rule.waitForIdle()
+        shot("bateria-slaba")
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertIsDisplayed()
+        shot("bateria-ustawienia")
+        rule.onNodeWithText("System").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertIsDisplayed()
+        ui.value = ui.value.copy(settings = ui.value.settings.copy(showBattery = false))
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").assertDoesNotExist()
+    }
+
     /** Dluzsze zakresy, poprzednie okresy i niski ekran, na ktorym przyciski byly uciete. */
     @Test
     fun wykresRoku() {

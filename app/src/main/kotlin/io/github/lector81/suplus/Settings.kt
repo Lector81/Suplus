@@ -93,6 +93,7 @@ data class Settings(
     val saver: Int = 0,                                      // wygaszacz: 0 = brak, 1 = zegar, 2 = z pogoda, 3 = z prognoza
     val homeAfter: Int = 1,                                  // po tylu minutach bez dotyku wracaj na ekran glowny, 0 = nigdy
     val keepOn: Boolean = true,
+    val showBattery: Boolean = true,                         // bateria tabletu przy zegarze
     val chargeSocket: Int = 0,                               // ochrona baterii: gniazdko z ladowarka, 0 = wylaczona
     val chargeLow: Int = 40,
     val chargeHigh: Int = 80,
@@ -223,6 +224,7 @@ class SettingsStore(context: Context) : PinStore {
             putInt("diml", s.dimLevel)
             putInt("saver", s.saver)
             putBoolean("keep", s.keepOn)
+            putBoolean("battery", s.showBattery)
             putInt("chid", s.chargeSocket)
             putInt("chlo", s.chargeLow)
             putInt("chhi", s.chargeHigh)
@@ -371,6 +373,7 @@ class SettingsStore(context: Context) : PinStore {
             dimLevel = prefs.getInt("diml", d.dimLevel).coerceIn(0, 100),
             saver = prefs.getInt("saver", d.saver).coerceIn(0, 3),
             keepOn = prefs.getBoolean("keep", d.keepOn),
+            showBattery = prefs.getBoolean("battery", true),
             chargeSocket = prefs.getInt("chid", 0),
             chargeLow = prefs.getInt("chlo", d.chargeLow).coerceIn(20, 85),
             chargeHigh = prefs.getInt("chhi", d.chargeHigh).coerceIn(30, 95),

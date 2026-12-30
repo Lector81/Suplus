@@ -349,7 +349,10 @@ private fun SoundPage(ui: UiState, actions: Actions) {
             actions.testSound()
         }
     }
-    if (ui.battery != null) ChargeCard(ui, actions)
+    if (ui.battery != null) {
+        Card("BATERIA TABLETU") { Switch("Pokazuj baterię przy zegarze", s.showBattery) { v -> actions.change { it.copy(showBattery = v) } } }
+        ChargeCard(ui, actions)
+    }
 }
 
 /** Lista rozwijana: w spoczynku widac tylko wybrana pozycje. */
