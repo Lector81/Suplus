@@ -5,7 +5,7 @@
 - **Dłuższe wykresy:** oprócz 24 godzin, 7 i 30 dni także 90 dni i rok. Strzałki przechodzą do poprzednich dni, tygodni, miesięcy, kwartałów i lat, a pod wykresem widać sumę zużycia.
 - **Słupki godzinowe jak w aplikacji Supla:** zużycie jest dzielone na godziny w ten sam sposób, więc wykresy łatwo porównać.
 - **Ikona kanału do wyboru:** jedna z ikon Suplus pasujących do rodzaju kanału, np. pralka albo telewizor dla gniazdka, lub własna, wgrana do SUPLA Cloud. Czujnik poczty ma teraz ikonę skrzynki na listy.
-- **Bateria tabletu przy zegarze:** poziom i ładowanie, a poniżej 20% kolor pomarańczowy. Dotknięcie otwiera ustawienia baterii, gdzie ikonę można też wyłączyć. Dzień i data są teraz większe, w dwóch liniach pod godziną.
+- **Bateria tabletu przy zegarze:** poziom i ładowanie, a poniżej 20% kolor pomarańczowy. Dotknięcie otwiera ustawienia baterii, gdzie ikonę można też wyłączyć. Urządzenie ma teraz trzy zakładki: Ekran, Dźwięk i Bateria. Dzień i data są teraz większe, w dwóch liniach pod godziną.
 - **Podgląd mikrofonu** w Sterowanie → Głos: pasek siły głosu, licznik usłyszanych „OK Supla” i wzmocnienie dla cichych mikrofonów.
 - Poprawka: odpowiedzi głosem nie mają już formy męskiej, więc pasują do każdego głosu.
 - Poprawka: na niskich ekranach okno wykresu nie jest już ucięte na dole.

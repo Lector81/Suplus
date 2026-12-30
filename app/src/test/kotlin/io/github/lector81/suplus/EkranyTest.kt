@@ -650,7 +650,7 @@ class EkranyTest {
     @Test
     fun ochronaBaterii() {
         val ui = set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true, "Ładowanie do 80%."))
-        show(ui, Tab.PANEL, Page.SOUND)
+        show(ui, Tab.PANEL, Page.BATTERY)
         rule.onNodeWithText("Gniazdko z ładowarką tabletu").performScrollTo()
         rule.onNodeWithText("Włącz przy 40%").assertIsDisplayed()
         rule.onNodeWithText("Wyłącz przy 80%").assertIsDisplayed()
@@ -666,13 +666,13 @@ class EkranyTest {
 
     @Test
     fun suwakLadowania() {
-        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.SOUND)
+        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.BATTERY)
         // lewy uchwyt pchany za prawy zatrzymuje sie 10% przed nim
         rule.onNodeWithContentDescription("progi ładowania").performTouchInput { swipe(Offset(width * 20f / 75, centerY), Offset(width * 0.98f, centerY), 400) }
         rule.waitForIdle()
         assertEquals(70 to 80, changed?.let { it.chargeLow to it.chargeHigh })
     }
-    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.SOUND); rule.onNodeWithText("Gniazdko z ładowarką tabletu").assertDoesNotExist() }
+    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.SOUND); rule.onNodeWithText("Dźwięk").assertIsDisplayed(); rule.onNodeWithText("Bateria").assertDoesNotExist() }
 
     @Test
     fun termostatDokladniej() {
@@ -1633,7 +1633,7 @@ class EkranyTest {
     fun dzialyUstawien() {
         open(state, Tab.PANEL, Page.STATUS)
         shot("panel-stan")
-        for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk i bateria", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
+        for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
             rule.onNodeWithText(group).performClick()
             rule.onAllNodesWithText(page).onFirst().performClick()
         }

@@ -258,7 +258,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
                         if (home.editing && here != null) EditBar(ui, here, actions, home)
-                        else Header(ui, { page = Page.SOUND; visit++; tab = Tab.PANEL }, { tab = Tab.PANEL }, openBell) {
+                        else Header(ui, { page = Page.BATTERY; visit++; tab = Tab.PANEL }, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
                                 "Sterowanie głosem",
