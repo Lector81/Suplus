@@ -13,13 +13,17 @@ import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import io.github.lector81.suplus.core.amplify
+import io.github.lector81.suplus.core.loudness
 import kotlin.concurrent.thread
 
 /**
  * Wykrywa haslo "OK Supla" na samym tablecie - dzwiek nie opuszcza urzadzenia i nie jest zapisywany.
  * Model: sherpa-onnx, gigaspeech 3.3M (Apache-2.0). Slucha po angielsku, dlatego assets/haslo/hasla.txt zawiera warianty dobrane do polskiej wymowy.
  */
-class WakeWord(private val assets: AssetManager, private val guard: Guard, private val onHeard: () -> Unit, private val onError: (String) -> Unit) : Wake {
+class WakeWord(private val assets: AssetManager, private val guard: Guard, private val onHeard: () -> Unit, private val onLevel: (Double) -> Unit, private val onError: (String) -> Unit) : Wake {
+    @Volatile override var meter = false
+    @Volatile override var gain = 0
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var turn = 0
     private var worker: Thread? = null
@@ -79,6 +83,8 @@ class WakeWord(private val assets: AssetManager, private val guard: Guard, priva
                 while (my == turn) {
                     val n = rec.read(buf, 0, buf.size)
                     check(n >= 0) { "blad mikrofonu $n" }
+                    amplify(buf, n, gain)
+                    if (meter && n > 0) loudness(buf, n).let { db -> main.post { if (my == turn) onLevel(db) } }
                     if (n > 0 && detector.feed(buf, n) && my == turn) {
                         main.post { if (my == turn) onHeard() }
                         return

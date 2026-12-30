@@ -1,5 +1,8 @@
 package io.github.lector81.suplus
 
+import io.github.lector81.suplus.core.withDoors
+import io.github.lector81.suplus.core.Mic
+import io.github.lector81.suplus.core.Hearing
 import io.github.lector81.suplus.core.fetchShared
 import io.github.lector81.suplus.core.ShareCode
 import io.github.lector81.suplus.core.ShareServer
@@ -103,8 +106,8 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val raw = MutableStateFlow<List<SuplaChannel>>(emptyList())
     private val readings = Readings(Readings.load(store.readings))
     private val known = MutableStateFlow(readings.all)       // ostatnie odczyty dla czujnikow, ktore teraz milcza
-    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { it.inverted to it.asSensor }.distinctUntilChanged(), known) { list, (inv, sensors), old ->
-        viewsOf(list, inv, old, sensors)
+    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { Triple(it.inverted, it.asSensor, it.doors) }.distinctUntilChanged(), known) { list, (inv, sensors, doors), old ->
+        viewsOf(withDoors(list, doors, inv), inv, old, sensors)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val wakeUp = WakeUp()
@@ -185,14 +188,32 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     init { if (crashed) store.update { it.copy(wakeApart = true) } }
     // na telewizorach i po awarii nasluch dziala w osobnym procesie, zeby nie zamknal panelu
     private val wakeWord: Wake = if (settings.value.wakeApart || isTelevision(app)) RemoteWake(
-        app, onHeard = { wake.value++; listen() },
+        app, onHeard = { called() }, onLevel = ::level,
         onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
         onLost = { step -> store.update { s -> s.copy(wakeWord = false, wakeNote = "„OK Supla” przestało działać na tym urządzeniu" + (if (step.isEmpty()) "" else " (etap: $step)") + ", więc jest wyłączone. Ikona mikrofonu działa dalej.") }; say("„OK Supla” przestało działać. Szczegóły są w Panel → Sterowanie → Głos.") },
     ) else WakeWord(
         app.assets, guard,
-        onHeard = { wake.value++; listen() },
+        onHeard = { called() }, onLevel = ::level,
         onError = { store.update { s -> s.copy(wakeWord = false, wakeNote = it) }; say(it) },
     )
+    // ---- podglad mikrofonu ----
+    private val micState = MutableStateFlow(Mic())
+    val mic: StateFlow<Mic> get() = micState
+
+    /** Strona z podgladem jest otwarta. Poza nia sila dzwieku nie jest liczona. */
+    fun watchMic(on: Boolean) {
+        micState.value = Mic()
+        wakeWord.meter = on
+    }
+
+    private fun level(db: Double) { if (wakeWord.meter && wakeWord.running) micState.value = micState.value.next(db) }
+
+    private fun called() {
+        wake.value++
+        if (wakeWord.meter) micState.value = micState.value.let { it.copy(heard = it.heard + 1, heardAt = System.currentTimeMillis()) }
+        listen()
+    }
+
     /** Glos panelu. Gdy mowi, nie slucha hasla, zeby sam siebie nie wywolal. */
     val speech = Speech(app, scope) { updateWakeWord() }
     private var front = false
@@ -233,7 +254,13 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private fun updateWakeWord() {
         val s = settings.value
         val allowed = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (front && s.voice && s.wakeWord && allowed && voiceStateFlow.value == VoiceState.Off && !speech.speaking) wakeWord.start() else wakeWord.stop()
+        if (front && s.voice && s.wakeWord && allowed && voiceStateFlow.value == VoiceState.Off && !speech.speaking) {
+            wakeWord.gain = s.wakeGain
+            wakeWord.start()
+        } else {
+            wakeWord.stop()
+            if (micState.value.hearing != Hearing.OFF) micState.value = micState.value.copy(db = -100.0, zeros = 0, hearing = Hearing.OFF)
+        }
     }
 
     fun listen() {
@@ -305,7 +332,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         voiceStateFlow.value = s.copy(listening = false)
         if (again) return
         again = true
-        answer(if (q is VoiceReply.Confirm) "Nie zrozumiałem. Tak czy nie?" else "Nie zrozumiałem. Które?")
+        answer(if (q is VoiceReply.Confirm) "Nie rozumiem. Tak czy nie?" else "Nie rozumiem. Które?")
         hearAnswer(s.heard, q)
     }
 
@@ -462,6 +489,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             override fun onAvailable(network: Network) = client.retryNow()
         })
         scope.launch { settings.map { it.voiceAnswer || it.noticeRead > 0 }.distinctUntilChanged().collect { if (it) speech.prepare() } }
+        scope.launch { settings.map { it.wakeGain }.distinctUntilChanged().collect { wakeWord.gain = it } }
         scope.launch { combine(settings.map { it.voice && it.wakeWord }.distinctUntilChanged(), voiceState.map { it == VoiceState.Off }.distinctUntilChanged()) { _, _ -> }.collect { updateWakeWord() } }
     }
 
@@ -704,7 +732,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         raw.value = channels
         scope.launch {
             if (wakeUp.feed(channels, settings.value.inverted, settings.value.wakeBy)) wake.value++
-            announce(notices.feed(channels, settings.value.inverted, rules(), System.currentTimeMillis()))
+            announce(notices.feed(withDoors(channels, settings.value.doors, settings.value.inverted), settings.value.inverted, rules(), System.currentTimeMillis()))
         }
     }
 

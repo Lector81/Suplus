@@ -94,13 +94,13 @@ import java.time.ZoneId
 
 enum class Page(val title: String) {
     LAYOUT("Boksy i kafelki"), CHANNELS("Kanały"), WEATHER("Pogoda"), CONFIRM("Potwierdzenia"), VOICE("Głos"), NOTICES("Powiadomienia"), WARNING("Ostrzeżenia"),
-    DISPLAY("Ekran"), SOUND("Dźwięk i bateria"), STATUS("Stan i aktualizacja"), ACCOUNT("Konto SUPLA")
+    DISPLAY("Ekran"), SOUND("Dźwięk"), BATTERY("Bateria"), STATUS("Stan i aktualizacja"), ACCOUNT("Konto SUPLA")
 }
 
 /** Glowne dzialy ustawien; w kazdym kilka stron. */
 enum class PageGroup(val title: String, val pages: List<Page>) {
     LOOK("Wygląd", listOf(Page.LAYOUT, Page.CHANNELS, Page.WEATHER)), CONTROL("Sterowanie", listOf(Page.CONFIRM, Page.VOICE)), ALARMS("Alarmy", listOf(Page.NOTICES, Page.WARNING)),
-    DEVICE("Urządzenie", listOf(Page.DISPLAY, Page.SOUND)), SYSTEM("System", listOf(Page.STATUS, Page.ACCOUNT))
+    DEVICE("Urządzenie", listOf(Page.DISPLAY, Page.SOUND, Page.BATTERY)), SYSTEM("System", listOf(Page.STATUS, Page.ACCOUNT))
 }
 
 private val DIM = listOf(0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600)
@@ -120,7 +120,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (p in group.pages) Btn(
+                for (p in group.pages) if (p != Page.BATTERY || ui.battery != null) Btn(
                     { page = p }, Modifier.height(42.dp).then(if (p == page) Modifier.border(2.dp, C.Acc, RoundedCornerShape(12.dp)) else Modifier), p.title, style = T.s16,
                     bg = if (p == page) C.Btn else C.Card, fg = if (p == page) C.Fg else C.Mut, pad = PaddingValues(horizontal = 16.dp),
                 )
@@ -135,6 +135,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
                 Page.WEATHER -> WeatherCard(ui, actions, onPick)
                 Page.DISPLAY -> DisplayPage(ui, actions)
                 Page.SOUND -> SoundPage(ui, actions)
+                Page.BATTERY -> BatteryPage(ui, actions)
                 Page.WARNING -> WarningPage(ui, actions)
                 Page.VOICE -> VoicePage(ui, actions)
                 Page.CONFIRM -> ConfirmPage(ui, actions, ask)
@@ -146,14 +147,14 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
 }
 
 @Composable
-private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun Card(title: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().background(C.Card, RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Txt(title, T.s16, C.Mut)
         content()
     }
 
 @Composable
-private fun Line(title: String, hint: String = "", content: @Composable () -> Unit) =
+internal fun Line(title: String, hint: String = "", content: @Composable () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             Txt(title, T.s20)
@@ -349,7 +350,16 @@ private fun SoundPage(ui: UiState, actions: Actions) {
             actions.testSound()
         }
     }
-    if (ui.battery != null) ChargeCard(ui, actions)
+}
+
+/** Tylko na urzadzeniach z bateria. */
+@Composable
+private fun BatteryPage(ui: UiState, actions: Actions) {
+    val s = ui.settings
+    if (ui.battery != null) {
+        Card("BATERIA TABLETU") { Switch("Pokazuj baterię przy zegarze", s.showBattery) { v -> actions.change { it.copy(showBattery = v) } } }
+        ChargeCard(ui, actions)
+    }
 }
 
 /** Lista rozwijana: w spoczynku widac tylko wybrana pozycje. */
@@ -533,6 +543,7 @@ private fun VoicePage(ui: UiState, actions: Actions) {
         )
         if (s.wakeNote.isNotEmpty() && !s.wakeWord) Txt(s.wakeNote, T.s16, C.Orange)
     }
+    if (s.voice && s.wakeWord) MicCard(ui, actions)
     Card("ODPOWIEDZI") {
         Switch("Odpowiadaj głosem", s.voiceAnswer, "Panel mówi, co robi, np. „Włączam: lampa w salonie”. Gdy o coś pyta, możesz odpowiedzieć głosem: „tak”, „nie” albo nazwą. Bramy, drzwi i zawory potwierdzasz tylko na ekranie.") { v -> actions.change { it.copy(voiceAnswer = v) } }
         if (s.voiceAnswer) SpeechLine(ui, actions)
@@ -680,7 +691,7 @@ private fun Field(label: String, value: String, type: KeyboardType, done: (() ->
 private fun SpeechLine(ui: UiState, actions: Actions) = if (ui.speech == SpeechStatus.MISSING) Line("Brak polskiego głosu", "Zainstaluj polski głos w ustawieniach Androida, np. w usłudze mowy Google, i wypróbuj jeszcze raz.") {
     Btn(actions::speechSettings, Modifier.height(48.dp), "Ustawienia mowy", style = T.s16)
     Btn(actions::testSpeech, Modifier.height(48.dp), "Wypróbuj głos", style = T.s16)
-} else Line("Głos tabletu", "Głośność ustawisz w Urządzenie → Dźwięk i bateria. Gdy panel mówi, nie słucha „OK Supla”.") {
+} else Line("Głos tabletu", "Głośność ustawisz w Urządzenie → Dźwięk. Gdy panel mówi, nie słucha „OK Supla”.") {
     Btn(actions::testSpeech, Modifier.height(48.dp), "Wypróbuj głos", style = T.s16)
 }
 
@@ -727,7 +738,7 @@ private fun NoticesPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) 
                     for ((i, name) in listOf("Nie czytaj", "Tylko alarmy", "Wszystkie").withIndex()) Option(name, s.noticeRead == i) { actions.change { it.copy(noticeRead = i) } }
                 }
                 if (s.noticeRead > 0) SpeechLine(ui, actions)
-                if (!s.soundOn) Txt("Sygnały dźwiękowe są wyłączone w Urządzenie → Dźwięk i bateria.", T.s16, C.Orange)
+                if (!s.soundOn) Txt("Sygnały dźwiękowe są wyłączone w Urządzenie → Dźwięk.", T.s16, C.Orange)
                 else if (s.warnQuiet) Txt("W ciszy nocnej (Ostrzeżenia) dźwięk i głos mają tylko zalanie i awarie zaworów.", T.s16, C.Mut)
                 Switch("Słaba bateria", s.noticeBattery, "Dla wszystkich urządzeń, które podają jej poziom.") { v -> actions.change { it.copy(noticeBattery = v) } }
                 Switch("Urządzenie offline", s.noticeOffline, "Po 10 minutach, dla kanałów z włączonym „Powiadamiaj”.") { v -> actions.change { it.copy(noticeOffline = v) } }

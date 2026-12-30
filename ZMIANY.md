@@ -1,5 +1,15 @@
 # Co się zmieniło
 
+## 0.6.4
+- **Furtka i drzwi z dwoma czujnikami:** wskaż czujnik otwarcia i czujnik zamka, także taki, który nie jest przypisany w SUPLA. Panel odróżnia wtedy „Zamknięta na klucz” od „Zamknięta, zamek otwarty”: na kafelku małą kłódką, a także w odpowiedzi głosem i w powiadomieniach. Przytrzymaj kafelek furtki albo drzwi.
+- **Dłuższe wykresy:** oprócz 24 godzin, 7 i 30 dni także 90 dni i rok. Strzałki przechodzą do poprzednich dni, tygodni, miesięcy, kwartałów i lat, a pod wykresem widać sumę zużycia.
+- **Słupki godzinowe jak w aplikacji Supla:** zużycie jest dzielone na godziny w ten sam sposób, więc wykresy łatwo porównać.
+- **Ikona kanału do wyboru:** jedna z ikon Suplus pasujących do rodzaju kanału, np. pralka albo telewizor dla gniazdka, lub własna, wgrana do SUPLA Cloud. Czujnik poczty ma teraz ikonę skrzynki na listy.
+- **Bateria tabletu przy zegarze:** poziom i ładowanie, a poniżej 20% kolor pomarańczowy. Dotknięcie otwiera ustawienia baterii, gdzie ikonę można też wyłączyć. Urządzenie ma teraz trzy zakładki: Ekran, Dźwięk i Bateria. Dzień i data są teraz większe, w dwóch liniach pod godziną.
+- **Podgląd mikrofonu** w Sterowanie → Głos: pasek siły głosu, licznik usłyszanych „OK Supla” i wzmocnienie dla cichych mikrofonów.
+- Poprawka: odpowiedzi głosem nie mają już formy męskiej, więc pasują do każdego głosu.
+- Poprawka: na niskich ekranach okno wykresu nie jest już ucięte na dole.
+
 ## 0.6.3
 - **Wykresy** za 24 godziny, 7 i 30 dni z historii SUPLA Cloud: zużycie liczników w słupkach, a temperatura i wilgotność jako linia. Przy fotowoltaice widać też energię oddaną, a przy liczniku trójfazowym każdą fazę osobno. Przytrzymaj kafelek licznika, gniazdka z licznikiem, termometru albo termostatu i wybierz „Wykres”. Dotknięcie wykresu pokazuje dokładną wartość.
 

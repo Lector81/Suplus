@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.DoorSensors
 import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.HomeBox
 import io.github.lector81.suplus.core.ItemKind
@@ -37,6 +38,8 @@ object Appearance {
         put("okresy", JSONObject().also { o -> s.periods.forEach { (k, v) -> o.put("$k", v.name) } })
         put("pomiary", JSONObject().also { o -> s.measures.forEach { (k, v) -> o.put("$k", v.joinToString(".") { it.name }) } })
         put("ikonyCloud", JSONArray(s.cloudIcons.toList()))
+        put("ikonyKafelkow", JSONObject().also { o -> s.tileIcons.forEach { (k, v) -> o.put("$k", v) } })
+        put("drzwi", JSONObject().also { o -> s.doors.forEach { (k, v) -> o.put("$k", "${v.open}:${v.lock}") } })
         put("czujniki", JSONArray(s.asSensor.toList()))
         put("duze", s.bigTiles)
         put("lokalizacje", s.byLocation)
@@ -63,6 +66,8 @@ object Appearance {
             gateLooks = texts("bramy").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> GateLook.entries.firstOrNull { it.name == v }?.let { id to it } } }.toMap(),
             periods = texts("okresy").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> Period.entries.firstOrNull { it.name == v }?.let { id to it } } }.toMap(),
             measures = texts("pomiary").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> readMeasures(v)?.let { id to it } } }.toMap(),
+            tileIcons = texts("ikonyKafelkow").mapNotNull { (k, v) -> k.toIntOrNull()?.takeIf { plain(v) }?.let { it to v } }.toMap(),
+            doors = texts("drzwi").mapNotNull { (k, v) -> k.toIntOrNull()?.let { id -> v.split(':').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { id to DoorSensors(it[0], it[1]) } } }.toMap(),
             cloudIcons = ints("ikonyCloud").toSet(), asSensor = ints("czujniki").toSet(),
             bigTiles = o.optBoolean("duze"), byLocation = o.optBoolean("lokalizacje"),
             shutterWindow = o.optBoolean("okna"), shutterHome = o.optBoolean("oknaDom", true), windowWeather = o.optBoolean("pogodaOkna", true),

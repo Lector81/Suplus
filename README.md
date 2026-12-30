@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.6.3):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.6.4):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Na tablet z Androidem 6 lub 7 jest osobna wersja próbna: [Suplus beta 0.7.0](https://github.com/Lector81/Suplus/releases/tag/v0.7.0-beta1).
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
@@ -46,7 +46,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ### Wykresy
 
-Przytrzymaj kafelek i wybierz **Wykres**. Dane za 24 godziny, 7 albo 30 dni pochodzą z historii w SUPLA Cloud.
+Przytrzymaj kafelek i wybierz **Wykres**. Zakresy: 24 godziny, 7, 30 i 90 dni oraz rok, a strzałki przechodzą do wcześniejszych okresów. Dane pochodzą z historii w SUPLA Cloud.
 
 - **Zużycie liczników** w słupkach: co godzinę albo co dzień. Także z gniazdka z przypisanym licznikiem.
 - **Energia pobrana i oddana** na jednym wykresie, dla domu z fotowoltaiką.
@@ -99,7 +99,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 ### Dopasowanie
 
 - **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
-- **Własne ikony kanałów** z SUPLA Cloud oraz ikony i kolejność zakładek.
+- **Ikony kanałów** dobrane do rodzaju kanału albo własne z SUPLA Cloud oraz ikony i kolejność zakładek.
 - **Kopia wyglądu** do pliku albo na drugie urządzenie: [jak to zrobić](#ten-sam-układ-na-kilku-urządzeniach).
 - Lupka do szukania kanałów, scen i grup.
 - Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.

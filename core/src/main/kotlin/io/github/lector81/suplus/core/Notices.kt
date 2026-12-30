@@ -27,6 +27,7 @@ class Notices(saved: String = "") {
         var since = 0L                                       // brama: od kiedy jest w tym polozeniu
         var early = false                                    // srodkowy czujnik dziala zaraz po ruszeniu: zapamietana kolejnosc czujnikow tej bramy
         var gap = false                                      // byla przerwa w lacznosci, kolejnosc jest niepewna
+        var lock: Boolean? = null                            // drzwi: ostatnio znany stan zamka
         var half = false                                     // stoi w polowie, jeszcze o tym nie mowilismy
     }
 
@@ -98,6 +99,12 @@ class Notices(saved: String = "") {
                     ValveAlert.MOTOR -> add("Problem z silnikiem zaworu.", true)
                 }
                 continue
+            }
+            if (kindOf(c.func) == Kind.LOCK) {
+                val was = m.lock
+                if (c.locked != null) m.lock = c.locked
+                // przekrecenie zamka przy zamknietych drzwiach; o samych drzwiach mowi zmiana ponizej
+                if (on && was != null && m.lock != was && event == before) add(stateText(c, c.id in inverted).first + ".")
             }
             if (!on || event == Event.NONE || event == before) continue
             if (c.func == 1000) {

@@ -1,6 +1,7 @@
 package io.github.lector81.suplus.core
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -31,44 +32,101 @@ fun seriesOf(func: Int): List<Series> = when (func) {
     else -> listOf(Series.USE)
 }
 
-/** Granice przedzialow w sekundach. Slupki: pelne godziny albo dni wedlug zegara tabletu; linia: co 10 minut, godzine albo 4 godziny. */
-fun chartEdges(p: Period, bars: Boolean, now: Long, zone: ZoneId): List<Long> {
-    if (bars) {
-        val t = Instant.ofEpochSecond(now).atZone(zone)
-        if (p == Period.DAY) return t.truncatedTo(ChronoUnit.HOURS).toEpochSecond().let { h -> (-23..1).map { h + it * 3600L } }
-        val day = t.toLocalDate()
-        return ((if (p == Period.WEEK) -6 else -29)..1).map { day.plusDays(it.toLong()).atStartOfDay(zone).toEpochSecond() }
+/** Zakres wykresu: ostatnie godziny, dni albo miesiace. Strzalka wstecz przechodzi na pelne okresy z kalendarza. */
+enum class Range(val title: String) { DAY("24 h"), WEEK("7 dni"), MONTH("30 dni"), QUARTER("90 dni"), YEAR("Rok") }
+
+/** Ktory wykres: kanal, zakres i o ile okresow wstecz; 0 = ostatni, liczony do teraz, 1 = poprzedni pelny dzien, tydzien, miesiac, kwartal albo rok. */
+data class ChartKey(val id: Int, val range: Range, val back: Int = 0)
+
+/** Pierwszy dzien okresu z kalendarza i pierwszy dzien po nim. */
+fun chartDays(r: Range, back: Int, today: LocalDate): Pair<LocalDate, LocalDate> = when (r) {
+    Range.DAY -> today.minusDays(back.toLong()).let { it to it.plusDays(1) }
+    Range.WEEK -> today.minusDays(today.dayOfWeek.value - 1L).minusWeeks(back.toLong()).let { it to it.plusWeeks(1) }
+    Range.MONTH -> today.withDayOfMonth(1).minusMonths(back.toLong()).let { it to it.plusMonths(1) }
+    Range.QUARTER -> today.withDayOfMonth(1).minusMonths((today.monthValue - 1) % 3 + 3L * back).let { it to it.plusMonths(3) }
+    Range.YEAR -> today.withDayOfYear(1).minusYears(back.toLong()).let { it to it.plusYears(1) }
+}
+
+private val MONTH_NAMES = listOf("styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień")
+private val MONTH_SHORT = listOf("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru")
+fun monthShort(t: LocalDateTime): String = MONTH_SHORT[t.monthValue - 1]
+
+/** Nazwa okresu miedzy strzalkami, np. "wczoraj", "21–27.12.2026", "listopad 2026", "lip–wrz 2026", "2025". */
+fun rangeText(r: Range, back: Int, today: LocalDate): String {
+    if (back == 0) return if (r == Range.YEAR) "ostatnie 12 mies." else "ostatnie ${r.title}"
+    val (a, end) = chartDays(r, back, today)
+    val b = end.minusDays(1)
+    fun two(n: Int) = "%02d".format(n)
+    return when (r) {
+        Range.DAY -> if (back == 1) "wczoraj" else "${SHORT[a.dayOfWeek.value - 1]} ${a.dayOfMonth}.${two(a.monthValue)}.${a.year}"
+        Range.WEEK -> "${a.dayOfMonth}${if (a.month == b.month) "" else ".${two(a.monthValue)}"}–${b.dayOfMonth}.${two(b.monthValue)}.${b.year}"
+        Range.MONTH -> "${MONTH_NAMES[a.monthValue - 1]} ${a.year}"
+        Range.QUARTER -> "${MONTH_SHORT[a.monthValue - 1]}–${MONTH_SHORT[b.monthValue - 1]} ${a.year}"
+        Range.YEAR -> "${a.year}"
     }
-    val step = if (p == Period.DAY) 600L else if (p == Period.WEEK) 3600L else 4 * 3600L
-    val end = (now / step + 1) * step
-    val n = (p.hours * 3600L / step).toInt()
+}
+
+/** Granice przedzialow w sekundach. Slupki: pelne godziny, dni albo miesiace wedlug zegara tabletu; linia: od 10 minut do doby. */
+fun chartEdges(r: Range, bars: Boolean, now: Long, zone: ZoneId, back: Int = 0): List<Long> {
+    val t = Instant.ofEpochSecond(now).atZone(zone)
+    val today = t.toLocalDate()
+    fun at(d: LocalDate) = d.atStartOfDay(zone).toEpochSecond()
+    if (bars && r == Range.YEAR) {
+        val first = if (back == 0) today.withDayOfMonth(1).minusMonths(11) else chartDays(r, back, today).first
+        return (0L..12L).map { at(first.plusMonths(it)) }
+    }
+    if (bars && r != Range.DAY || !bars && r == Range.YEAR) {
+        val n = when (r) { Range.WEEK -> 7L; Range.MONTH -> 30L; Range.QUARTER -> 90L; else -> 365L }
+        val (a, b) = if (back == 0) today.minusDays(n - 1) to today.plusDays(1) else chartDays(r, back, today)
+        return (0..ChronoUnit.DAYS.between(a, b)).map { at(a.plusDays(it)) }
+    }
+    val step = if (bars) 3600L else when (r) { Range.DAY -> 600L; Range.WEEK -> 3600L; Range.MONTH -> 4 * 3600L; else -> 12 * 3600L }
+    if (back > 0) {
+        val (a, b) = chartDays(r, back, today).let { at(it.first) to at(it.second) }
+        return (a until b step step).toList() + b
+    }
+    val end = if (bars) t.truncatedTo(ChronoUnit.HOURS).toEpochSecond() + step else (now / step + 1) * step
+    val n = when (r) { Range.DAY -> 24; Range.WEEK -> 168; Range.MONTH -> 720; else -> 2160 } * 3600L / step
     return (-n..0).map { end + it * step }
 }
 
-/** Zuzycie w przedzialach. Miedzy zapisami rozklada sie rowno, a cofniecie licznika (zerowanie) jest pomijane. null = brak zapisow. */
+/** Numer przedzialu, w ktorym lezy chwila; -1 = poza wykresem. */
+private fun slotOf(edges: List<Long>, at: Long): Int = edges.binarySearch(at).let { if (it >= 0) it else -it - 2 }.takeIf { it in 0 until edges.size - 1 } ?: -1
+
+/**
+ * Zuzycie w przedzialach, dzielone tak samo jak w aplikacji Supla, zeby liczby byly takie same: przyrost trafia do przedzialu pozniejszego zapisu,
+ * a dluzsza przerwa jest dzielona rowno na zapisy co 10 minut. Cofniecie licznika (zerowanie) jest pomijane. null = brak zapisow.
+ */
 fun usePerSlot(samples: List<Sample>, edges: List<Long>): List<Double?> {
     val out = arrayOfNulls<Double>(edges.size - 1)
     val list = samples.filter { it.value != null }
     for ((a, b) in list.zipWithNext()) {
         val d = b.value!! - a.value!!
-        if (b.at <= a.at || d < 0) continue
-        for (i in out.indices) {
-            val part = minOf(b.at, edges[i + 1]) - maxOf(a.at, edges[i])
-            if (part > 0) out[i] = (out[i] ?: 0.0) + d * part / (b.at - a.at)
-        }
+        val gap = b.at - a.at
+        if (gap <= 0 || d < 0) continue
+        val n = if (gap > 2 * LOG_STEP) Math.round(gap.toDouble() / LOG_STEP).toInt() else 1
+        for (k in 0 until n) slotOf(edges, b.at - k * LOG_STEP).let { i -> if (i >= 0) out[i] = (out[i] ?: 0.0) + d / n }
     }
     return out.toList()
+}
+private const val LOG_STEP = 600L                            // SUPLA Cloud zapisuje co 10 minut
+
+/** Zuzycie z samych stanow na granicach: [marks] to ostatni zapis przed kazda granica. Uzywane przy roku, zeby nie pobierac dziesiatek tysiecy zapisow. */
+fun usePerMark(marks: List<Sample?>, edges: List<Long>, pick: (Sample) -> Double?): List<Double?> = (0 until edges.size - 1).map { i ->
+    val a = marks[i]
+    val b = marks[i + 1]
+    if (a == null || b == null || b.at < edges[i] || b.at <= a.at) null
+    else pick(b)?.let { y -> pick(a)?.let { x -> (y - x).takeIf { it >= 0 } } }
 }
 
 /** Srednia w przedzialach. Pojedynczy brak zapisu nie przerywa linii: przyjmuje wartosc pomiedzy sasiadami. */
 fun avgPerSlot(samples: List<Sample>, edges: List<Long>, pick: (Sample) -> Double?): List<Double?> {
     val sum = DoubleArray(edges.size - 1)
     val n = IntArray(edges.size - 1)
-    val step = edges[1] - edges[0]
     for (s in samples) {
         val v = pick(s) ?: continue
-        val i = ((s.at - edges[0]).floorDiv(step)).toInt()
-        if (i in n.indices) { sum[i] += v; n[i]++ }
+        val i = slotOf(edges, s.at)
+        if (i >= 0) { sum[i] += v; n[i]++ }
     }
     val avg = n.indices.map { if (n[it] == 0) null else sum[it] / n[it] }
     return avg.mapIndexed { i, v -> v ?: avg.getOrNull(i - 1)?.let { a -> avg.getOrNull(i + 1)?.let { b -> (a + b) / 2 } } }
@@ -111,9 +169,10 @@ private fun hour(t: LocalDateTime) = "${t.hour}:" + "%02d".format(t.minute)
 fun dayShort(t: LocalDateTime) = "${SHORT[t.dayOfWeek.value - 1]} ${t.dayOfMonth}.${"%02d".format(t.monthValue)}"
 
 /** Przedzial slowami: "dziś 14:00–15:00", "wt 22.12" albo "wczoraj 6:10". */
-fun slotText(from: Long, to: Long, p: Period, bars: Boolean, now: LocalDateTime, zone: ZoneId): String {
+fun slotText(from: Long, to: Long, p: Range, bars: Boolean, now: LocalDateTime, zone: ZoneId): String {
     fun at(s: Long) = Instant.ofEpochSecond(s).atZone(zone).toLocalDateTime()
     val a = at(from)
     val day = when (a.toLocalDate()) { now.toLocalDate() -> "dziś"; now.toLocalDate().minusDays(1) -> "wczoraj"; else -> dayShort(a) }
-    return if (!bars) "$day ${hour(a)}" else if (p == Period.DAY) "$day ${hour(a)}–${hour(at(to))}" else day
+    if (p == Range.YEAR) return if (bars) "${MONTH_NAMES[a.monthValue - 1]} ${a.year}" else "$day"
+    return if (!bars) "$day ${hour(a)}" else if (p == Range.DAY) "$day ${hour(a)}–${hour(at(to))}" else day
 }

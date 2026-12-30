@@ -19,7 +19,7 @@ class ProbaReceiver : BroadcastReceiver() {
 
     /** Nasluch w osobnym procesie: skrypt go ubija i sprawdza, czy panel zostal. */
     private fun nasluch(app: Context) {
-        val w = RemoteWake(app, { Log.i("Suplus", "NASLUCH haslo") }, { Log.i("Suplus", "NASLUCH blad $it") }, { Log.i("Suplus", "NASLUCH padl: $it") })
+        val w = RemoteWake(app, { Log.i("Suplus", "NASLUCH haslo") }, {}, { Log.i("Suplus", "NASLUCH blad $it") }, { Log.i("Suplus", "NASLUCH padl: $it") })
         w.start()
         keep = w
     }

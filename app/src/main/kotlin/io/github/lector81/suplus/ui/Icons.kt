@@ -61,6 +61,7 @@ object Icons {
         230, 120, 125, 115 -> Window
         130 -> Plug
         960 -> Pump
+        240 -> ROOM_ICONS.getValue("mailbox").value
         970, 340, 420, 422, 425, 426 -> Flame
         140, 300, 180, 185, 190, 200, 205 -> Bulb
         110, 900, 910, 920, 930, 940 -> Blind

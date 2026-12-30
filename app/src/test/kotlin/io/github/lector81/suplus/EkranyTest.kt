@@ -68,9 +68,15 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.lector81.suplus.core.Away
+import io.github.lector81.suplus.core.ChartKey
+import io.github.lector81.suplus.core.Range
 import io.github.lector81.suplus.core.Assigned
 import io.github.lector81.suplus.core.Battery
 import io.github.lector81.suplus.core.GateLook
+import io.github.lector81.suplus.core.DoorSensors
+import io.github.lector81.suplus.core.Hearing
+import io.github.lector81.suplus.core.Mic
+import io.github.lector81.suplus.core.withDoors
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
 import io.github.lector81.suplus.core.Meter
@@ -173,7 +179,7 @@ class EkranyTest {
         override fun group(op: Op, id: Int, param: Int) { sent += "grupa $op $id $param" }
         override fun scene(id: Int, run: Boolean) { sent += "scena $id $run" }
         override fun history(id: Int?) = Unit
-        override fun chart(what: Pair<io.github.lector81.suplus.core.CounterRef, Period>?) { viewed = what?.let { it.first.id to it.second } }
+        override fun chart(what: Pair<io.github.lector81.suplus.core.CounterRef, ChartKey>?) { viewed = what?.second }
         override fun keepLook() { sent += "zapamietaj" }
         override fun undoLook() { sent += "cofnij" }
         override fun saveLook(then: () -> Unit) { sent += "zapisz"; then() }
@@ -181,6 +187,7 @@ class EkranyTest {
         override fun shareLook(send: Boolean) { sent += "przekaz $send" }
         override fun shareCode(code: String) { sent += "kod $code" }
         override fun closeShare() { sent += "koniec" }
+        override fun watchMic(on: Boolean) = Unit
         override fun readNotices() { sent += "przeczytane" }
         override fun clearNotices() { sent += "wyczysc" }
         override fun testNotice(kind: Int) { sent += "dzwiek $kind" }
@@ -388,17 +395,17 @@ class EkranyTest {
         assertEquals(emptyList<String>(), sent)
     }
 
-    private var viewed: Pair<Int, Period>? = null
+    private var viewed: ChartKey? = null
 
     @Test
     fun wykresy() {
         val zone = java.time.ZoneId.systemDefault()
         val at = state.now.atZone(zone).toEpochSecond()
-        fun data(p: Period, bars: Boolean, vararg k: Pair<Series, (Int) -> Double?>) = chartEdges(p, bars, at, zone).let { e -> ChartData(e, k.associate { (s, f) -> s to (0 until e.size - 1).map(f) }, at = 1) }
+        fun data(p: Range, bars: Boolean, vararg k: Pair<Series, (Int) -> Double?>) = chartEdges(p, bars, at, zone).let { e -> ChartData(e, k.associate { (s, f) -> s to (0 until e.size - 1).map(f) }, at = 1) }
         val use = { i: Int -> listOf(0.12, 0.1, 0.09, 0.31, 0.74, 0.42, 0.2, 0.18, 0.55, 1.24, 1.02, 0.4)[i % 12] }
         val charts = mapOf(
-            (36 to Period.DAY) to data(Period.DAY, true, Series.USE to use), (36 to Period.WEEK) to data(Period.WEEK, true, Series.USE to { i -> 6.0 + use(i) * 4 }),
-            (36 to Period.MONTH) to data(Period.MONTH, true, Series.USE to { i -> if (i < 4) null else 5.0 + use(i) * 5 }),
+            (ChartKey(36, Range.DAY)) to data(Range.DAY, true, Series.USE to use), (ChartKey(36, Range.WEEK)) to data(Range.WEEK, true, Series.USE to { i -> 6.0 + use(i) * 4 }),
+            (ChartKey(36, Range.MONTH)) to data(Range.MONTH, true, Series.USE to { i -> if (i < 4) null else 5.0 + use(i) * 5 }),
         )
         val ui = live(state.copy(channels = viewsOf(counted, emptySet()), usage = used, charts = charts), Tab.POWER)
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
@@ -406,11 +413,11 @@ class EkranyTest {
         shot("okno-wykres")
         rule.onNodeWithText("Wykres zużycia").performClick()
         rule.onNodeWithText("Wróć").assertIsDisplayed()
-        assertEquals(36 to Period.DAY, viewed)
+        assertEquals(ChartKey(36, Range.DAY), viewed)
         shot("wykres-doba")
         rule.onNodeWithText("7 dni").performClick()
         rule.waitForIdle()
-        assertEquals(36 to Period.WEEK, viewed)
+        assertEquals(ChartKey(36, Range.WEEK), viewed)
         shot("wykres-tydzien")
         rule.onNodeWithText("30 dni").performClick()
         rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.7f, height / 2f)); up() }
@@ -428,11 +435,11 @@ class EkranyTest {
     fun wykresOddanej() {
         val o = org.json.JSONObject("""{"date_timestamp":1000,"phase1_fae":200000,"phase2_fae":100000,"phase3_fae":null,"phase1_rae":50000,"phase2_rae":null}""")
         assertEquals(io.github.lector81.suplus.core.Sample(1000, 3.0, given = 0.5, phases = listOf(2.0 to 0.5, 1.0 to null, null to null)), parseSample(310, o))
-        val e = chartEdges(Period.DAY, true, state.now.atZone(java.time.ZoneId.systemDefault()).toEpochSecond(), java.time.ZoneId.systemDefault())
+        val e = chartEdges(Range.DAY, true, state.now.atZone(java.time.ZoneId.systemDefault()).toEpochSecond(), java.time.ZoneId.systemDefault())
         val sun = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 2.6 * kotlin.math.sin((h - 7) * Math.PI / 9) else 0.0 }
         val use = (0 until 24).map { i -> val h = (i + 19) % 24; if (h in 8..15) 0.08 else listOf(0.9, 1.4, 1.1, 0.6, 0.3, 0.3)[i % 6] }
         val v = viewsOf(listOf(SuplaChannel(36, 310, true, caption = "Licznik główny")), emptySet())[0]
-        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf((36 to Period.DAY) to ChartData(e, mapOf(Series.USE to use, Series.GIVEN to sun), (1..3).associateWith { n -> mapOf(Series.USE to use.map { it * n / 6 }) + if (n == 3) mapOf(Series.GIVEN to sun) else emptyMap() }, 1))), actions) {} } }
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf((ChartKey(36, Range.DAY)) to ChartData(e, mapOf(Series.USE to use, Series.GIVEN to sun), (1..3).associateWith { n -> mapOf(Series.USE to use.map { it * n / 6 }) + if (n == 3) mapOf(Series.GIVEN to sun) else emptyMap() }, 1))), actions) {} } }
         rule.onNodeWithText("Oddana").assertIsDisplayed()
         shot("wykres-oddana")
         rule.onNodeWithContentDescription("wykres:", substring = true).performTouchInput { down(Offset(width * 0.72f, height / 2f)); up() }
@@ -448,13 +455,13 @@ class EkranyTest {
         val zone = java.time.ZoneId.systemDefault()
         val at = state.now.atZone(zone).toEpochSecond()
         val ref = views.first { it.func == 45 }.chart!!
-        fun data(p: Period, t: (Int) -> Double?, h: (Int) -> Double?) = chartEdges(p, false, at, zone).let { e -> ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map(t), Series.HUM to (0 until e.size - 1).map(h)), at = 1) }
+        fun data(p: Range, t: (Int) -> Double?, h: (Int) -> Double?) = chartEdges(p, false, at, zone).let { e -> ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map(t), Series.HUM to (0 until e.size - 1).map(h)), at = 1) }
         val warm = { i: Int -> if (i in 60..66) null else 20.6 + 1.4 * kotlin.math.sin(i / 23.0) + 0.15 * kotlin.math.sin(i / 2.0) }
         val v = views.first { it.func == 45 }
         val charts = mapOf(
-            (ref.id to Period.DAY) to data(Period.DAY, warm) { i -> 48 + 6 * kotlin.math.cos(i / 30.0) },
-            (ref.id to Period.WEEK) to data(Period.WEEK, { i -> 20 + 2 * kotlin.math.sin(i / 3.8) }, { null }),
-            (ref.id to Period.MONTH) to ChartData(error = "Nie udało się pobrać historii z SUPLA Cloud."),
+            (ChartKey(ref.id, Range.DAY)) to data(Range.DAY, warm) { i -> 48 + 6 * kotlin.math.cos(i / 30.0) },
+            (ChartKey(ref.id, Range.WEEK)) to data(Range.WEEK, { i -> 20 + 2 * kotlin.math.sin(i / 3.8) }, { null }),
+            (ChartKey(ref.id, Range.MONTH)) to ChartData(error = "Nie udało się pobrać historii z SUPLA Cloud."),
         )
         rule.setContent { Shade({}) { ChartBox(v, ref, state.copy(charts = charts), actions) {} } }
         shot("wykres-temperatura")
@@ -491,9 +498,126 @@ class EkranyTest {
         val ui = live(state.copy(channels = viewsOf(own, emptySet()), icons = mapOf(7 to listOf(picture(0xFF8899AA), picture(0xFFFF66CC))), settings = state.settings.copy(cloudIcons = setOf(2, 20))), Tab.GATES)
         shot("ikona-z-cloud")
         rule.onNodeWithText("Brama wjazdowa").performTouchInput { longClick() }
-        rule.onNodeWithText("Z SUPLA Cloud").performScrollTo().performClick()
+        rule.onNodeWithText("Własna z SUPLA Cloud").performScrollTo().performClick()
         assertEquals(setOf(1, 2, 20), ui().settings.cloudIcons)
         shot("okno-ikona")
+    }
+
+    // ---- 0.6.4 ----
+    @Test
+    fun ikonyPasujace() {
+        for (f in 0..1100) for (n in io.github.lector81.suplus.ui.iconsFor(f)) assertEquals("$f $n", true, n in io.github.lector81.suplus.ui.ROOM_ICONS)
+        val mail = SuplaChannel(70, 240, true, value = 1, caption = "Skrzynka na listy")
+        val ui = live(state.copy(channels = views + viewsOf(listOf(mail), emptySet())), Tab.POWER)
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("ikona washer").performScrollTo()
+        shot("okno-ikona-suplus")
+        rule.onNodeWithContentDescription("ikona washer").performClick()
+        assertEquals(mapOf(19 to "washer"), ui().settings.tileIcons)
+        rule.onNodeWithText("Gotowe").performClick()
+        shot("ikona-suplus")
+        rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("ikona domyślna").performScrollTo().performClick()
+        assertEquals(emptyMap<Int, String>(), ui().settings.tileIcons)
+    }
+
+    @Test
+    fun furtkaZDwomaCzujnikami() {
+        // furtka 2 ma w SUPLA czujnik 50, a rygiel 51 i drzwi 13 sa osobnymi kanalami
+        val list = raw.map { if (it.id == 2) it.copy(sub1 = 0, sub0 = 1, links = listOf(Assigned(50, 0))) else it } + listOf(
+            SuplaChannel(50, 50, true, value = 1, parentId = 2, caption = "Furtka otwarcie"), SuplaChannel(51, 100, true, value = 1, caption = "Furtka rygiel"),
+            SuplaChannel(52, 90, true, caption = "Drzwi ogrodowe"), SuplaChannel(53, 100, true, value = 1, caption = "Drzwi ogrodowe otwarcie"), SuplaChannel(54, 100, true, value = 0, caption = "Drzwi ogrodowe zamek"),
+        )
+        fun ui(doors: Map<Int, DoorSensors>) = state.copy(channels = viewsOf(withDoors(list, doors, emptySet()), emptySet()), settings = state.settings.copy(doors = doors))
+        val live = live(ui(mapOf(2 to DoorSensors(50, 51), 52 to DoorSensors(53, 54))), Tab.GATES)
+        shot("furtka-dwa-czujniki")
+        rule.onNodeWithText("Drzwi ogrodowe").performTouchInput { longClick() }
+        rule.onNodeWithText("Zamknięte, zamek otwarty").assertIsDisplayed()
+        rule.onNodeWithText("Czujniki drzwi").performScrollTo()
+        shot("okno-czujniki-drzwi")
+        rule.onNodeWithText("Zamek").performScrollTo().performClick()
+        shot("okno-wybor-czujnika")
+        rule.onNodeWithText("Furtka rygiel").performScrollTo().performClick()
+        assertEquals(DoorSensors(53, 51), live().settings.doors[52])
+    }
+
+    @Test
+    fun podgladMikrofonu() {
+        val mic = kotlinx.coroutines.flow.MutableStateFlow(Mic(-31.0, Hearing.GOOD, heard = 2, heardAt = at))
+        val ui = live(state.copy(settings = state.settings.copy(wakeWord = true), mic = mic), Tab.PANEL, Page.VOICE)
+        rule.onNodeWithText("Słyszy głos").assertIsDisplayed()
+        shot("podglad-mikrofonu")
+        mic.value = Mic(hearing = Hearing.DEAD)
+        rule.waitForIdle()
+        rule.onNodeWithText("Nie daje dźwięku").assertIsDisplayed()
+        shot("podglad-mikrofonu-brak")
+        rule.onNodeWithText("4×").performScrollTo().performClick()
+        assertEquals(2, ui().settings.wakeGain)
+    }
+
+    /** Bateria tabletu przy zegarze; dotkniecie prowadzi do jej ustawien, takze z innej strony panelu. */
+    @Test
+    fun bateriaPrzyZegarze() {
+        rule.mainClock.autoAdvance = true
+        val ui = androidx.compose.runtime.mutableStateOf(state.copy(battery = TabletBattery(76, false)))
+        rule.setContent { PanelScreen(ui.value, actions) }
+        rule.onNodeWithText("76%").assertDoesNotExist()                               // opis ma cala ikona
+        rule.onNodeWithContentDescription("Bateria tabletu 76%").assertIsDisplayed()
+        shot("bateria-zwykla")
+        ui.value = ui.value.copy(battery = TabletBattery(54, true))
+        rule.waitForIdle()
+        shot("bateria-ladowanie")
+        ui.value = ui.value.copy(battery = TabletBattery(14, false))
+        rule.waitForIdle()
+        shot("bateria-slaba")
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertIsDisplayed()
+        shot("bateria-ustawienia")
+        rule.onNodeWithText("System").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").performClick()
+        rule.onNodeWithText("Pokazuj baterię przy zegarze").assertIsDisplayed()
+        ui.value = ui.value.copy(settings = ui.value.settings.copy(showBattery = false))
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Bateria tabletu 14%, słaba").assertDoesNotExist()
+    }
+
+    /** Dluzsze zakresy, poprzednie okresy i niski ekran, na ktorym przyciski byly uciete. */
+    @Test
+    fun wykresRoku() {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = state.now.atZone(zone).toEpochSecond()
+        fun data(p: Range, back: Int, f: (Int) -> Double?) = ChartKey(36, p, back) to chartEdges(p, true, at, zone, back).let { e -> ChartData(e, mapOf(Series.USE to (0 until e.size - 1).map(f)), at = 1) }
+        val v = viewsOf(listOf(SuplaChannel(36, 310, true, caption = "Licznik główny")), emptySet())[0]
+        val charts = mapOf(
+            data(Range.YEAR, 0) { 310.0 + 120 * kotlin.math.cos(it * Math.PI / 6) }, data(Range.QUARTER, 0) { 8.0 + 3 * kotlin.math.sin(it / 5.0) + it % 7 * 0.4 },
+            data(Range.MONTH, 1) { 9.0 + it % 7 * 0.6 }, data(Range.MONTH, 2) { 7.0 + it % 5 * 0.6 },
+        )
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = charts), actions) {} } }
+        rule.onNodeWithText("Rok").performClick()
+        shot("wykres-rok")
+        rule.onNodeWithText("90 dni").performClick()
+        shot("wykres-90-dni")
+        rule.onNodeWithText("30 dni").performClick()
+        rule.onNodeWithContentDescription("wcześniejszy okres").performClick()
+        rule.onNodeWithText("listopad 2026").assertIsDisplayed()
+        shot("wykres-listopad")
+        rule.onNodeWithContentDescription("wcześniejszy okres").performClick()
+        rule.waitForIdle()
+        assertEquals(ChartKey(36, Range.MONTH, 2), viewed)
+        rule.onNodeWithText("7 dni").performClick()
+        rule.onNodeWithText("ostatnie 7 dni").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h577dp-land-mdpi")
+    fun wykresNiski() {
+        val zone = java.time.ZoneId.systemDefault()
+        val e = chartEdges(Range.DAY, true, state.now.atZone(zone).toEpochSecond(), zone)
+        val v = viewsOf(listOf(SuplaChannel(36, 310, true, caption = "Licznik główny")), emptySet())[0]
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf(ChartKey(36, Range.DAY) to ChartData(e, mapOf(Series.USE to (0 until 24).map { 0.1 + it % 5 * 0.3 }), at = 1))), actions) {} } }
+        rule.onNodeWithText("Wróć").assertIsDisplayed()
+        shot("wykres-niski")
     }
 
     @Test
@@ -526,7 +650,7 @@ class EkranyTest {
     @Test
     fun ochronaBaterii() {
         val ui = set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true, "Ładowanie do 80%."))
-        show(ui, Tab.PANEL, Page.SOUND)
+        show(ui, Tab.PANEL, Page.BATTERY)
         rule.onNodeWithText("Gniazdko z ładowarką tabletu").performScrollTo()
         rule.onNodeWithText("Włącz przy 40%").assertIsDisplayed()
         rule.onNodeWithText("Wyłącz przy 80%").assertIsDisplayed()
@@ -542,13 +666,13 @@ class EkranyTest {
 
     @Test
     fun suwakLadowania() {
-        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.SOUND)
+        show(set { copy(chargeSocket = 19) }.copy(battery = TabletBattery(63, true)), Tab.PANEL, Page.BATTERY)
         // lewy uchwyt pchany za prawy zatrzymuje sie 10% przed nim
         rule.onNodeWithContentDescription("progi ładowania").performTouchInput { swipe(Offset(width * 20f / 75, centerY), Offset(width * 0.98f, centerY), 400) }
         rule.waitForIdle()
         assertEquals(70 to 80, changed?.let { it.chargeLow to it.chargeHigh })
     }
-    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.SOUND); rule.onNodeWithText("Gniazdko z ładowarką tabletu").assertDoesNotExist() }
+    @Test fun bezBaterii() { show(tab = Tab.PANEL, page = Page.SOUND); rule.onNodeWithText("Dźwięk").assertIsDisplayed(); rule.onNodeWithText("Bateria").assertDoesNotExist() }
 
     @Test
     fun termostatDokladniej() {
@@ -1494,7 +1618,7 @@ class EkranyTest {
     fun plikWygladu() {
         val s = Settings(
             server = "svr5.supla.org", email = "jan@example.com", city = "Poznań", hidden = setOf(4), order = listOf(3, 2), favourites = listOf(1), homeScenes = listOf(5), sideOrder = listOf("GATES", "r12"),
-            sideIcons = mapOf("r12" to "bed"), gateLooks = mapOf(1 to GateLook.WING), periods = mapOf(39 to Period.WEEK), measures = mapOf(19 to listOf(Measure.POWER, Measure.COUNTER, Measure.VOLTS, Measure.AMPS)), cloudIcons = setOf(2), asSensor = setOf(19), bigTiles = true, byLocation = true, shutterWindow = true,
+            sideIcons = mapOf("r12" to "bed"), gateLooks = mapOf(1 to GateLook.WING), periods = mapOf(39 to Period.WEEK), measures = mapOf(19 to listOf(Measure.POWER, Measure.COUNTER, Measure.VOLTS, Measure.AMPS)), cloudIcons = setOf(2), tileIcons = mapOf(19 to "washer"), doors = mapOf(2 to DoorSensors(13, 9)), asSensor = setOf(19), bigTiles = true, byLocation = true, shutterWindow = true,
             boxes = listOf(HomeBox(1, "Żółty | boks", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 7)))), pages = mapOf("GATES" to listOf(HomeBox(2, "B", 1, 0, 2, 4, listOf(BoxItem(ItemKind.CHANNEL, 8))))), saver = 2,
         ).let { it.copy(boxes = Boxes.read(Boxes.write(it.boxes!!.map { b -> b.copy(title = Boxes.clip(b.title)) }))) }
         val text = Appearance.write(s, "0.6.0")
@@ -1509,7 +1633,7 @@ class EkranyTest {
     fun dzialyUstawien() {
         open(state, Tab.PANEL, Page.STATUS)
         shot("panel-stan")
-        for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk i bateria", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
+        for ((group, page) in listOf("Alarmy" to "Ostrzeżenia", "Urządzenie" to "Dźwięk", "Sterowanie" to "Głos", "Wygląd" to "Pogoda")) {
             rule.onNodeWithText(group).performClick()
             rule.onAllNodesWithText(page).onFirst().performClick()
         }

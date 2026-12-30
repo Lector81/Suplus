@@ -3,6 +3,7 @@ package io.github.lector81.suplus
 import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
+import io.github.lector81.suplus.core.DoorSensors
 import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.BoxItem
@@ -57,6 +58,8 @@ data class Settings(
     val periods: Map<Int, Period> = emptyMap(),              // licznik na kafelku pokazuje zuzycie z tego okresu zamiast stanu
     val measures: Map<Int, List<Measure>> = emptyMap(),      // zmieniona kolejnosc pomiarow na kafelku gniazdka z licznikiem
     val cloudIcons: Set<Int> = emptySet(),                   // kanaly z wlasna ikona z SUPLA Cloud
+    val tileIcons: Map<Int, String> = emptyMap(),            // kanaly z ikona z bazy Suplus
+    val doors: Map<Int, DoorSensors> = emptyMap(),           // furtki i drzwi: czujniki otwarcia i zamka wybrane w panelu
     val asSensor: Set<Int> = emptySet(),                     // wlaczniki, ktore tylko pokazuja stan
     val asks: Asks = Asks(),                                 // o co pytac przed wykonaniem
 
@@ -90,6 +93,7 @@ data class Settings(
     val saver: Int = 0,                                      // wygaszacz: 0 = brak, 1 = zegar, 2 = z pogoda, 3 = z prognoza
     val homeAfter: Int = 1,                                  // po tylu minutach bez dotyku wracaj na ekran glowny, 0 = nigdy
     val keepOn: Boolean = true,
+    val showBattery: Boolean = true,                         // bateria tabletu przy zegarze
     val chargeSocket: Int = 0,                               // ochrona baterii: gniazdko z ladowarka, 0 = wylaczona
     val chargeLow: Int = 40,
     val chargeHigh: Int = 80,
@@ -107,6 +111,7 @@ data class Settings(
     val voice: Boolean = true,                               // ikona mikrofonu
     val wakeWord: Boolean = false,                           // nasluch hasla "OK Supla"
     val wakeApart: Boolean = false,                          // nasluch w osobnym procesie, bo raz zamknal aplikacje
+    val wakeGain: Int = 0,                                   // wzmocnienie mikrofonu dla "OK Supla": 0 = brak, 1 = x2, 2 = x4
     val wakeNote: String = "",                               // dlaczego nasluch sie wylaczyl
     val voiceInfo: Boolean = false,                          // pokazano juz informacje o rozpoznawaniu mowy
     val checkUpdates: Boolean = true,
@@ -190,6 +195,9 @@ class SettingsStore(context: Context) : PinStore {
             putString("per", s.periods.entries.joinToString(",") { "${it.key}:${it.value.name}" })
             putString("pom", s.measures.entries.joinToString(",") { (k, v) -> "$k:${v.joinToString(".") { it.name }}" })
             putString("cico", s.cloudIcons.joinToString(","))
+            putString("tico", s.tileIcons.entries.joinToString(",") { "${it.key}:${it.value}" })
+            putString("doors", s.doors.entries.joinToString(",") { (id, d) -> "$id:${d.open}:${d.lock}" })
+            putInt("wgain", s.wakeGain)
             putString("asens", s.asSensor.joinToString(","))
             putString("warn", s.warn.joinToString(","))
             putInt("wmin", s.warnMin)
@@ -216,6 +224,7 @@ class SettingsStore(context: Context) : PinStore {
             putInt("diml", s.dimLevel)
             putInt("saver", s.saver)
             putBoolean("keep", s.keepOn)
+            putBoolean("battery", s.showBattery)
             putInt("chid", s.chargeSocket)
             putInt("chlo", s.chargeLow)
             putInt("chhi", s.chargeHigh)
@@ -328,6 +337,12 @@ class SettingsStore(context: Context) : PinStore {
                 readMeasures(row.substringAfter(':'))?.let { id to it }
             }.toMap(),
             cloudIcons = ids("cico").toSet(),
+            tileIcons = prefs.getString("tico", "").orEmpty().split(',').mapNotNull { row -> row.substringBefore(':').toIntOrNull()?.let { it to row.substringAfter(':') } }.toMap(),
+            doors = prefs.getString("doors", "").orEmpty().split(',').mapNotNull { row ->
+                val n = row.split(':').mapNotNull { it.toIntOrNull() }
+                if (n.size != 3) null else n[0] to DoorSensors(n[1], n[2])
+            }.toMap(),
+            wakeGain = prefs.getInt("wgain", 0).coerceIn(0, 2),
             asSensor = ids("asens").toSet(),
             warn = ids("warn").toSet(),
             warnMin = prefs.getInt("wmin", d.warnMin).coerceIn(1, 120),
@@ -358,6 +373,7 @@ class SettingsStore(context: Context) : PinStore {
             dimLevel = prefs.getInt("diml", d.dimLevel).coerceIn(0, 100),
             saver = prefs.getInt("saver", d.saver).coerceIn(0, 3),
             keepOn = prefs.getBoolean("keep", d.keepOn),
+            showBattery = prefs.getBoolean("battery", true),
             chargeSocket = prefs.getInt("chid", 0),
             chargeLow = prefs.getInt("chlo", d.chargeLow).coerceIn(20, 85),
             chargeHigh = prefs.getInt("chhi", d.chargeHigh).coerceIn(30, 95),

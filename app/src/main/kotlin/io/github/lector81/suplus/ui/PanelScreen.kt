@@ -86,7 +86,9 @@ import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.HvacMode
+import io.github.lector81.suplus.core.ChartKey
 import io.github.lector81.suplus.core.Group
+import io.github.lector81.suplus.core.Mic
 import io.github.lector81.suplus.core.Notice
 import io.github.lector81.suplus.core.Room
 import io.github.lector81.suplus.core.Scene
@@ -101,6 +103,8 @@ import io.github.lector81.suplus.core.ordered
 import io.github.lector81.suplus.core.roomsOf
 import io.github.lector81.suplus.core.visibleTabs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -132,9 +136,10 @@ data class UiState(
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
     val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
-    val charts: Map<Pair<Int, Period>, ChartData> = emptyMap(),   // wykresy z historii, wedlug kanalu i okresu
+    val charts: Map<ChartKey, ChartData> = emptyMap(),   // wykresy z historii, wedlug kanalu i okresu
     val share: ShareState = ShareState.Off,
     val canUndo: Boolean = false,                            // jest wyglad, do ktorego mozna wrocic
+    val mic: StateFlow<Mic> = MutableStateFlow(Mic()),       // podglad mikrofonu; osobno, bo zmienia sie 10 razy na sekunde
     val icons: Map<Int, List<ImageBitmap>> = emptyMap(),     // wlasne ikony z SUPLA Cloud
 ) {
     /** Liczniki z wybranym okresem pokazuja zuzycie zamiast stanu, a pomiary sa w kolejnosci uzytkownika. */
@@ -183,7 +188,8 @@ interface Actions {
     fun shareLook(send: Boolean)
     fun shareCode(code: String)
     fun closeShare()
-    fun chart(what: Pair<CounterRef, Period>?)               // wykres, ktory jest teraz na ekranie
+    fun chart(what: Pair<CounterRef, ChartKey>?)              // wykres, ktory jest teraz na ekranie
+    fun watchMic(on: Boolean)                                // podglad mikrofonu jest na ekranie
     fun history(id: Int?)                                    // licznik, ktorego historia jest teraz ogladana
 }
 
@@ -205,6 +211,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
     var thermostat by remember { mutableStateOf<Int?>(null) }   // wybor trybu: ID termostatu
     var details by remember { mutableStateOf<Pair<Int, Int>?>(null) }   // okno po przytrzymaniu: P.SUBJECT_* i ID
     var page by rememberSaveable { mutableStateOf(startPage) }   // strona, na ktorej otworzy sie Panel
+    var visit by rememberSaveable { mutableStateOf(0) }       // bateria otwiera swoja strone takze wtedy, gdy ustawienia sa juz na ekranie
     var bell by remember { mutableStateOf<Long?>(null) }      // otwarta lista powiadomien: do kiedy byly przeczytane
     val openBell = { bell = ui.settings.noticesSeen; actions.readNotices() }
     var picking by remember { mutableStateOf(false) }         // wybor termometru do gornego paska
@@ -218,7 +225,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui)) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui), LocalTileIcons provides ui.settings.tileIcons) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val byRoom = ui.settings.byLocation
@@ -251,7 +258,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
                         if (home.editing && here != null) EditBar(ui, here, actions, home)
-                        else Header(ui, { tab = Tab.PANEL }, openBell) {
+                        else Header(ui, { page = Page.BATTERY; visit++; tab = Tab.PANEL }, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
                                 "Sterowanie głosem",
@@ -265,7 +272,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                         val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it }
+                            if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it } }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
                             else if (boxed) BoxesPage(ui, here!!, env, home)
@@ -325,12 +332,9 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
 }
 
 @Composable
-private fun Header(ui: UiState, onUpdate: () -> Unit, onBell: () -> Unit, onMic: () -> Unit) {
+private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onBell: () -> Unit, onMic: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 80.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column {
-            Txt("%02d:%02d".format(ui.now.hour, ui.now.minute), T.s60, lines = 1)
-            Txt("${DAYS[ui.now.dayOfWeek.value - 1]}, ${ui.now.dayOfMonth} ${MONTHS[ui.now.monthValue - 1]}", T.s16, C.Mut, lines = 1)
-        }
+        ClockBox(ui, onBattery)
         WeatherBar(ui, Modifier.weight(1f))
         if (ui.update is UpdateState.Available || ui.update is UpdateState.Downloading)
             Btn(onUpdate, Modifier.size(230.dp, 48.dp), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)

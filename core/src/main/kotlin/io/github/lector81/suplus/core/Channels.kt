@@ -43,6 +43,8 @@ data class SuplaChannel(
     val icon: Int = 0,
     /** Numer wlasnej ikony wgranej do SUPLA Cloud, 0 = brak. */
     val userIcon: Int = 0,
+    /** Furtka albo drzwi z czujnikiem zamka wybranym w panelu: czy zamkniete na klucz. null = nie wiadomo. */
+    val locked: Boolean? = null,
 ) {
     fun byte(i: Int): Int = (value ushr (8 * i) and 255).toInt()
     fun s8(i: Int): Int = byte(i).toByte().toInt()
@@ -271,10 +273,10 @@ fun stateText(c: SuplaChannel, invert: Boolean): Pair<String, Tone> {
             val end = if (c.func == 90) "te" else "ta"
             val dl = if (c.func == 90) "Zamknięte" else "Zamknięta"
             return when (gateState(c, invert)) {
-                Gate.CLOSED -> dl to Tone.GREEN
+                Gate.CLOSED -> if (c.locked == true) "$dl na klucz" to Tone.GREEN else if (c.locked == false) "$dl, zamek otwarty" to Tone.GREEN else dl to Tone.GREEN
                 Gate.OPEN -> "Otwar$end" to Tone.RED
                 Gate.PARTIAL -> "Częściowo otwar$end" to Tone.ORANGE
-                else -> none
+                else -> if (c.locked == null) none else (if (c.locked) "Zamek zamknięty" else "Zamek otwarty") to Tone.GREY
             }
         }
 
@@ -542,6 +544,8 @@ data class ChannelView(
     val span: String = "",
     /** Kolejnosc pomiarow na kafelku wlacznika z licznikiem. */
     val measures: List<Measure> = Measure.entries,
+    /** Furtka albo drzwi: czy zamek jest zamkniety; null = nie ma czujnika zamka albo milczy. */
+    val locked: Boolean? = null,
 )
 
 data class Old(val at: Long, val state: String, val temp: Double?, val hum: Double?)
@@ -568,6 +572,7 @@ fun viewOf(c: SuplaChannel, invert: Boolean, reading: Reading? = null, sensorBat
         light = lightOf(c),
         counter = counter?.takeIf { c.online }?.let { stateText(it, false).first }?.ifEmpty { null },
         timer = c.timer, look = gateLook(c.func, c.icon), userIcon = c.userIcon,
+        locked = if (c.online) c.locked else null,
         chart = chartRef(c, find),
         meterRef = counterRef(c) ?: if (c.meterId == 0) null else find(c.meterId)?.let { counterRef(it) },
         opening = if (kind == Kind.HVAC && c.online && c.byte(0) in 3..102) c.byte(0) - 2 else null,
@@ -596,7 +601,8 @@ private fun asSensor(v: ChannelView, c: SuplaChannel, invert: Boolean): ChannelV
 fun viewsOf(list: List<SuplaChannel>, inverted: Set<Int>, readings: Map<Int, Reading> = emptyMap(), sensorsOnly: Set<Int> = emptySet()): List<ChannelView> {
     val byId = list.associateBy { it.id }
     val sensors = list.filter { it.parentId != 0 && it.battery != null }.groupBy { it.parentId }
-        .mapValues { (_, l) -> l.mapNotNull { it.battery }.minBy { if (it.low) -1 else it.level ?: 100 } }
+        .mapValues { (_, l) -> l.mapNotNull { it.battery }.minBy { if (it.low) -1 else it.level ?: 100 } } + list.filter { kindOf(it.func) == Kind.LOCK }
+        .mapNotNull { c -> c.links.mapNotNull { byId[it.id]?.battery }.minByOrNull { if (it.low) -1 else it.level ?: 100 }?.let { c.id to it } }
     return withParts(list, list.map { c -> viewOf(c, c.id in inverted, readings[c.id], sensors[c.id]) { byId[it] }.let { v -> if (c.id in sensorsOnly && canBeSensor(c.func)) asSensor(v, c, c.id in inverted) else v } })
 }
 
