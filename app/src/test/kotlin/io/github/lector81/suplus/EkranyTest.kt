@@ -1529,20 +1529,20 @@ class EkranyTest {
     /** Yepestis: kolejnosc kanalow w zakladkach. */
     @Test
     fun kolejnoscKanalow() {
-        var ui by mutableStateOf(set { copy(favourites = emptyList()) })
+        var ui by mutableStateOf(set { copy(favourites = emptyList()) }.copy(channels = viewsOf(raw + SuplaChannel(90, 30, true, true, sub1 = 1, caption = "Brama boczna"), emptySet())))
         val live = object : Actions by actions { override fun change(f: (Settings) -> Settings) { ui = ui.copy(settings = f(ui.settings)) } }
         rule.setContent { PanelScreen(ui, live, Tab.PANEL, Page.CHANNELS) }
         rule.onNodeWithText("Przywróć kolejność z SUPLA").assertDoesNotExist()
-        rule.onAllNodesWithContentDescription("niżej w zakładce").onFirst().performClick()   // Brama wjazdowa pod Furtke
+        rule.onAllNodesWithContentDescription("niżej w zakładce").onFirst().performClick()   // Brama wjazdowa pod boczna
         rule.onNodeWithText("Przywróć kolejność z SUPLA").assertIsDisplayed()
         shot("panel-kolejnosc")
         rule.onAllNodesWithText("Bramy").onLast().performClick()
         val gate = rule.onNodeWithText("Brama wjazdowa").fetchSemanticsNode().positionInRoot
-        val door = rule.onNodeWithText("Furtka").fetchSemanticsNode().positionInRoot
+        val door = rule.onNodeWithText("Brama boczna").fetchSemanticsNode().positionInRoot
         assertEquals(true, door.y < gate.y || door.x < gate.x)
         ui = ui.copy(settings = ui.settings.copy(order = emptyList()))
         rule.waitForIdle()
-        assertEquals(true, rule.onNodeWithText("Brama wjazdowa").fetchSemanticsNode().positionInRoot.x < rule.onNodeWithText("Furtka").fetchSemanticsNode().positionInRoot.x)
+        assertEquals(true, rule.onNodeWithText("Brama wjazdowa").fetchSemanticsNode().positionInRoot.x < rule.onNodeWithText("Brama boczna").fetchSemanticsNode().positionInRoot.x)
     }
 
     @Test
