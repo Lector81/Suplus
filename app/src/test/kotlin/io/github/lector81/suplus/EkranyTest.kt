@@ -1189,7 +1189,7 @@ class EkranyTest {
         SuplaChannel(20, 50, true, value = 0, caption = "Czujnik furtki"), SuplaChannel(21, 100, true, value = 1, caption = "Czujnik drzwi"),
     ), emptySet())
 
-    @Test fun zakladkaBram() { show(state.copy(channels = bramy), Tab.GATES); rule.onNodeWithContentDescription("Garaż: otwarta").assertIsDisplayed(); rule.onNodeWithText("zamknięta").assertDoesNotExist(); shot("ekran-bramy") }
+    @Test fun zakladkaBram() { show(state.copy(channels = bramy), Tab.GATES); rule.onNodeWithContentDescription("Garaż: otwarta").assertIsDisplayed(); rule.onNodeWithText("zamknięta").assertDoesNotExist(); for (t in listOf("BRAMY", "FURTKI")) rule.onNodeWithText(t).assertExists(); shot("ekran-bramy") }
     @Test fun czujnikiBram() { show(state.copy(channels = bramy), Tab.SENSORS); shot("ekran-czujniki-bram") }
 
     @Test

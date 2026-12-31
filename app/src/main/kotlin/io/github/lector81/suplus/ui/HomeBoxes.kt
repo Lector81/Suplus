@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.lector81.suplus.Settings
 import io.github.lector81.suplus.core.autoBox
-import io.github.lector81.suplus.core.blindShare
+import io.github.lector81.suplus.core.sortShare
 import io.github.lector81.suplus.core.BoxItem
 import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.ChannelView
@@ -167,7 +167,7 @@ internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
         if (list.all { it.id in ui.hidden }) continue
         val x = k.section
         val share = when {
-            !page.compact -> if (x == Section.SHUTTER) blindShare(by.size, list.size) else 1f
+            !page.compact -> if (x == Section.SHUTTER || x == Section.GATE) sortShare(by.size, list.size) else 1f
             x == Section.GATE || x == Section.HVAC -> if (n(Section.GATE) in 1..2 && n(Section.HVAC) in 1..2) 0.5f else 1f
             x == Section.SHUTTER -> if (small > 0) 0.5f else 1f
             small > 1 && n(Section.SHUTTER) > 0 -> 0.25f

@@ -43,30 +43,35 @@ fun sectionOf(v: ChannelView, home: Boolean, split: Boolean = false): Section = 
     Kind.READONLY -> if (home) (if (split && isMeter(v)) Section.COUNTER else Section.SENSOR) else if (isMeter(v)) Section.METER else if (isMeasure(v.func) && !v.sensorOnly) Section.TEMP else Section.SENSOR
 }
 
-/** Rodzaje rolet: na karcie Rolety kazdy ma swoj boks. */
-enum class Blind(val title: String) { ROLLER("ROLETY"), VENETIAN("ŻALUZJE"), AWNING("MARKIZY"), CURTAIN("ZASŁONY"), SCREEN("EKRANY"), ROOF("OKNA DACHOWE"), GARAGE("BRAMY ROLOWANE") }
+/** Rodzaje rolet i wejsc: na kartach Rolety i Bramy kazdy ma swoj boks. MAIN = boks z nazwa sekcji. */
+enum class Sort(val title: String) {
+    MAIN(""), WICKET("FURTKI"), DOOR("DRZWI"),
+    VENETIAN("ŻALUZJE"), AWNING("MARKIZY"), CURTAIN("ZASŁONY"), SCREEN("EKRANY"), ROOF("OKNA DACHOWE"), GARAGE("BRAMY ROLOWANE")
+}
 
-fun blindOf(func: Int): Blind = when (func) {
-    900, 940 -> Blind.VENETIAN
-    910 -> Blind.AWNING
-    930 -> Blind.CURTAIN
-    920 -> Blind.SCREEN
-    115 -> Blind.ROOF
-    950 -> Blind.GARAGE
-    else -> Blind.ROLLER
+fun sortOf(func: Int): Sort = when (func) {
+    10 -> Sort.WICKET
+    90 -> Sort.DOOR
+    900, 940 -> Sort.VENETIAN
+    910 -> Sort.AWNING
+    930 -> Sort.CURTAIN
+    920 -> Sort.SCREEN
+    115 -> Sort.ROOF
+    950 -> Sort.GARAGE
+    else -> Sort.MAIN
 }
 
 /** Boks na karcie, ktora uklada sie sama. */
-data class AutoBox(val section: Section, val blind: Blind = Blind.ROLLER) : Comparable<AutoBox> {
-    val title get() = if (section == Section.SHUTTER) blind.title else section.title
-    val id get() = if (blind == Blind.ROLLER) section.ordinal + 1 else 200 + blind.ordinal
-    override fun compareTo(other: AutoBox) = compareValuesBy(this, other, { it.section }, { it.blind })
+data class AutoBox(val section: Section, val sort: Sort = Sort.MAIN) : Comparable<AutoBox> {
+    val title get() = sort.title.ifEmpty { section.title }
+    val id get() = if (sort == Sort.MAIN) section.ordinal + 1 else 200 + sort.ordinal
+    override fun compareTo(other: AutoBox) = compareValuesBy(this, other, { it.section }, { it.sort })
 }
 
-fun autoBox(v: ChannelView, home: Boolean, split: Boolean): AutoBox = sectionOf(v, home, split).let { AutoBox(it, if (it == Section.SHUTTER && !home) blindOf(v.func) else Blind.ROLLER) }
+fun autoBox(v: ChannelView, home: Boolean, split: Boolean): AutoBox = sectionOf(v, home, split).let { AutoBox(it, if (home) Sort.MAIN else sortOf(v.func)) }
 
-/** Szerokosc boksu z roletami obok innych rodzajow rolet: male boksy stoja parami. */
-fun blindShare(kinds: Int, count: Int): Float = if (kinds > 1 && count <= 4) 0.5f else 1f
+/** Szerokosc boksu obok innych rodzajow na tej samej karcie: male boksy stoja parami. */
+fun sortShare(kinds: Int, count: Int): Float = if (kinds > 1 && count <= 4) 0.5f else 1f
 
 /** Kanaly zakladki. Dom pokazuje ulubione, a bez wyboru wszystko do sterowania i kilka czujnikow. */
 fun channelsFor(tab: Tab, all: List<ChannelView>, favourites: List<Int>, hidden: Set<Int>): List<ChannelView> {

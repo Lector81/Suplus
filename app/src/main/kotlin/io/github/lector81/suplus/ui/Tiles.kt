@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.Constraints
 import io.github.lector81.suplus.Weather
 import io.github.lector81.suplus.core.AutoBox
 import io.github.lector81.suplus.core.autoBox
-import io.github.lector81.suplus.core.blindShare
+import io.github.lector81.suplus.core.sortShare
 import io.github.lector81.suplus.core.HvacWork
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,7 +97,7 @@ fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
     val shares = groups.map { (k, l) ->
         val s = k.section
         k to when {
-            !home -> if (s == Section.SHUTTER && wide) blindShare(groups.size, l.size) else 1f
+            !home -> if ((s == Section.SHUTTER || s == Section.GATE) && wide) sortShare(groups.size, l.size) else 1f
             s == Section.GATE || s == Section.HVAC ->
                 if (wide && n(Section.GATE) in 1..2 && n(Section.HVAC) in 1..2) 0.5f else 1f
             s == Section.SHUTTER -> if (wide && small > 0) 0.5f else 1f
