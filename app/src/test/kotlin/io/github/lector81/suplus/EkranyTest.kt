@@ -467,13 +467,13 @@ class EkranyTest {
         val zone = ZoneId.systemDefault()
         val e = chartEdges(Range.DAY, false, state.now.atZone(zone).toEpochSecond(), zone)
         fun data(f: (Int) -> Double) = ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map { f(it) }), at = 1)
-        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf(ChartKey(30, Range.DAY) to data { 21 + it % 20 / 20.0 }, ChartKey(51, Range.DAY) to data { 26 + it % 30 / 10.0 })), actions) {} } }
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf(ChartKey(30, Range.DAY) to data { 21.4 + 0.5 * kotlin.math.sin(it / 11.0) }, ChartKey(51, Range.DAY) to data { 26.6 + 1.6 * kotlin.math.sin(it / 23.0) + 0.3 * kotlin.math.sin(it / 5.0) })), actions) {} } }
         rule.waitForIdle()
         assertEquals(30, viewed!!.id)
         rule.onNodeWithText("Podłoga").performClick()
         rule.waitForIdle()
         assertEquals(51, viewed!!.id)
-        rule.onNodeWithText("Od 26,0 °C", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Od 24,", substring = true).assertIsDisplayed()
         shot("wykres-podloga")
     }
 
