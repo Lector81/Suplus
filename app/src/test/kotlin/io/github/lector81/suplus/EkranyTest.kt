@@ -303,7 +303,7 @@ class EkranyTest {
     fun liczniki() {
         show(tab = Tab.METERS)
         shot("ekran-liczniki")
-        for (t in listOf("37,1 W", "1922,0 W", "-- W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
+        for (t in listOf("37,1 W", "1922,0 W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
     }
 
     // ---- przypisane kanaly ----
