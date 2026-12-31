@@ -636,12 +636,15 @@ fun readMeasures(s: String): List<Measure>? =
 /** Widoczne pomiary dostaja nowa kolejnosc, a te, ktorych kanal nie podaje, zostaja za nimi. */
 fun reorder(all: List<Measure>, shown: List<Measure>): List<Measure> = (shown + all).distinct()
 
-/** Moc do pokazania: "7,4 W", "1250 W", "12,3 kW". */
-fun powerText(w: Double): String {
+/** Moc na kafelku: "0,0 W", "104,3 W", "12,3 kW". */
+fun powerText(w: Double): String = if (abs(w) >= 10_000) fmt("%.1f kW", w / 1000) else fmt("%.1f W", if (abs(w) < 0.05) 0.0 else w)
+
+/** Krocej, w zdaniach i przy fazach: "7,4 W", "1250 W", "12,3 kW". */
+fun shortPower(w: Double): String {
     val a = abs(w)
     return if (a >= 10_000) fmt("%.1f kW", w / 1000) else if (a >= 10 || a < 0.05) fmt("%.0f W", if (a < 0.05) 0.0 else w) else fmt("%.1f W", w)
 }
 
 fun phaseText(p: Phase, power: Boolean): String = listOfNotNull(
-    p.volts?.let { fmt("%.0f V", it) }, p.amps?.let { fmt("%.2f A", it) }, if (power) p.watts?.let { powerText(it) } else null,
+    p.volts?.let { fmt("%.0f V", it) }, p.amps?.let { fmt("%.2f A", it) }, if (power) p.watts?.let { shortPower(it) } else null,
 ).joinToString(" · ")

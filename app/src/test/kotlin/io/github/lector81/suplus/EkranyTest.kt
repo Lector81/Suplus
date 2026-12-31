@@ -303,7 +303,7 @@ class EkranyTest {
     fun liczniki() {
         show(tab = Tab.METERS)
         shot("ekran-liczniki")
-        for (t in listOf("37 W", "1922 W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
+        for (t in listOf("37,1 W", "1922,0 W", "-- W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
     }
 
     // ---- przypisane kanaly ----
@@ -356,7 +356,7 @@ class EkranyTest {
         val list = raw.map { if (it.id == 19) it.copy(meterId = 36) else if (it.id == 20) it.copy(meterId = 37) else it }
         show(state.copy(channels = viewsOf(list, emptySet())), Tab.POWER)
         rule.onNodeWithText("123,45 kWh").assertIsDisplayed()
-        rule.onNodeWithText(" · 37 W").assertIsDisplayed()
+        rule.onNodeWithText(" · 37,1 W").assertIsDisplayed()
         shot("ekran-moc-gniazdka")
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
         rule.onNodeWithText("Napięcie").assertIsDisplayed()
@@ -379,7 +379,7 @@ class EkranyTest {
         rule.onNodeWithContentDescription("wyżej: Licznik").performClick()
         shot("okno-kolejnosc-3")
         rule.onNodeWithText("Gotowe").performClick()
-        rule.onNodeWithText("37 W").assertIsDisplayed()
+        rule.onNodeWithText("37,1 W").assertIsDisplayed()
         shot("ekran-kolejnosc")
         rule.onNodeWithText("Gniazdko biurko").performTouchInput { longClick() }
         rule.onNodeWithContentDescription("wyżej: Licznik").performClick()
@@ -922,11 +922,11 @@ class EkranyTest {
         rule.onNodeWithContentDescription("Salon, zamknięte w 75%").performTouchInput { up() }
         assertEquals(listOf("SET 200 75"), sent)
         // dotkniecie z dala od krawedzi (przewijanie strony) nie rusza rolety
-        rule.onNodeWithContentDescription("Garaż, zamknięte w 30%").performTouchInput { swipe(Offset(centerX, height * 0.95f), Offset(centerX, height * 0.6f)) }
+        rule.onNodeWithContentDescription("Garaż, zamknięte w 30%").performScrollTo().performTouchInput { swipe(Offset(centerX, height * 0.95f), Offset(centerX, height * 0.6f)) }
         // zaslona: krawedz przesuwa sie w bok
-        rule.onNodeWithContentDescription("Zasłona, zamknięte w 55%").performTouchInput { swipe(Offset(width * 0.275f, centerY), Offset(width * 0.4f, centerY)) }
+        rule.onNodeWithContentDescription("Zasłona, zamknięte w 55%").performScrollTo().performTouchInput { swipe(Offset(width * 0.275f, centerY), Offset(width * 0.4f, centerY)) }
         // offline
-        rule.onNodeWithContentDescription("Strych, położenie nieznane").performTouchInput { swipe(Offset(centerX, 0f), Offset(centerX, height * 0.9f)) }
+        rule.onNodeWithContentDescription("Strych, położenie nieznane").performScrollTo().performTouchInput { swipe(Offset(centerX, 0f), Offset(centerX, height * 0.9f)) }
         assertEquals(listOf("SET 200 75", "SET 204 80"), sent)
     }
     @Test fun wlaczniki() {

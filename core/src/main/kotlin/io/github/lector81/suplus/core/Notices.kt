@@ -148,7 +148,7 @@ class Notices(saved: String = "") {
         if (side == m.side) return null
         m.side = side
         if (side == 0) return null
-        val now = if (degrees) fmt("%.1f°", value) else powerText(value)
+        val now = if (degrees) fmt("%.1f°", value) else shortPower(value)
         val at = if (degrees) "${if (side == 1) l.high else l.low}°" else "${if (side == 1) l.high else l.low} W"
         return "$now, ${if (side == 1) "powyżej" else "poniżej"} ustawionego progu $at."
     }

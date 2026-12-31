@@ -178,7 +178,7 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
-            Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
+            Section.METER -> if (v.meter?.power != null || v.func == 310 && v.online) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
             Section.TEMP -> TempTile(v, env.now, env.details)
             Section.SENSOR, Section.COUNTER -> SensorRow(v, cell >= 300, env.now, env.details)
         }
@@ -466,10 +466,14 @@ private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime, detail
         BatteryIcon(v.battery)
         if (old != null) two(old.state, seenText(old, now), C.Mut)
         else if (power != null) two(powerText(power), v.state + tail(v), C.Fg)
+        else if (v.func == 310 && v.online) two(NO_POWER, v.state + tail(v), C.Fg)
         else if (v.online && measure.isNotEmpty()) Txt(measure, T.s16, lines = 1)
         else if (roomy || !sensor) Txt(state + tail(v), T.s16, tint, lines = 1)
     }
 }
+
+/** Licznik pradu, ktory nie podaje aktualnej mocy: zero byloby nieprawda. */
+private const val NO_POWER = "-- W"
 
 private fun tail(v: ChannelView) = if (v.span.isEmpty()) "" else " / ${v.span}"
 
@@ -481,7 +485,7 @@ private fun MeterTile(v: ChannelView, details: (Int) -> Unit) = TileBox(tap = { 
         KindIcon(v, C.Yellow, 22)
         Txt(v.name, T.s20, modifier = Modifier.weight(1f), lines = 1)
     }
-    Txt(m?.power?.let { powerText(it) } ?: v.state, T.s36, lines = 1)
+    Txt(m?.power?.let { powerText(it) } ?: NO_POWER, T.s36, lines = 1)
     val phases = m?.phases ?: emptyList()
     if (phases.size == 1) Txt(phaseText(phases[0], false), T.s16, C.Mut, lines = 1)
     else for (p in phases) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -492,7 +496,7 @@ private fun MeterTile(v: ChannelView, details: (Int) -> Unit) = TileBox(tap = { 
     if (m?.taken != null && given != null && given > 0) {                    // licznik dwukierunkowy, np. przy fotowoltaice
         Txt(if (v.span.isEmpty()) "Pobrana ${fmt("%.2f kWh", m.taken!!)}" else "Pobrana ${v.state} / ${v.span}", T.s16, C.Mut, lines = 1)
         Txt("Oddana ${fmt("%.2f kWh", given)}", T.s16, C.Green, lines = 1)
-    } else if (m?.power != null) Txt(v.state + tail(v), T.s16, C.Mut, lines = 1)
+    } else Txt(v.state.ifEmpty { "--" } + tail(v), T.s16, C.Mut, lines = 1)
 }
 
 /** Licznik wody, gazu albo ciepla; gdy milczy, ostatni odczyt z godzina. */
