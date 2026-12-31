@@ -94,6 +94,19 @@ jobs:
         with:
           name: Suplus
           path: wynik/
+      # to samo bez zip, zeby plik dalo sie pobrac wprost na tablet
+      - uses: actions/upload-artifact@v7
+        with:
+          path: wynik/Suplus.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          path: wynik/Suplus-test.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
