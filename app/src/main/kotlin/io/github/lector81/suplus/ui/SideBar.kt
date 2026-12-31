@@ -141,6 +141,11 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
         val to = (at / pitch).roundToInt().coerceIn(0, list.count { !it.fixed } - 1)      // Pozostale stoja zawsze na koncu
         if (from >= 0 && from != to) save(list.map { it.key }.toMutableList().apply { add(to, removeAt(from)) })
     }
+    // otwarta karta, np. wlasnie dodany ekran, ma byc widoczna na pasku
+    LaunchedEffect(tab, room, items.size, view) {
+        val i = items.indexOfFirst { it.tab == tab && it.room == room }
+        if (i >= 0) { if ((i + 1) * pitch > scroll.value + view) scroll.animateScrollTo(((i + 1) * pitch - view).roundToInt()) else if (i * pitch < scroll.value) scroll.animateScrollTo((i * pitch).roundToInt()) }
+    }
     // przy krawedzi lista przewija sie razem z palcem
     LaunchedEffect(held) {
         while (held != null && isActive) {

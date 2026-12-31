@@ -58,6 +58,9 @@ import io.github.lector81.suplus.core.HomeBox
 import io.github.lector81.suplus.core.ItemKind
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.requestFocus
@@ -465,8 +468,10 @@ class EkranyTest {
         val e = chartEdges(Range.DAY, false, state.now.atZone(zone).toEpochSecond(), zone)
         fun data(f: (Int) -> Double) = ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map { f(it) }), at = 1)
         rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf(ChartKey(30, Range.DAY) to data { 21 + it % 20 / 20.0 }, ChartKey(51, Range.DAY) to data { 26 + it % 30 / 10.0 })), actions) {} } }
+        rule.waitForIdle()
         assertEquals(30, viewed!!.id)
         rule.onNodeWithText("Podłoga").performClick()
+        rule.waitForIdle()
         assertEquals(51, viewed!!.id)
         rule.onNodeWithText("Od 26,0 °C", substring = true).assertIsDisplayed()
         shot("wykres-podloga")
@@ -1701,7 +1706,8 @@ class EkranyTest {
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithText("Ciepło").performTouchInput { longClick() }
         rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
-        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performScrollTo().performClick()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Czujniki: LICZNIKI ENERGII"))
+        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performClick()
         assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
         rule.onNodeWithText("Ciepło").assertDoesNotExist()
         rule.onNodeWithText("Woda").assertIsDisplayed()
