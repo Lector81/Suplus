@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
             val cities by panel.weather.cities.collectAsState()
             val share by panel.share.collectAsState()
             val canUndo by panel.canUndo.collectAsState()
+            val quietUntil by panel.quietUntil.collectAsState()
             val usage by panel.cloud.usage.collectAsState()
             val charts by panel.cloud.charts.collectAsState()
             val icons by panel.cloud.icons.collectAsState()
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
                     mic = panel.mic, settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
-                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, charts = charts, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons, share = share, canUndo = canUndo,
+                    voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, charts = charts, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons, share = share, canUndo = canUndo, quietUntil = quietUntil,
                     canAutostart = canOpen(), hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
                 ),
                 actions,
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
         override fun erase() = panel.erase()
         override fun say(text: String) = panel.say(text)
         override fun muteWarning() = panel.mute()
+        override fun quiet() = panel.quiet()
         override fun testSound() = panel.testSound()
         override fun checkUpdate() = panel.updater.check()
         override fun group(op: io.github.lector81.suplus.core.Op, id: Int, param: Int) = panel.group(op, id, param)

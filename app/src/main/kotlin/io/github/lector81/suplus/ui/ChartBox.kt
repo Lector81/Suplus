@@ -50,6 +50,7 @@ import io.github.lector81.suplus.ChartData
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.ChartKey
 import io.github.lector81.suplus.core.CounterRef
+import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.Range
 import io.github.lector81.suplus.core.Series
 import io.github.lector81.suplus.core.chartTicks
@@ -68,12 +69,16 @@ import kotlin.math.abs
 
 /** Wykres z historii SUPLA Cloud: zuzycie w slupkach, temperatura i wilgotnosc jako linia. */
 @Composable
-internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Actions, close: () -> Unit) {
+internal fun ChartBox(v: ChannelView, main: CounterRef, ui: UiState, actions: Actions, close: () -> Unit) {
+    // termostat z dodatkowym termometrem, np. podlogi: kazdy ma swoj wykres
+    val more = remember(v.parts, main.id) { v.parts.filter { it.role == PartRole.AUX && it.func in THERMO && it.id != main.id && main.func in THERMO }.map { it.label to CounterRef(it.id, it.func, null) } }
+    var other by remember { mutableStateOf<Int?>(null) }
+    val ref = more.firstOrNull { it.second.id == other }?.second ?: main
     var range by remember { mutableStateOf(Range.DAY) }
     var back by remember { mutableStateOf(0) }               // o ile okresow wstecz
     val key = ChartKey(ref.id, range, back)
     val kinds = seriesOf(ref.func)
-    var kind by remember { mutableStateOf(kinds[0]) }
+    var kind by remember(ref.id) { mutableStateOf(kinds[0]) }
     DisposableEffect(key) {
         actions.chart(ref to key)
         onDispose { actions.chart(null) }
@@ -105,6 +110,10 @@ internal fun ChartBox(v: ChannelView, ref: CounterRef, ui: UiState, actions: Act
                 Box(Modifier.size(14.dp).background(color, RoundedCornerShape(4.dp)))
                 Txt(name, T.s16, lines = 1)
                 Box(Modifier.width(4.dp))
+            }
+            if (more.isNotEmpty()) {
+                Choice("Główna", ref == main, 110) { other = null }
+                for ((name, r) in more) Choice(name, ref == r, 130) { other = r.id }
             }
             if (kinds.size > 1) for (k in kinds) Choice(k.title, k == kind, 150) { kind = k }
             if (all?.phases.orEmpty().isNotEmpty() || phase != 0) {
@@ -257,3 +266,4 @@ private fun Plot(ref: CounterRef, kind: Series, p: Range, d: ChartData, values: 
 }
 
 private const val LEFT = 64
+private val THERMO = setOf(40, 45)

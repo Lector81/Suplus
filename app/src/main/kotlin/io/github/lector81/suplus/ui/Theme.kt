@@ -68,6 +68,9 @@ object C {
     val LitPower = Color(0xFF17352A)
     val LitWater = Color(0xFF1B3242)
     val LitAlert = Color(0xFF3D2227)
+    val Quiet = Color(0xFFB8A6FF)
+    val LitQuiet = Color(0xFF2A2645)
+    val QuietRing = Color(0xFF443D6B)
     val TabOff = Color(0xFF8B98A3)
 }
 

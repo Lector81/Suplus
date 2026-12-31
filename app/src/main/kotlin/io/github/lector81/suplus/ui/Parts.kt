@@ -89,6 +89,7 @@ import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.phaseText
 import io.github.lector81.suplus.core.powerText
+import io.github.lector81.suplus.core.sectionOf
 
 /** Szary = spokoj, kolor = pracuje, jest otwarte albo alarmuje. */
 private fun partColor(p: Part): Color = when {
@@ -210,7 +211,7 @@ internal fun PartLine(v: ChannelView, width: Int, open: (Int) -> Unit) {
 
 /** Okno po przytrzymaniu: stan i historia, wszystko, co jest przypisane do kanalu (pelne nazwy, stany i baterie), i jego ustawienia. */
 @Composable
-internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit) {
+internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, own: (() -> Unit) -> Unit, close: () -> Unit) {
     var step by remember { mutableStateOf(HoldStep.CARD) }
     val back = { step = HoldStep.CARD }
     Shade({ if (step != HoldStep.CARD) back() else close() }, step = step) {
@@ -218,7 +219,7 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
         when {
             step == HoldStep.CHART && ref != null -> ChartBox(v, ref, ui, actions, back)
             step == HoldStep.OPENING || step == HoldStep.LOCK -> SensorPick(v, step == HoldStep.LOCK, ui, actions, back)
-            else -> HoldCard(v, ui, page, actions, close) { step = it }
+            else -> HoldCard(v, ui, page, actions, own, close) { step = it }
         }
     }
 }
@@ -226,12 +227,12 @@ internal fun HoldBox(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
 private enum class HoldStep { CARD, CHART, OPENING, LOCK }
 
 @Composable
-private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, close: () -> Unit, go: (HoldStep) -> Unit) {
+private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Asking, own: (() -> Unit) -> Unit, close: () -> Unit, go: (HoldStep) -> Unit) {
     val s = ui.settings
     var moving by remember { mutableStateOf(false) }
     if (moving) {
-        val own = ownPage(ui, v)
-        return TargetBox(ui, pagesOf(ui).filter { s.pickAny || it.main || it == own }, v, page?.takeIf { p -> Boxes.has(boxesOf(ui, p), BoxItem(ItemKind.CHANNEL, v.id)) }, actions, close)
+        val item = BoxItem(ItemKind.CHANNEL, v.id)
+        return TargetBox(ui, item, v.name, { p -> sectionOf(v, p.compact).title }, page?.takeIf { p -> !p.rest && Boxes.has(boxesOf(ui, p), item) }, actions, own, close)
     }
     DisposableEffect(v.id) {
         if (v.meterRef != null) actions.history(v.id)
@@ -280,7 +281,6 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Txt("Ustawienia kanału", T.s20)
                 ChannelSwitches(v, ui, actions)
-                // z karty przenosimy na jej boksy i na Dom; na pozostale karty dopiero po wlaczeniu „Dowolne”
                 if (!v.child && page != null && !s.layoutLock) Btn({ moving = true }, Modifier.fillMaxWidth().height(52.dp), "Przenieś do boksu...")
             }
         }

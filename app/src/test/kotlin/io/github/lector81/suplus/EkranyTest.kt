@@ -87,6 +87,9 @@ import io.github.lector81.suplus.core.Units
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Tab
+import io.github.lector81.suplus.core.OwnCard
+import io.github.lector81.suplus.core.QUIET_ITEM
+import org.json.JSONObject
 import io.github.lector81.suplus.core.Ask
 import io.github.lector81.suplus.core.Asks
 import io.github.lector81.suplus.core.P
@@ -173,6 +176,7 @@ class EkranyTest {
         override fun erase() = Unit
         override fun say(text: String) = Unit
         override fun muteWarning() { sent += "mute" }
+        override fun quiet() { sent += "cisza" }
         override fun testSound() = Unit
         override fun checkUpdate() = Unit
         override fun installUpdate() = Unit
@@ -1662,22 +1666,183 @@ class EkranyTest {
         rule.onNodeWithText("BRAMY").assertIsDisplayed()
     }
 
+    /** Kanaly bez miejsca trafiaja na karte Pozostale, a nie na pasek pod boksami. */
     @Test
-    fun pasekPozaBoksami() {
+    fun pozostale() {
         open(state, Tab.SENSORS)
-        rule.onNodeWithText("Poza boksami", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Pozostałe").assertDoesNotExist()
         rule.onNodeWithText("WODA, GAZ I CIEPŁO").performTouchInput { longClick() }
         rule.onNodeWithText("Usuń boks").performClick()
         rule.onNodeWithText("Usuń").performClick()
-        shot("karta-pasek")
-        rule.onNodeWithText("Poza boksami: ", substring = true).performClick()
-        shot("karta-poza-boksami")
-        rule.onNodeWithContentDescription("ukryj: Gaz").performClick()
+        assertEquals(true, ui.settings.custom)
+        rule.onNodeWithText("Pozostałe").performClick()
+        shot("karta-pozostale")
+        rule.onNodeWithText("Gaz").performClick()
+        rule.onNodeWithText("Ukryj").performScrollTo().performClick()
         assertEquals(true, 39 in ui.settings.hidden)
-        rule.onNodeWithContentDescription("do boksu: Ciepło").performClick()
-        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithText("Ciepło").performClick()
+        rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performScrollTo().performClick()
         assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
+        rule.onNodeWithText("Ciepło").assertDoesNotExist()
+        rule.onNodeWithText("Woda").assertIsDisplayed()
         assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun wlasnyEkran() {
+        open(more, Tab.PANEL, Page.LAYOUT)
+        rule.onNodeWithText("Dodaj ekran").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Wieczór")
+        shot("wlasne-nazwa")
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitForIdle()
+        val card = ui.settings.cards!!.last()
+        assertEquals("Wieczór" to "w1", card.name to card.key)
+        rule.onNodeWithText("Ta karta jest pusta.").assertIsDisplayed()
+        rule.onNodeWithText("Wieczór").performTouchInput { longClick() }
+        shot("wlasne-menu")
+        rule.onNodeWithText("Zmień ikonę").performClick()
+        rule.onNodeWithContentDescription("ikona moon").performScrollTo().performClick()
+        assertEquals("moon", ui.settings.cards!!.last().icon)
+        rule.onNodeWithText("Dodaj boks").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("SALON")
+        rule.onNodeWithText("Zapisz").performClick()
+        repeat(3) { rule.onNodeWithContentDescription("szerszy").performClick() }
+        rule.onNodeWithText("Dodaj kanały").performClick()
+        for (n in listOf("Taśma LED", "Stół", "Kino domowe")) {
+            rule.onNode(hasSetTextAction()).performTextReplacement(n)
+            rule.onNodeWithContentDescription("dodaj: $n").performClick()
+        }
+        rule.onAllNodesWithText("Gotowe").onLast().performClick()
+        rule.onAllNodesWithText("Gotowe").onLast().performClick()
+        shot("wlasne-ekran")
+        assertEquals(listOf("c32", "c33", "s3"), ui.settings.pages["w1"]!!.single().items.map { it.toString() })
+        // ten sam kanal zostaje na swojej dawnej karcie
+        assertEquals(true, Boxes.has(ui.settings.pages["LIGHTS"]!!, BoxItem(ItemKind.CHANNEL, 33)))
+        rule.onAllNodesWithText("Klimat").onFirst().performTouchInput { longClick() }
+        rule.onNodeWithText("Usuń ekran").performClick()
+        rule.onNodeWithText("Usuń").performClick()
+        assertEquals(false, ui.settings.cards!!.any { it.key == "CLIMATE" })
+        rule.onNodeWithText("Pozostałe").assertIsDisplayed()
+        shot("wlasne-po-usunieciu")
+    }
+
+    /** Typ i lokalizacja sa zawsze czyste, a zmiana na nich nie moze po cichu skasowac wczesniejszego ukladu. */
+    @Test
+    fun zastapienieWlasnych() {
+        open(state, Tab.PANEL, Page.LAYOUT)
+        rule.onNodeWithText("Własne").performClick()
+        assertEquals(true, ui.settings.custom)
+        shot("panel-wlasne")
+        val old = ui.settings.pages
+        rule.onNodeWithText("Według typu").performClick()
+        assertEquals(old, ui.settings.pages)
+        rule.onAllNodesWithText("Bramy").onFirst().performClick()
+        rule.onNodeWithText("BRAMY").performTouchInput { longClick() }
+        rule.onNodeWithText("Zmień nazwę").performClick()
+        shot("wlasne-zastapic")
+        rule.onNodeWithText("Zastąp").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("WJAZD")
+        rule.onNodeWithText("Zapisz").performClick()
+        assertEquals("WJAZD", ui.settings.pages["GATES"]!!.first().title)
+        rule.onNodeWithText("WJAZD").assertIsDisplayed()
+    }
+
+    @Test
+    fun zacznijOdNowa() {
+        open(state.copy(settings = state.settings.copy(favourites = emptyList(), custom = true, cards = listOf(OwnCard("w1", "Noc")))), Tab.PANEL, Page.LAYOUT)
+        rule.onAllNodesWithText("Zacznij od nowa").onLast().performScrollTo().performClick()
+        rule.onNodeWithText("Usuń ekrany").performClick()
+        assertEquals(emptyList<OwnCard>(), ui.settings.cards)
+        rule.onNodeWithText("Pozostałe").performClick()
+        shot("karta-pozostale-wszystko")
+        rule.onNodeWithText("BRAMY").assertIsDisplayed()
+    }
+
+    // ---- cisza ----
+    private fun until(min: Long) = state.now.plusMinutes(min).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 40_000
+
+    @Test
+    fun kafelekCiszy() {
+        open(state.copy(settings = state.settings.copy(quietTile = true)), Tab.HOME)
+        rule.onNodeWithText("Pozostałe").performClick()
+        rule.onNodeWithText("Dźwięk włączony").assertIsDisplayed()
+        shot("cisza-wylaczona")
+        rule.onNodeWithText("Dźwięk włączony").performClick()
+        assertEquals(listOf("cisza"), sent)
+        ui = ui.copy(quietUntil = until(312))
+        rule.waitForIdle()
+        rule.onNodeWithText("5:12:40").assertIsDisplayed()
+        rule.onNodeWithText("Dźwięk wróci o 23:54").assertIsDisplayed()
+        shot("cisza-wlaczona")
+        rule.onNodeWithText("5:12:40").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Dom: ŚWIATŁO").performScrollTo().performClick()
+        assertEquals(QUIET_ITEM, saved.named("ŚWIATŁO").items.last())
+        rule.waitForIdle()
+        rule.onNodeWithText("Pozostałe").assertDoesNotExist()
+        shot("cisza-na-domu")
+    }
+
+    @Test
+    fun ustawieniaCiszy() {
+        open(state, Tab.PANEL, Page.SOUND)
+        rule.onNodeWithText("Czas ciszy").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Utwórz kanał wyciszenia").performClick()
+        rule.onNodeWithText("Nie ma takiego kanału.", substring = true).assertExists()
+        shot("cisza-bez-kanalu")
+        val mine = viewsOf(raw + SuplaChannel(60, 140, true, caption = "cisza "), emptySet())
+        ui = ui.copy(channels = mine)
+        rule.waitForIdle()
+        rule.onNodeWithText("Brak: wycisza tylko to urządzenie").performScrollTo().performClick()
+        rule.onAllNodesWithText("Gniazdko TV").assertCountEquals(0)
+        rule.onNodeWithText("cisza ").performScrollTo().performClick()
+        assertEquals(60, ui.settings.quietChannel)
+        shot("cisza-ustawienia")
+    }
+
+    // ---- sterowanie grupa ----
+    @Test
+    fun sterujGrupa() {
+        open(state)
+        rule.onNodeWithText("Zamknij").assertDoesNotExist()
+        rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
+        shot("grupa-menu")
+        rule.onNodeWithText("Steruj grupą").performClick()
+        assertEquals(true, saved.named("ROLETY").many)
+        shot("grupa-rolety")
+        rule.onNodeWithText("Zamknij").performClick()
+        shot("grupa-pytanie")
+        rule.onAllNodesWithText("Zamknij").onLast().performClick()
+        assertEquals(listOf(5, 6, 7, 8).map { "B $it 0" }, sent)
+        rule.onNodeWithText("CZUJNIKI").performTouchInput { longClick() }
+        rule.onNodeWithText("Steruj grupą").assertDoesNotExist()
+    }
+
+    @Test
+    fun grupaPrzekaznikowZawszePyta() {
+        val c = { ids: List<Int> -> ids.map { BoxItem(ItemKind.CHANNEL, it) } }
+        open(state.copy(settings = state.settings.copy(asks = Asks().allOff(), boxes = listOf(
+            HomeBox(1, "GNIAZDKA", 0, 0, 2, 3, c(listOf(19, 20)), many = true), HomeBox(2, "LAMPY", 2, 0, 1, 4, c(listOf(14, 15)), many = true), HomeBox(3, "MIESZANE", 0, 3, 2, 3, c(listOf(14, 19)), many = true),
+        ))))
+        shot("grupa-przekazniki")
+        rule.onAllNodesWithText("Wyłącz").assertCountEquals(2)               // w mieszanym boksie nie ma przyciskow
+        rule.onAllNodesWithText("Wyłącz").onLast().performClick()
+        assertEquals(listOf("B 14 0", "B 15 0"), sent)
+        rule.onAllNodesWithText("Wyłącz").onFirst().performClick()
+        assertEquals(2, sent.size)
+        rule.onAllNodesWithText("Wyłącz").onLast().performClick()
+        assertEquals(listOf("B 19 0", "B 20 0"), sent.drop(2))
+    }
+
+    /** Do 0.6.4 rolety mialy "Zamknij wszystkie": po aktualizacji przyciski zostaja tam, gdzie byly. */
+    @Test
+    fun roletyPoAktualizacji() {
+        open(state.copy(settings = state.settings.copy(rollMany = true)), Tab.SHUTTERS)
+        rule.onNodeWithText("Otwórz").assertIsDisplayed()
+        rule.onNodeWithText("Zamknij").assertIsDisplayed()
+        shot("grupa-karta-rolety")
     }
 
     @Test
@@ -1690,12 +1855,12 @@ class EkranyTest {
         val item = BoxItem(ItemKind.CHANNEL, 39)
         assertEquals(true, ui.settings.boxes!!.last().items == listOf(item))
         assertEquals(false, Boxes.has(sensors, item))
-        rule.onNodeWithText("Poza boksami", substring = true).assertDoesNotExist()                 // widac go na Domu
+        rule.onNodeWithText("Pozostałe").assertDoesNotExist()                                       // widac go na Domu
     }
 
     @Test
     fun wyborKanalow() {
-        open(more.copy(settings = more.settings.copy(pickAny = true)), Tab.SHUTTERS)
+        open(more, Tab.SHUTTERS)
         rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
         rule.onNodeWithText("Rolety jako okno").performClick()
         assertEquals(true, ui.settings.pages["SHUTTERS"]!!.single().window)
@@ -1711,16 +1876,22 @@ class EkranyTest {
         assertEquals(BoxItem(ItemKind.SCENE, 1), ui.settings.pages["SHUTTERS"]!!.single().items.last())
     }
 
+    /** Uklad sprzed 0.6.5 przechodzi do „Własne” dopiero wtedy, gdy sa kanaly, i wyglada tak samo. */
     @Test
-    fun ukladyOsobneDlaLokalizacji() {
-        val custom = mapOf("GATES" to listOf(HomeBox(1, "MOJE", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 1)))))
-        open(rooms.copy(settings = rooms.settings.copy(pages = custom)))
-        rule.onNodeWithText("Wejście i ogród").performClick()
-        rule.onNodeWithText("MOJE").assertDoesNotExist()
-        ui = ui.copy(settings = ui.settings.copy(byLocation = false))
-        rule.waitForIdle()
-        rule.onAllNodesWithText("Bramy").onFirst().performClick()
+    fun przejscieDoWlasnych() {
+        val old = mapOf("GATES" to listOf(HomeBox(1, "MOJE", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 1)))))
+        ui = state.copy(settings = state.settings.copy(pages = old, moving = true, sideOrder = listOf("LIGHTS"), sideIcons = mapOf("GATES" to "car")))
+        rule.setContent { PanelScreen(ui, live, Tab.GATES) }
         rule.onNodeWithText("MOJE").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(4000)
+        rule.waitForIdle()
+        assertEquals(true to false, ui.settings.custom to ui.settings.moving)
+        assertEquals(old["GATES"], ui.settings.pages["GATES"])
+        assertEquals("LIGHTS", ui.settings.cards!!.first().key)
+        assertEquals("car", ui.settings.cards!!.first { it.key == "GATES" }.icon)
+        rule.onNodeWithText("MOJE").assertIsDisplayed()
+        val text = JSONObject(Appearance.write(Settings(pages = old), "0.6.4")).apply { remove("wlasne") }.toString()
+        assertEquals(true, Appearance.read(text, Settings()).moving)
     }
 
     @Test
@@ -1889,13 +2060,13 @@ class EkranyTest {
         rule.onNodeWithText("Zmień ikonę").performClick()
         shot("pasek-3")
         rule.onNodeWithContentDescription("ikona mug").performClick()
-        assertEquals(mapOf("r2" to "mug"), ui.settings.sideIcons)
+        assertEquals("mug", ui.settings.cards!!.first { it.key == "r2" }.icon)
         side("Kuchnia").performTouchInput { longClick() }
         rule.onNodeWithText("Zmień kolejność").performClick()
         side("Kuchnia").performTouchInput { down(center); repeat(11) { moveBy(Offset(0f, -17f)) } }
         shot("pasek-4")
         rule.onRoot().performTouchInput { up() }
-        assertEquals(true, ui.settings.sideOrder.indexOf("r2") < ui.settings.sideOrder.indexOf("r1"))
+        ui.settings.cards!!.map { it.key }.let { assertEquals(true, it.indexOf("r2") < it.indexOf("r1")) }
         rule.onNodeWithText("Gotowe").performClick()
         shot("pasek-5")
         rule.onNodeWithText("Dom").performClick()                                // przypiety

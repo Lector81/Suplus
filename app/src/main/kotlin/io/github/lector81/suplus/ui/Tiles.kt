@@ -60,6 +60,8 @@ import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.HvacMode
 import io.github.lector81.suplus.core.Kind
+import io.github.lector81.suplus.core.Many
+import io.github.lector81.suplus.core.manyOf
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.Section
 import io.github.lector81.suplus.core.Tone
@@ -140,7 +142,8 @@ private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: Ti
                     .then(if (menu == null) Modifier else Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "menu boksu ${s.title}", onLongClick = menu, onClick = { if (keys) menu() })),
                 contentAlignment = Alignment.CenterStart,
             ) { Txt(s.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1) }
-            if (s == Section.SHUTTER && list.size > 1) Btn({ actions.closeAll(list) }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
+            // karta uklada sie sama: przyciski sa tylko tam, gdzie do 0.6.4 bylo "Zamknij wszystkie"
+            manyOf(list)?.takeIf { it == Many.SHUTTERS && settings.rollMany }?.let { ManyButtons(it, list, actions, inner < 370) }
         }
         val window = s == Section.SHUTTER && settings.shutterWindow && (settings.shutterHome || !env.main)
         val big = settings.bigTiles && (s == Section.SWITCH || s == Section.POWER || s == Section.VALVE)

@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.lector81.suplus.R
-import io.github.lector81.suplus.core.Room
+import io.github.lector81.suplus.core.Cards
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.roomIcon
 import io.github.lector81.suplus.core.sideOrdered
@@ -68,31 +68,44 @@ import kotlin.math.roundToInt
 
 private val ICONS = mapOf(
     Tab.HOME to { Icons.Home }, Tab.GATES to { Icons.Garage }, Tab.SHUTTERS to { Icons.Blind }, Tab.CLIMATE to { Icons.Thermo },
-    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers },
+    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers }, Tab.REST to { Icons.Question },
 )
 
-/** Pozycja lewego paska: zakladka albo pomieszczenie. */
-internal class SideItem(val tab: Tab, val room: Room? = null) {
-    val key = if (room != null) "r${room.id}" else tab.name
-    val name = room?.name ?: tab.title
-    fun icon(own: Map<String, String>): ImageVector = ROOM_ICONS[own[key]]?.value ?: if (room != null) ROOM_ICONS.getValue(roomIcon(name)).value else ICONS.getValue(tab)()
+/** Pozycja lewego paska: zakladka, pomieszczenie albo ekran uzytkownika. */
+internal class SideItem(val tab: Tab, val room: Int, val key: String, val name: String, own: String?) {
+    /** Ikona z bazy, ktora jest teraz pokazana; null = stala ikona zakladki. */
+    val base: String? = own?.takeIf { it in ROOM_ICONS } ?: if (tab == Tab.ROOM || tab == Tab.OWN) roomIcon(name) else null
+    val icon: ImageVector get() = base?.let { ROOM_ICONS.getValue(it).value } ?: ICONS.getValue(tab)()
+    /** Karte mozna zmienic albo usunac. */
+    val fixed get() = tab == Tab.REST
 }
 
-internal fun sideItems(tabs: Set<Tab>, rooms: List<Room>, order: List<String>): List<SideItem> =
-    sideOrdered(Tab.entries.filter { it != Tab.HOME && it != Tab.PANEL && it in tabs }.map { SideItem(it) } + rooms.map { SideItem(Tab.ROOM, it) }, order) { it.key }
+internal fun sideItems(ui: UiState): List<SideItem> {
+    val s = ui.settings
+    val lists = listOfNotNull(Tab.SCENES.takeIf { ui.scenes.isNotEmpty() }, Tab.GROUPS.takeIf { ui.groups.isNotEmpty() })
+    val main = if (s.custom) s.cards.orEmpty().filter { (it.tab != Tab.SCENES && it.tab != Tab.GROUPS) || it.tab in lists }.map { SideItem(it.tab, it.room, it.key, it.name, it.icon) }
+    else sideOrdered(
+        pagesOf(ui).filter { !it.main }.map { SideItem(it.tab, it.room, it.key, it.title, s.sideIcons[it.key]) } + lists.map { SideItem(it, 0, it.name, it.title, s.sideIcons[it.name]) },
+        s.sideOrder,
+    ) { it.key }
+    return if (hasRest(ui)) main + SideItem(Tab.REST, 0, Tab.REST.name, Tab.REST.title, null) else main
+}
 
 /** Co jest teraz otwarte przy pasku. */
 internal class SideEditor {
     var sorting by mutableStateOf(false)
     var menu by mutableStateOf<Pair<Offset?, String>?>(null)
     var icon by mutableStateOf<String?>(null)
+    var adding by mutableStateOf(false)                      // okno z nazwa nowego ekranu
+    var rename by mutableStateOf<String?>(null)
+    var open by mutableStateOf<String?>(null)                // karta, na ktora trzeba przejsc, gdy sie pojawi
     var root: LayoutCoordinates? = null
 }
 
 /** Lewy pasek: logo otwiera ustawienia, Dom jest przypiety, reszta sie przewija. */
 @Composable
 internal fun SideBar(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, editor: SideEditor, actions: Actions, onTab: (Tab, Int) -> Unit) {
-    val rooms = items.any { it.room != null }
+    val rooms = items.any { it.tab == Tab.ROOM || it.tab == Tab.OWN }
     val high = if (rooms) 72 else if (items.size > 8) 64 else 72
     val gap = if (high < 72) 4 else 6
     Row(Modifier.width(96.dp).fillMaxHeight().background(C.Side)) {
@@ -122,10 +135,10 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
     var held by remember { mutableStateOf<String?>(null) }           // przeciagana ikona
     var at by remember { mutableStateOf(0f) }                        // jej gorna krawedz na liscie
     val list by rememberUpdatedState(items)
-    fun save(l: List<String>) = actions.change { it.copy(sideOrder = l) }
+    fun save(l: List<String>) = actions.change { it.withCards(ui, l) }
     fun settle() {
         val from = list.indexOfFirst { it.key == held }
-        val to = (at / pitch).roundToInt().coerceIn(0, list.size - 1)
+        val to = (at / pitch).roundToInt().coerceIn(0, list.count { !it.fixed } - 1)      // Pozostale stoja zawsze na koncu
         if (from >= 0 && from != to) save(list.map { it.key }.toMutableList().apply { add(to, removeAt(from)) })
     }
     // przy krawedzi lista przewija sie razem z palcem
@@ -145,22 +158,22 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
                 val shape = RoundedCornerShape(14.dp)
                 var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 val menu = { editor.menu = place?.let { c -> editor.root?.localPositionOf(c, Offset(c.size.width.toFloat(), 0f)) } to x.key }
-                val press = if (editor.sorting && !keys) Modifier.pointerInput(x.key, pitch) {
+                val press = if (editor.sorting && !keys && !x.fixed) Modifier.pointerInput(x.key, pitch) {
                     detectDragGestures(
                         onDragStart = { held = x.key; at = list.indexOfFirst { it.key == x.key } * pitch },
                         onDragEnd = { held = null }, onDragCancel = { held = null },
                     ) { ch, by -> ch.consume(); at = (at + by.y).coerceIn(0f, (list.size - 1) * pitch); settle() }
-                } else Modifier.combinedClickable(role = Role.Tab, onLongClickLabel = "zmień ikonę lub kolejność", onLongClick = {
+                } else if (x.fixed) Modifier.clickable(role = Role.Tab) { onTab(x.tab, x.room) }
+                else Modifier.combinedClickable(role = Role.Tab, onLongClickLabel = "zmień ekran, ikonę lub kolejność", onLongClick = {
                     if (ui.settings.layoutLock) actions.say("Układ jest zablokowany. Odblokujesz go w Panel → Wygląd.") else menu()
-                }) { onTab(x.tab, x.room?.id ?: 0) }
+                }) { onTab(x.tab, x.room) }
                 SideTab(
-                    x.icon(ui.settings.sideIcons), x.name,
-                    !editor.sorting && tab == x.tab && (x.room == null || x.room.id == room), high,
+                    x.icon, x.name, !editor.sorting && tab == x.tab && x.room == room, high,
                     Modifier.align(Alignment.TopCenter).zIndex(if (lift) 1f else 0f).offset(y = if (lift) with(LocalDensity.current) { at.toDp() } else y).onGloballyPositioned { place = it }
                         .then(if (lift) Modifier.shadow(10.dp, shape) else Modifier).ring(shape).clip(shape)
                         .background(if (lift) C.Btn else if (editor.sorting) C.Card else C.Side)
-                        .then(if (editor.sorting) Modifier.border(1.5.dp, if (lift) C.Green else C.Blue.copy(alpha = 0.4f), shape) else Modifier).then(press),
-                    drag = editor.sorting,
+                        .then(if (editor.sorting && !x.fixed) Modifier.border(1.5.dp, if (lift) C.Green else C.Blue.copy(alpha = 0.4f), shape) else Modifier).then(press),
+                    drag = editor.sorting && !x.fixed,
                 )
             }
         }
@@ -180,21 +193,30 @@ private fun SideTab(icon: ImageVector, name: String, on: Boolean, high: Int, mod
     }
 }
 
-/** Okna paska: menu ikony, baza ikon, koniec zmiany kolejnosci i jednorazowa podpowiedz o logo. */
+private fun deleteQuestion(x: SideItem, ui: UiState, actions: Actions) = Question(
+    "Usunąć ekran ${x.name}?",
+    if (x.tab == Tab.SCENES || x.tab == Tab.GROUPS) "${x.name} możesz potem dodać do boksu na innym ekranie." else "Kanały, których nie ma nigdzie indziej, znajdziesz w „Pozostałe”.",
+    "Usuń",
+) { actions.change { it.withoutCard(ui, x.key) } }
+
+/** Okna paska: menu karty, nazwa, baza ikon, koniec zmiany kolejnosci i jednorazowa podpowiedz o logo. */
 @Composable
-internal fun SideDialogs(ui: UiState, items: List<SideItem>, tab: Tab, editor: SideEditor, actions: Actions) {
+internal fun SideDialogs(ui: UiState, items: List<SideItem>, tab: Tab, editor: SideEditor, actions: Actions, ask: (Question) -> Unit, own: (() -> Unit) -> Unit) {
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     editor.menu?.let { (at, k) ->
         val i = items.indexOfFirst { it.key == k }
-        fun move(by: Int) = actions.change { s -> s.copy(sideOrder = items.map { it.key }.toMutableList().apply { add(i + by, removeAt(i)) }) }
+        fun move(by: Int) = own { actions.change { s -> s.withCards(ui, items.map { it.key }.toMutableList().apply { add(i + by, removeAt(i)) }) } }
         if (i < 0) editor.menu = null
         else MenuBox(
             at,
             listOfNotNull(
-                Entry(Icons.Pen, "Zmień ikonę") { editor.icon = k },
-                Entry(Icons.UpDown, "Zmień kolejność") { editor.sorting = true }.takeIf { !keys },
+                Entry(Icons.Pen, "Zmień nazwę") { own { editor.rename = k } },
+                Entry(Icons.Eye, "Zmień ikonę") { own { editor.icon = k } },
+                Entry(Icons.UpDown, "Zmień kolejność") { own { editor.sorting = true } }.takeIf { !keys },
                 Entry(Icons.Up, "Wyżej") { move(-1) }.takeIf { keys && i > 0 },
-                Entry(Icons.Down, "Niżej") { move(1) }.takeIf { keys && i < items.size - 1 },
+                Entry(Icons.Down, "Niżej") { move(1) }.takeIf { keys && i < items.count { !it.fixed } - 1 },
+                Entry(Icons.Plus, "Dodaj ekran") { own { editor.adding = true } },
+                Entry(Icons.Trash, "Usuń ekran") { own { ask(deleteQuestion(items[i], ui, actions)) } },
             ),
         ) { editor.menu = null }
     }
@@ -210,10 +232,18 @@ internal fun SideDialogs(ui: UiState, items: List<SideItem>, tab: Tab, editor: S
         val x = items.firstOrNull { it.key == k }
         if (x == null) editor.icon = null
         else Shade({ editor.icon = null }) {
-            val now = ui.settings.sideIcons[k] ?: x.room?.let { roomIcon(it.name) }
-            fun set(name: String?) { actions.change { s -> s.copy(sideIcons = if (name == null) s.sideIcons - k else s.sideIcons + (k to name)) }; editor.icon = null }
-            IconBox("Ikona: ${x.name}", now, { editor.icon = null }, { set(null) }.takeIf { k in ui.settings.sideIcons }) { set(it) }
+            fun set(name: String) { actions.change { s -> s.withCard(ui, k) { it.copy(icon = name) } }; editor.icon = null }
+            IconBox("Ikona: ${x.name}", x.base, { editor.icon = null }, { set("") }.takeIf { ui.settings.cards.orEmpty().any { it.key == k && it.icon.isNotEmpty() } }) { set(it) }
         }
+    }
+    editor.rename?.let { k ->
+        val x = items.firstOrNull { it.key == k }
+        if (x == null) editor.rename = null
+        else NameBox("Nazwa ekranu", x.name, 30, { editor.rename = null }) { n -> actions.change { s -> s.withCard(ui, k) { it.copy(name = Cards.clip(n).ifEmpty { it.name }) } }; editor.rename = null }
+    }
+    if (editor.adding) NameBox("Nowy ekran", "", 30, { editor.adding = false }) { n ->
+        editor.adding = false
+        actions.change { s -> s.plusCard(ui, n.ifBlank { "Nowy ekran" }).also { editor.open = it.cards!!.last().key } }
     }
     if (!ui.settings.logoSeen && tab != Tab.PANEL) {
         val shape = RoundedCornerShape(16.dp)

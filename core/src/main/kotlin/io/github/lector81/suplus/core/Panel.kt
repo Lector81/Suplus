@@ -6,7 +6,11 @@ import java.text.Normalizer
 enum class Tab(val title: String) {
     HOME("Dom"), GATES("Bramy"), SHUTTERS("Rolety"), CLIMATE("Klimat"), LIGHTS("Światło"), POWER("Włączniki"), SENSORS("Czujniki"), OTHER("Inne"), SCENES("Sceny"), GROUPS("Grupy"), PANEL("Panel"),
     /** Lokalizacja z SUPLA Cloud, gdy kanaly sa grupowane wedlug lokalizacji. */
-    ROOM("")
+    ROOM(""),
+    /** Ekran dodany przez uzytkownika. */
+    OWN(""),
+    /** Kanaly, ktorych nie ma na zadnej karcie. */
+    REST("Pozostałe")
 }
 
 enum class Section(val title: String) {

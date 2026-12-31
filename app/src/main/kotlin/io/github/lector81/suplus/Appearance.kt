@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.Cards
 import io.github.lector81.suplus.core.DoorSensors
 import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.HomeBox
@@ -26,7 +27,10 @@ object Appearance {
         put("wersja", version)
         s.boxes?.let { put("dom", Boxes.write(it)) }
         put("karty", JSONObject().also { o -> s.pages.forEach { (k, v) -> o.put(k, Boxes.write(v)) } })
-        put("dowolne", s.pickAny)
+        put("wlasne", s.custom)
+        s.cards?.let { put("ekrany", Cards.write(it)) }
+        put("dowolne", true)                                 // dla wersji do 0.6.4
+        put("grupaRolet", s.rollMany)
         put("ulubione", JSONArray(s.favourites))
         put("sceny", JSONArray(s.homeScenes))
         put("grupy", JSONArray(s.homeGroups))
@@ -59,7 +63,10 @@ object Appearance {
         return now.copy(
             boxes = if (o.has("dom")) Boxes.read(o.getString("dom")) else null,
             pages = texts("karty").filterKeys(::plain).mapValues { Boxes.read(it.value) },
-            pickAny = o.optBoolean("dowolne"),
+            custom = o.optBoolean("wlasne"), cards = if (o.has("ekrany")) Cards.read(o.getString("ekrany")) else null,
+            // kopia z wersji do 0.6.4: karty i pasek przechodza do „Własne”
+            moving = !o.has("wlasne") && (o.optJSONObject("karty")?.length() ?: 0) + (o.optJSONArray("pasek")?.length() ?: 0) + (o.optJSONObject("ikonyPaska")?.length() ?: 0) > 0,
+            rollMany = o.optBoolean("grupaRolet", true),
             favourites = ints("ulubione"), homeScenes = ints("sceny"), homeGroups = ints("grupy"), order = ints("kolejnosc"), hidden = ints("ukryte").toSet(),
             sideOrder = o.optJSONArray("pasek")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter(::plain) }.orEmpty(),
             sideIcons = texts("ikonyPaska").filter { plain(it.key) && plain(it.value) },
