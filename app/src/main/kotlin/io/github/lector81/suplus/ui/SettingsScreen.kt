@@ -42,6 +42,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
@@ -262,7 +263,7 @@ private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onS
             }
         }
         if (s.custom) Line("Zacznij od nowa", "Usuwa wszystkie ekrany oprócz „Dom”. Kanały trafią do „Pozostałe”.") {
-            Btn({ ask(Question("Zacząć od nowa?", "Znikną wszystkie ekrany oprócz „Dom” i „Pozostałe”. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Usuń ekrany") { actions.keepLook(); actions.change { it.fresh() } }) }, Modifier.height(48.dp), "Zacznij od nowa", style = T.s16)
+            Btn({ ask(Question("Zacząć od nowa?", "Znikną wszystkie ekrany oprócz „Dom” i „Pozostałe”. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Usuń ekrany") { actions.keepLook(); actions.change { it.fresh() } }) }, Modifier.height(48.dp), "Usuń ekrany", style = T.s16)
         }
         Choice("Światła, włączniki i zawory", "Małe kafelki mieszczą więcej, duże łatwiej trafić palcem. Boks na ekranie głównym może mieć własny wybór: przytrzymaj jego tytuł.", "Małe", "Duże", s.bigTiles) { v -> actions.change { it.copy(bigTiles = v) } }
     }
@@ -404,7 +405,13 @@ private fun QuietSettings(ui: UiState, actions: Actions) = Card("KANAŁ CISZY") 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeSlider(value: Float, move: (Float) -> Unit, done: () -> Unit) = Slider(
-    value, move, Modifier.semantics { contentDescription = "czas ciszy" }, valueRange = 0f..(QUIET_TIMES.size - 1).toFloat(), steps = QUIET_TIMES.size - 2, onValueChangeFinished = done,
+    value, move,
+    // material3 cofa linie o pol kolka z kazdej strony, a tu ma siegac od napisu do napisu
+    Modifier.layout { m, c ->
+        val more = 26.dp.roundToPx()
+        val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
+        layout(c.maxWidth, p.height) { p.place(-more / 2, 0) }
+    }.semantics { contentDescription = "czas ciszy" }, valueRange = 0f..(QUIET_TIMES.size - 1).toFloat(), steps = QUIET_TIMES.size - 2, onValueChangeFinished = done,
     thumb = { Knob() },
     track = {
         SliderDefaults.Track(

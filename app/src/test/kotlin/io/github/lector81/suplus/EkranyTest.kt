@@ -1724,12 +1724,15 @@ class EkranyTest {
         rule.waitForIdle()
         val card = ui.settings.cards!!.last()
         assertEquals("Wieczór" to "w1", card.name to card.key)
-        rule.onNodeWithText("Ta karta jest pusta.").assertIsDisplayed()
+        rule.onNodeWithText("Ikona: Wieczór").assertIsDisplayed()                                   // ikona od razu po nazwie
+        shot("wlasne-ikona")
+        rule.onNodeWithContentDescription("ikona moon").performScrollTo().performClick()
+        assertEquals("moon", ui.settings.cards!!.last().icon)
+        rule.onNodeWithText("Ten ekran jest pusty.").assertIsDisplayed()
         rule.onNodeWithText("Wieczór").performTouchInput { longClick() }
         shot("wlasne-menu")
         rule.onNodeWithText("Zmień ikonę").performClick()
         rule.onNodeWithContentDescription("ikona moon").performScrollTo().performClick()
-        assertEquals("moon", ui.settings.cards!!.last().icon)
         rule.onNodeWithText("Dodaj boks").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("SALON")
         rule.onNodeWithText("Zapisz").performClick()
@@ -1777,8 +1780,8 @@ class EkranyTest {
     @Test
     fun zacznijOdNowa() {
         open(state.copy(settings = state.settings.copy(favourites = emptyList(), custom = true, cards = listOf(OwnCard("w1", "Noc")))), Tab.PANEL, Page.LAYOUT)
-        rule.onAllNodesWithText("Zacznij od nowa").onLast().performScrollTo().performClick()
-        rule.onNodeWithText("Usuń ekrany").performClick()
+        rule.onNodeWithText("Usuń ekrany").performScrollTo().performClick()
+        rule.onAllNodesWithText("Usuń ekrany").onLast().performClick()
         assertEquals(emptyList<OwnCard>(), ui.settings.cards)
         rule.onNodeWithText("Pozostałe").performClick()
         shot("karta-pozostale-wszystko")

@@ -98,7 +98,7 @@ internal class SideEditor {
     var icon by mutableStateOf<String?>(null)
     var adding by mutableStateOf(false)                      // okno z nazwa nowego ekranu
     var rename by mutableStateOf<String?>(null)
-    var open by mutableStateOf<String?>(null)                // karta, na ktora trzeba przejsc, gdy sie pojawi
+    var open by mutableStateOf<String?>(null)                // nowy ekran: przejscie na niego i wybor ikony, gdy tylko sie pojawi
     var root: LayoutCoordinates? = null
 }
 
@@ -216,7 +216,7 @@ internal fun SideDialogs(ui: UiState, items: List<SideItem>, tab: Tab, editor: S
             at,
             listOfNotNull(
                 Entry(Icons.Pen, "Zmień nazwę") { own { editor.rename = k } },
-                Entry(Icons.Eye, "Zmień ikonę") { own { editor.icon = k } },
+                Entry(Icons.Palette, "Zmień ikonę") { own { editor.icon = k } },
                 Entry(Icons.UpDown, "Zmień kolejność") { own { editor.sorting = true } }.takeIf { !keys },
                 Entry(Icons.Up, "Wyżej") { move(-1) }.takeIf { keys && i > 0 },
                 Entry(Icons.Down, "Niżej") { move(1) }.takeIf { keys && i < items.count { !it.fixed } - 1 },
