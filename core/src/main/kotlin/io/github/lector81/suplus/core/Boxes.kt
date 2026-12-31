@@ -16,13 +16,18 @@ data class BoxItem(val kind: ItemKind, val id: Int) {
     }
 }
 
+/** Czy przyciski calego boksu pytaja. Wybor dotyczy jednego rodzaju: gdy w boksie ze swiatlami znajda sie bramy, znow obowiazuja zwykle zasady. */
+data class ManyAsk(val kind: Many, val ask: Boolean)
+
 /** Boks na ekranie glownym. Polozenie i wielkosc w polach siatki: 4 kolumny, wiersze bez ograniczenia. */
 data class HomeBox(
     val id: Int, val title: String, val x: Int, val y: Int, val w: Int, val h: Int, val items: List<BoxItem> = emptyList(),
     val big: Boolean? = null,                                // kafelki swiatel, wlacznikow i zaworow: duze, male albo (null) jak w ustawieniach
     val window: Boolean? = null,                             // rolety: okno, pasek albo (null) jak w ustawieniach
     val many: Boolean? = null,                               // przyciski dla calego boksu; null = tylko tam, gdzie do 0.6.4 bylo "Zamknij wszystkie"
+    val manyAsk: ManyAsk? = null,                            // null = pytanie wedlug zwyklych zasad
 ) {
+    fun asks(m: Many): Boolean? = manyAsk?.takeIf { it.kind == m }?.ask
     val right get() = x + w
     val bottom get() = y + h
     fun hits(o: HomeBox) = id != o.id && x < o.right && o.x < right && y < o.bottom && o.y < bottom
@@ -111,14 +116,14 @@ object Boxes {
     fun clip(title: String) = title.replace(Regex("[|\\n\\r\\t]"), " ").trim().take(40)
 
     // ---- zapis ----
-    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), when (b.big) { null -> ""; true -> "d"; false -> "m" }, when (b.window) { null -> ""; true -> "o"; false -> "p" } + when (b.many) { null -> ""; true -> "g"; false -> "n" }).joinToString("|") }
+    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), when (b.big) { null -> ""; true -> "d"; false -> "m" }, when (b.window) { null -> ""; true -> "o"; false -> "p" } + when (b.many) { null -> ""; true -> "g"; false -> "n" } + (b.manyAsk?.let { (if (it.ask) "t" else "x") + it.kind.ordinal } ?: "")).joinToString("|") }
 
     fun read(text: String): List<HomeBox> {
         val list = text.split('\n').mapNotNull { row ->
             val p = row.split('|')
             val n = p.take(5).mapNotNull { it.toIntOrNull() }
             if (p.size !in 7..9 || n.size != 5) null
-            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)) { "d" -> true; "m" -> false; else -> null }, p.getOrElse(8) { "" }.let { if ('o' in it) true else if ('p' in it) false else null }, p.getOrElse(8) { "" }.let { if ('g' in it) true else if ('n' in it) false else null }))
+            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)) { "d" -> true; "m" -> false; else -> null }, p.getOrElse(8) { "" }.let { if ('o' in it) true else if ('p' in it) false else null }, p.getOrElse(8) { "" }.let { if ('g' in it) true else if ('n' in it) false else null }, p.getOrElse(8) { "" }.let { t -> Regex("([tx])(\\d)").find(t)?.let { r -> Many.entries.getOrNull(r.groupValues[2].toInt())?.let { ManyAsk(it, r.groupValues[1] == "t") } } }))
         }.distinctBy { it.id }
         return if (clean(list)) list else list.fold(emptyList(), ::put)      // uszkodzony zapis: ulozenie od nowa
     }

@@ -1837,6 +1837,8 @@ class EkranyTest {
         rule.onNodeWithText("ROLETY").performTouchInput { longClick() }
         shot("grupa-menu")
         rule.onNodeWithText("Steruj grupą").performClick()
+        shot("grupa-okno")
+        rule.onNodeWithText("Dodaj przyciski").performClick()
         assertEquals(true, saved.named("ROLETY").many)
         shot("grupa-rolety")
         rule.onNodeWithText("Zamknij").performClick()
@@ -1845,6 +1847,32 @@ class EkranyTest {
         assertEquals(listOf(5, 6, 7, 8).map { "B $it 0" }, sent)
         rule.onNodeWithText("CZUJNIKI").performTouchInput { longClick() }
         rule.onNodeWithText("Steruj grupą").assertDoesNotExist()
+    }
+
+    /** Pytanie da sie wylaczyc przy dodawaniu, takze dla bram. Brama o nieznanym polozeniu i tak nie rusza. */
+    @Test
+    fun grupaBezPytania() {
+        val c = { ids: List<Int> -> ids.map { BoxItem(ItemKind.CHANNEL, it) } }
+        open(gates.copy(settings = gates.settings.copy(boxes = listOf(HomeBox(1, "WJAZD", 0, 0, 2, 3, c(listOf(1, 60, 61))), HomeBox(2, "GNIAZDKA", 2, 0, 2, 3, c(listOf(19, 20)))))))
+        rule.onNodeWithText("WJAZD").performTouchInput { longClick() }
+        rule.onNodeWithText("Steruj grupą").performClick()
+        rule.onNodeWithContentDescription("Pytaj przed wykonaniem").performClick()
+        shot("grupa-okno-bramy")
+        rule.onNodeWithText("Dodaj przyciski").performClick()
+        rule.onNodeWithText("Zamknij").performClick()
+        assertEquals(listOf("B 60 0"), sent)
+        rule.onNodeWithText("Otwórz").performClick()
+        assertEquals(listOf("B 60 0", "A 1 0"), sent)
+        // w tym samym boksie sa teraz gniazdka: wybor dla bram ich nie dotyczy
+        ui = ui.copy(settings = ui.settings.copy(boxes = saved.map { if (it.id == 1) it.copy(items = c(listOf(19, 20))) else it }))
+        rule.onNodeWithText("Wyłącz").performClick()
+        assertEquals(2, sent.size)
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.onNodeWithText("WJAZD").performTouchInput { longClick() }
+        rule.onNodeWithText("Steruj grupą").performClick()
+        shot("grupa-okno-zmiana")
+        rule.onNodeWithText("Usuń przyciski").performClick()
+        rule.onNodeWithText("Wyłącz").assertDoesNotExist()
     }
 
     @Test

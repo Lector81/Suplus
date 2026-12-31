@@ -97,6 +97,7 @@ import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.Many
+import io.github.lector81.suplus.core.ManyAsk
 import io.github.lector81.suplus.core.QUIET_ITEM
 import io.github.lector81.suplus.core.QUIET_NAME
 import io.github.lector81.suplus.core.manyOf
@@ -125,6 +126,7 @@ internal class HomeEditor {
     var cell by mutableStateOf(0 to 0)                       // pole siatki pod palcem
     var rename by mutableStateOf<Int?>(null)
     var pick by mutableStateOf<Int?>(null)
+    var many by mutableStateOf<Int?>(null)                   // okno "Steruj grupa"
     var full by mutableStateOf<Int?>(null)                   // caly boks w oknie, gdy na ekranie nie miesci sie wszystko
     var root: LayoutCoordinates? = null
 
@@ -135,7 +137,7 @@ internal class HomeEditor {
     /** Inna karta: nic z poprzedniej nie moze zostac otwarte. */
     fun leave() {
         stop()
-        menu = null; rename = null; pick = null; full = null
+        menu = null; rename = null; pick = null; many = null; full = null
         if (later) { later = false; editing = true }
     }
 }
@@ -305,7 +307,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
                 Txt(b.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1)
             }
             val all = list.mapNotNull { it.channel }
-            manyIn(list, b, ui.settings)?.let { ManyButtons(it, all, env.actions, w < 400) }
+            manyIn(list, b, ui.settings)?.let { ManyButtons(it, all, env.actions, w < 400, b.asks(it)) }
         }
         Spacer(Modifier.height(10.dp))
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
@@ -324,9 +326,9 @@ private fun manyKind(list: List<Shown>): Many? = if (list.any { it.channel == nu
 
 /** Otworz i Zamknij albo Wlacz i Wylacz dla calego boksu. */
 @Composable
-internal fun ManyButtons(m: Many, list: List<ChannelView>, actions: Asking, narrow: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun ManyButtons(m: Many, list: List<ChannelView>, actions: Asking, narrow: Boolean, asked: Boolean? = null) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     for (on in listOf(true, false)) (if (on) m.on else m.off).let { text ->
-        Btn({ actions.many(m, list, on) }, Modifier.size(if (narrow) 78.dp else 104.dp, 36.dp), text, style = T.s16, pad = PaddingValues(horizontal = 4.dp), describe = "$text: wszystkie w boksie")
+        Btn({ actions.many(m, list, on, asked) }, Modifier.size(if (narrow) 78.dp else 104.dp, 36.dp), text, style = T.s16, pad = PaddingValues(horizontal = 4.dp), describe = "$text: wszystkie w boksie")
     }
 }
 
@@ -527,7 +529,7 @@ internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeE
                 .takeIf { inside.any { it.quiet || it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
             Look(ui.settings, Section.SHUTTER, 600, page.main, box = b).window.let { w -> Entry(Icons.Blind, if (w) "Rolety jako pasek" else "Rolety jako okno") { save(resized(ui, page, boxes, b.copy(window = !w), groups)) } }
                 .takeIf { inside.any { it.section == Section.SHUTTER } },
-            manyKind(inside)?.let { m -> (manyIn(inside, b, ui.settings) != null).let { on -> Entry(Icons.Layers, if (on) "Nie steruj grupą" else "Steruj grupą") { save(Boxes.put(boxes, b.copy(many = !on))) } } },
+            manyKind(inside)?.let { Entry(Icons.Layers, "Steruj grupą") { editor.many = b.id } },
             add,
             Entry(Icons.Trash, "Usuń boks") {
                 env.ask(Question("Usunąć boks ${b.title}?", if (page.main) "Znika tylko z ekranu głównego. Kanały zostają na swoich kartach." else "Kanały, których nie ma nigdzie indziej, znajdziesz w „Pozostałe”.", "Usuń") { save(Boxes.remove(boxes, b.id)) })
@@ -543,6 +545,16 @@ internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeE
     editor.pick?.let { id ->
         val b = box(id)
         if (b == null) editor.pick = null else PickBox(ui, page, b, { save(Boxes.items(boxes, id, it)) }) { editor.pick = null }
+    }
+    editor.many?.let { id ->
+        val b = box(id)
+        val inside = b?.let { shownItems(ui, it, groups, page.compact) } ?: emptyList()
+        val m = manyKind(inside)
+        if (b == null || m == null) editor.many = null
+        else ManyBox(m, b.title, manyIn(inside, b, ui.settings) != null, b.asks(m) ?: actions.manyAsks(m, inside.mapNotNull { it.channel }), { editor.many = null }) { on, ask ->
+            save(Boxes.put(boxes, b.copy(many = on, manyAsk = if (on) ManyAsk(m, ask) else null)))
+            editor.many = null
+        }
     }
     editor.full?.let { id ->
         val b = box(id)
@@ -638,6 +650,37 @@ internal fun NameBox(title: String, old: String, max: Int, close: () -> Unit, sa
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Btn(close, Modifier.weight(1f).height(60.dp), "Anuluj", style = T.s24)
             Btn({ save(text.text) }, Modifier.weight(1f).height(60.dp), "Zapisz", style = T.s24, bg = C.Acc, fg = C.OnAcc)
+        }
+    }
+}
+
+/** Przyciski calego boksu: dodanie, usuniecie i wybor, czy maja pytac. */
+@Composable
+private fun ManyBox(m: Many, title: String, on: Boolean, asks: Boolean, close: () -> Unit, save: (Boolean, Boolean) -> Unit) = Shade(close) {
+    var ask by remember { mutableStateOf(asks) }
+    Column(Modifier.width(640.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Txt("Steruj grupą" + if (title.isEmpty()) "" else ": $title", T.s24, lines = 2)
+            Txt("Przyciski „${m.on}” i „${m.off}” dla całego boksu.", T.s16, C.Mut)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt("Pytaj przed wykonaniem", T.s20)
+                Txt(
+                    if (ask) "Najpierw zobaczysz listę i potwierdzisz."
+                    else "Dotknięcie działa od razu." + when (m) {
+                        Many.GATES -> " Bramy o niepewnym położeniu nie ruszą."
+                        Many.VALVES -> " Zawory zamknięte po alarmie nadal otworzysz tylko pojedynczo."
+                        else -> ""
+                    },
+                    T.s16, C.Mut,
+                )
+            }
+            Toggle(ask, "Pytaj przed wykonaniem") { ask = it }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Btn({ if (on) save(false, ask) else close() }, Modifier.weight(1f).height(60.dp), if (on) "Usuń przyciski" else "Anuluj", style = T.s20)
+            Btn({ save(true, ask) }, Modifier.weight(1f).height(60.dp), if (on) "Zapisz" else "Dodaj przyciski", style = T.s20, bg = C.Acc, fg = C.OnAcc)
         }
     }
 }

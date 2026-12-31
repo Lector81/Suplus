@@ -104,8 +104,8 @@ class WlasneTest {
 
     @Test fun zapisBoksuZeSterowaniemGrupa() {
         val c = listOf(BoxItem(ItemKind.CHANNEL, 1), QUIET_ITEM)
-        for (w in listOf(null, true, false)) for (m in listOf(null, true, false)) {
-            val b = listOf(HomeBox(1, "A", 0, 0, 2, 3, c, window = w, many = m))
+        for (w in listOf(null, true, false)) for (m in listOf(null, true, false)) for (a in listOf(null, ManyAsk(Many.GATES, false), ManyAsk(Many.VALVES, true))) {
+            val b = listOf(HomeBox(1, "A", 0, 0, 2, 3, c, window = w, many = m, manyAsk = a))
             assertEquals(b, Boxes.read(Boxes.write(b)))
         }
     }

@@ -134,35 +134,47 @@ class Asking(val direct: Actions, private val ui: UiState, private val ask: (Que
         ) {})
     }
 
-    /** Caly boks naraz: jedno pytanie zamiast osobnego przy kazdym kanale. Bramy i przekazniki pytaja zawsze. */
-    fun many(m: Many, list: List<ChannelView>, on: Boolean) {
+    /** Czy caly boks pyta, gdy nikt tego nie wybral: bramy i przekazniki zawsze, reszta jak w Panelu. */
+    fun manyAsks(m: Many, list: List<ChannelView>) = m == Many.GATES || m == Many.POWER || m == Many.SHUTTERS && asks.touch(Ask.SHUTTERS) ||
+        list.any { v -> askOf(v.func)?.let { asks.touch(P.SUBJECT_CHANNEL, v.id, it) } == true }
+
+    /** Caly boks naraz: jedno pytanie zamiast osobnego przy kazdym kanale. [asked]: wybor z okna "Steruj grupa". */
+    fun many(m: Many, list: List<ChannelView>, on: Boolean, asked: Boolean? = null) {
         val live = list.filter { it.online }
         if (live.isEmpty()) return direct.say("Wszystko w tym boksie jest offline.")
-        if (m == Many.GATES) return manyGates(list, on)
+        if (m == Many.GATES) return manyGates(list, on, asked != false)
         // zawor zamkniety po zalaniu otwiera sie tylko pojedynczo, po ostrzezeniu
         val go = if (m == Many.VALVES && on) live.filter { valveWarning(it.valve).isEmpty() } else live
         if (go.isEmpty()) return direct.say("Te zawory zamknęły się po alarmie. Otwórz je pojedynczo.")
         val left = if (go.size < live.size) " Pominięte po alarmie: ${(live - go.toSet()).joinToString(", ") { it.name }}." else ""
         val run = { go.forEach { direct.send(if (on) Op.A else Op.B, it.id) } }
-        val each = go.any { v -> askOf(v.func)?.let { asks.touch(P.SUBJECT_CHANNEL, v.id, it) } == true }
+        if (asked == false) {
+            run()
+            return if (left.isEmpty()) Unit else direct.say(left.trim())
+        }
         val what = when (m) {
             Many.SHUTTERS -> if (on) "Otworzyć wszystkie rolety w tym boksie" else "Zamknąć wszystkie rolety w tym boksie"
             Many.VALVES -> if (on) "Otworzyć wszystkie zawory w tym boksie" else "Zamknąć wszystkie zawory w tym boksie"
             Many.LIGHTS -> if (on) "Włączyć wszystkie światła w tym boksie" else "Wyłączyć wszystkie światła w tym boksie"
             else -> if (on) "Włączyć wszystko w tym boksie" else "Wyłączyć wszystko w tym boksie"
         }
-        if (each || m == Many.POWER || left.isNotEmpty() || m == Many.SHUTTERS && asks.touch(Ask.SHUTTERS)) ask(Question("$what (${go.size})?", names(go) + left, if (on) m.on else m.off) { run() }) else run()
+        if (asked == true || left.isNotEmpty() || manyAsks(m, go)) ask(Question("$what (${go.size})?", names(go) + left, if (on) m.on else m.off) { run() }) else run()
     }
 
     private fun names(list: List<ChannelView>) = list.take(6).joinToString(", ") { it.name } + (if (list.size > 6) " i ${list.size - 6} kolejnych" else "") + "."
 
-    private fun manyGates(list: List<ChannelView>, open: Boolean) {
+    private fun manyGates(list: List<ChannelView>, open: Boolean, asked: Boolean) {
         val go = gatesToMove(list, open)
         val done = list.filter { it.online && it.gate == if (open) Gate.OPEN else Gate.CLOSED }
         val unsure = list - go.toSet() - done.toSet()
         val skipped = if (unsure.isEmpty()) "" else "Pominięte, bo panel nie jest pewny ich położenia: ${names(unsure)}"
         if (go.isEmpty()) return direct.say(if (unsure.isEmpty()) (if (open) "Wszystkie bramy są już otwarte." else "Wszystkie bramy są już zamknięte.") else skipped)
-        ask(Question("${if (open) "Otworzyć" else "Zamknąć"} bramy (${go.size})?", skipped, if (open) "Otwórz" else "Zamknij", rows = list.map { it.name to gateText(it) }) { go.forEach { direct.send(if (open) Op.A else Op.B, it.id) } })
+        val run = { go.forEach { direct.send(if (open) Op.A else Op.B, it.id) } }
+        if (!asked) {
+            run()
+            return if (skipped.isEmpty()) Unit else direct.say(skipped)
+        }
+        ask(Question("${if (open) "Otworzyć" else "Zamknąć"} bramy (${go.size})?", skipped, if (open) "Otwórz" else "Zamknij", rows = list.map { it.name to gateText(it) }) { run() })
     }
 }
 
