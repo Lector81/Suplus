@@ -3,7 +3,7 @@
 ## 0.8.0
 ### Własne ekrany
 - **Dodaj własny ekran** z dowolną nazwą i ikoną, a na nim te kanały, sceny i grupy, które chcesz. Przytrzymaj ikonę na lewym pasku albo wybierz **Wygląd → Boksy i kafelki → Dodaj ekran**.
-- **Zakładki po swojemu:** zmienisz teraz także ich nazwy, a każdą oprócz „Dom” możesz usunąć. Do 0.6.4 dało się zmienić tylko ikonę i kolejność.
+- **Zakładki po swojemu:** zmienisz teraz także ich nazwy, a każdą oprócz „Dom” możesz usunąć. Do 0.6.5 dało się zmienić tylko ikonę i kolejność.
 - **Trzeci sposób grupowania kanałów: „Własne”**, obok typu i lokalizacji. Włącza się sam, gdy zmienisz układ, a do poprzednich możesz w każdej chwili wrócić.
 - **Karta „Pozostałe”** pokazuje kanały, których nie ma na żadnym ekranie, także nowo dodane urządzenia. Zastępuje pasek „Poza boksami”.
 - **Liczniki mają osobną kartę**, obok czujników: prąd, woda, gaz, ciepło i inne liczniki. W „Pozostałe” i na kartach lokalizacji to dwa osobne boksy.
@@ -25,7 +25,11 @@
 - **Wykres termostatu** pokazuje także drugą temperaturę, np. podłogi.
 - **Ikona na ekranie głównym telewizora** z Android TV lub Google TV.
 - Poprawka: gdy roleta, światło, gniazdko, termostat albo cała grupa jest już w wybranym stanie, komunikat mówi np. „już otwarta” zamiast „wysłano odsłoń”.
-- Numer 0.7.0 ma osobna wersja próbna na Androida 6 i 7, dlatego po 0.6.4 jest 0.8.0.
+- Numer 0.7.0 ma osobna wersja próbna na Androida 6 i 7, dlatego po 0.6.5 jest 0.8.0.
+
+## 0.6.5
+- Poprawka dla pilota na telewizorze: **suwaki zapisują ustawioną wartość**. Dotyczy jasności, barwy i koloru światła, rolet pokazanych jako pasek oraz suwaków w ustawieniach.
+- Podczas ustawiania pod suwakiem widać podpowiedź: OK zapisuje, Wstecz anuluje.
 
 ## 0.6.4
 - **Furtka i drzwi z dwoma czujnikami:** wskaż czujnik otwarcia i czujnik zamka, także taki, który nie jest przypisany w SUPLA. Panel odróżnia wtedy „Zamknięta na klucz” od „Zamknięta, zamek otwarty”: na kafelku małą kłódką, a także w odpowiedzi głosem i w powiadomieniach. Przytrzymaj kafelek furtki albo drzwi.
