@@ -51,6 +51,7 @@ private val OK = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)
 @Composable
 fun Modifier.adjustable(shape: Shape, enabled: Boolean, vertical: Boolean, value: () -> Int, onMove: (Int?) -> Unit, onSet: (Int) -> Unit): Modifier {
     var edit by remember { mutableStateOf<Int?>(null) }
+    var from by remember { mutableStateOf(0) }               // wartosc sprzed zmiany: value() idzie juz za suwakiem
     val now by rememberUpdatedState(value)
     val move by rememberUpdatedState(onMove)
     val set by rememberUpdatedState(onSet)
@@ -64,8 +65,7 @@ fun Modifier.adjustable(shape: Shape, enabled: Boolean, vertical: Boolean, value
             when {
                 !enabled -> false
                 e.key in OK -> {
-                    if (first && at == null) change(now()) else if (first && at != null) {
-                        val from = now()
+                    if (first && at == null) { from = now(); change(from) } else if (first && at != null) {
                         change(null)
                         if (at != from) set(at)
                     }

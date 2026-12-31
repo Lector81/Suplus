@@ -6,6 +6,7 @@ import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.VoiceReply
 import io.github.lector81.suplus.core.Span
 import io.github.lector81.suplus.core.Period
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
@@ -791,6 +792,32 @@ class EkranyTest {
         assertEquals(listOf("HOLD 15 0"), sent)
         press(listOf(Key.DirectionLeft))
         rule.onNodeWithText("Salon").assertIsFocused()
+    }
+
+    /** Zgloszenie z forum: pilot przesuwal suwak, ale polecenie nie wychodzilo. */
+    @Test
+    fun pilotSuwaki() {
+        remote(state, Tab.SHUTTERS)
+        rule.onNodeWithContentDescription("Kuchnia, 60%").requestFocus()
+        press(listOf(Key.DirectionCenter, Key.DirectionRight, Key.DirectionRight))
+        assertEquals(emptyList<String>(), sent)
+        shot("pilot-roleta-pasek")
+        press(listOf(Key.DirectionCenter))
+        assertEquals(listOf("SET 6 70"), sent)
+        press(listOf(Key.DirectionCenter, Key.DirectionCenter))                  // bez zmiany nic nie wychodzi
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun pilotJasnosc() {
+        remote(state, Tab.LIGHTS)
+        rule.onNodeWithContentDescription("ustaw światło: Stół").performClick()
+        rule.onNode(hasContentDescription("Jasność, ", substring = true)).requestFocus()
+        press(listOf(Key.DirectionCenter, Key.DirectionLeft))
+        shot("pilot-jasnosc")
+        press(listOf(Key.DirectionCenter))
+        assertEquals(1, sent.size)
+        assertEquals(true, sent[0].startsWith("SET "))
     }
 
     @Test
