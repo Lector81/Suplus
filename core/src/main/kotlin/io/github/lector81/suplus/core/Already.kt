@@ -35,6 +35,17 @@ fun already(v: ChannelView, op: Op, param: Int = 0): String? {
     }
 }
 
+/** "wszystko już otwarte", gdy caly sklad grupy jest juz w zadanym stanie; null = przynajmniej jeden kanal sie zmieni. */
+fun allAlready(list: List<ChannelView>, op: Op): String? {
+    if (list.isEmpty() || list.any { already(it, op) == null }) return null
+    val power = list.all { it.kind == Kind.SWITCH || it.kind == Kind.HVAC }
+    return when (op) {
+        Op.A -> if (power) "wszystko już włączone" else "wszystko już otwarte"
+        Op.B -> if (power) "wszystko już wyłączone" else "wszystko już zamknięte"
+        else -> null
+    }
+}
+
 /** Brama w polowie drogi: to samo ostrzezenie po dotknieciu i po poleceniu glosowym. */
 const val HALF_OPEN = "Częściowo otwarta. Brama może jeszcze jechać, a impuls ją wtedy zatrzyma. Gdy stoi, impuls ją otworzy albo zamknie."
 

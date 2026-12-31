@@ -117,6 +117,9 @@ class KlientTest {
         assertEquals("Lampa: wysłano włącz", await<String> { true })
         val a = le(srv.next(P.EXECUTE_ACTION).data)
         assertEquals(listOf(Action.TURN_ON, 5), listOf(a.int, a.int))
+        c.send(Op.B, 5)                                                          // juz wylaczona: komunikat mowi prawde, a polecenie i tak idzie
+        assertEquals("Lampa: już wyłączone", await<String> { true })
+        assertEquals(Action.TURN_OFF, le(srv.next(P.EXECUTE_ACTION).data).int)
         srv.send(P.ACTION_RESULT, ByteArray(13).also { it[0] = 38; it[5] = 5; it[9] = 1 })
         assertEquals("Kanał „Lampa” jest offline.", await<String> { true })
         assertEquals(false, await<List<SuplaChannel>> { true }.single().online)

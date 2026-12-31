@@ -23,6 +23,7 @@ import io.github.lector81.suplus.core.GroupView
 import io.github.lector81.suplus.core.Kind
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.P
+import io.github.lector81.suplus.core.already
 import io.github.lector81.suplus.core.askOf
 import io.github.lector81.suplus.core.askOfGroup
 import io.github.lector81.suplus.core.fmt
@@ -147,7 +148,9 @@ class Asking(val direct: Actions, private val ui: UiState, private val ask: (Que
         val go = if (m == Many.VALVES && on) live.filter { valveWarning(it.valve).isEmpty() } else live
         if (go.isEmpty()) return direct.say("Te zawory zamknęły się po alarmie. Otwórz je pojedynczo.")
         val left = if (go.size < live.size) " Pominięte po alarmie: ${(live - go.toSet()).joinToString(", ") { it.name }}." else ""
-        val run = { go.forEach { direct.send(if (on) Op.A else Op.B, it.id) } }
+        // na ekranie zostaje komunikat o ostatnim kanale, wiec te, ktore juz sa w tym stanie, ida pierwsze
+        val op = if (on) Op.A else Op.B
+        val run = { go.sortedBy { already(it, op) == null }.forEach { direct.send(op, it.id) } }
         if (asked == false) {
             run()
             return if (left.isEmpty()) Unit else direct.say(left.trim())

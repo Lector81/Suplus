@@ -1884,11 +1884,11 @@ class EkranyTest {
         shot("grupa-przekazniki")
         rule.onAllNodesWithText("Wyłącz").assertCountEquals(2)               // w mieszanym boksie nie ma przyciskow
         rule.onAllNodesWithText("Wyłącz").onLast().performClick()
-        assertEquals(listOf("B 14 0", "B 15 0"), sent)
+        assertEquals(listOf("B 15 0", "B 14 0"), sent)
         rule.onAllNodesWithText("Wyłącz").onFirst().performClick()
         assertEquals(2, sent.size)
         rule.onAllNodesWithText("Wyłącz").onLast().performClick()
-        assertEquals(listOf("B 19 0", "B 20 0"), sent.drop(2))
+        assertEquals(listOf("B 20 0", "B 19 0"), sent.drop(2))
     }
 
     /** Do 0.6.4 rolety mialy "Zamknij wszystkie": po aktualizacji przyciski zostaja tam, gdzie byly. */

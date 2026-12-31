@@ -21,6 +21,7 @@
 ### Reszta
 - **Wykres termostatu** pokazuje także drugą temperaturę, np. podłogi.
 - **Ikona na ekranie głównym telewizora** z Android TV lub Google TV.
+- Poprawka: gdy roleta, światło, gniazdko, termostat albo cała grupa jest już w wybranym stanie, komunikat mówi np. „już otwarta” zamiast „wysłano odsłoń”.
 - Numer 0.7.0 ma osobna wersja próbna na Androida 6 i 7, dlatego po 0.6.4 jest 0.8.0.
 
 ## 0.6.4
