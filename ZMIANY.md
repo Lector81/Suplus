@@ -1,5 +1,28 @@
 # Co się zmieniło
 
+## 0.8.0
+### Własne ekrany
+- **Dodaj własny ekran** z dowolną nazwą i ikoną, a na nim te kanały, sceny i grupy, które chcesz. Przytrzymaj ikonę na lewym pasku albo wybierz **Wygląd → Boksy i kafelki → Dodaj ekran**.
+- **Zakładki po swojemu:** zmienisz teraz także ich nazwy, a każdą oprócz „Dom” możesz usunąć. Do 0.6.4 dało się zmienić tylko ikonę i kolejność.
+- **Trzeci sposób grupowania kanałów: „Własne”**, obok typu i lokalizacji. Włącza się sam, gdy zmienisz układ, a do poprzednich możesz w każdej chwili wrócić.
+- **Karta „Pozostałe”** pokazuje kanały, których nie ma na żadnym ekranie, także nowo dodane urządzenia. Zastępuje pasek „Poza boksami”.
+- **Zacznij od nowa:** przycisk „Usuń ekrany” zostawia tylko „Dom”, a wszystkie inne kanały czekają w „Pozostałe”.
+- Układ ustawiony w starszej wersji przejdzie do „Własne” bez zmian.
+
+### Cisza
+- **Wyciszenie jednym dotknięciem** na czas od 15 minut do 12 godzin. Kafelek „Cisza” odlicza czas, a dźwięk wraca sam. Włączysz go w **Urządzenie → Dźwięk**.
+- **Wyciszenie z telefonu, sceny albo przycisku:** przypisz kanał SUPLA o nazwie „Cisza”, a wyciszy wszystkie urządzenia z Suplusem, które go używają.
+- **Ostrzeżenia, np. o zalaniu, grają mimo ciszy.** Możesz to wyłączyć.
+
+### Steruj grupą
+- **Przyciski dla całego boksu:** „Otwórz” i „Zamknij” albo „Włącz” i „Wyłącz”, gdy w boksie są same bramy, rolety, światła, zawory albo włączniki i gniazdka. Przytrzymaj tytuł boksu i wybierz „Steruj grupą”.
+- **Pytanie przed wykonaniem** możesz wyłączyć osobno dla każdego boksu. Brama o niepewnym położeniu nie ruszy nawet wtedy, a zawór zamknięty po alarmie otworzysz tylko pojedynczo.
+
+### Reszta
+- **Wykres termostatu** pokazuje także drugą temperaturę, np. podłogi.
+- **Ikona na ekranie głównym telewizora** z Android TV lub Google TV.
+- Numer 0.7.0 ma osobna wersja próbna na Androida 6 i 7, dlatego po 0.6.4 jest 0.8.0.
+
 ## 0.6.4
 - **Furtka i drzwi z dwoma czujnikami:** wskaż czujnik otwarcia i czujnik zamka, także taki, który nie jest przypisany w SUPLA. Panel odróżnia wtedy „Zamknięta na klucz” od „Zamknięta, zamek otwarty”: na kafelku małą kłódką, a także w odpowiedzi głosem i w powiadomieniach. Przytrzymaj kafelek furtki albo drzwi.
 - **Dłuższe wykresy:** oprócz 24 godzin, 7 i 30 dni także 90 dni i rok. Strzałki przechodzą do poprzednich dni, tygodni, miesięcy, kwartałów i lat, a pod wykresem widać sumę zużycia.

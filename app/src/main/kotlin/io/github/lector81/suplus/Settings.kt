@@ -42,7 +42,7 @@ data class Settings(
     val pages: Map<String, List<HomeBox>> = emptyMap(),      // wlasne uklady pozostalych kart; bez wpisu karta uklada sie sama
     val custom: Boolean = false,                             // karty „Własne” zamiast typow albo lokalizacji
     val cards: List<OwnCard>? = null,                        // karty „Własne” w kolejnosci z paska; null = nikt ich jeszcze nie ustawial
-    val moving: Boolean = false,                             // uklad kart sprzed 0.6.5 czeka na przejscie do „Własne”
+    val moving: Boolean = false,                             // uklad kart sprzed 0.8.0 czeka na przejscie do „Własne”
     val sideOrder: List<String> = emptyList(),               // tylko do 0.6.4: kolejnosc i ikony lewego paska
     val sideIcons: Map<String, String> = emptyMap(),
     val rollMany: Boolean = false,                           // do 0.6.4 kazdy boks z roletami mial "Zamknij wszystkie": tam przyciski zostaja

@@ -232,7 +232,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 if (tab != Tab.HOME && tab != Tab.PANEL && items.none { it.tab == tab && it.room == room }) tab = Tab.HOME
                 // nowy ekran otwiera sie, gdy tylko jest na pasku, od razu z wyborem ikony
                 LaunchedEffect(items, side.open) { items.firstOrNull { it.key == side.open }?.let { tab = it.tab; room = it.room; side.open = null; side.icon = it.key } }
-                // uklady sprzed 0.6.5: przejscie do „Własne” dopiero wtedy, gdy serwer podal juz wszystkie kanaly
+                // uklady sprzed 0.8.0: przejscie do „Własne” dopiero wtedy, gdy serwer podal juz wszystkie kanaly
                 LaunchedEffect(ui.settings.moving, ui.link.link, ui.channels.size, ui.scenes.size) {
                     if (!ui.settings.moving || ui.link.link != Link.OK || ui.channels.isEmpty()) return@LaunchedEffect
                     delay(3000)

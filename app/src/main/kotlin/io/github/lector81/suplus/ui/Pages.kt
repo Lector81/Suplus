@@ -51,7 +51,7 @@ internal fun Settings.layout(p: BoxPage): List<HomeBox>? = when {
     p.main -> boxes
     p.rest -> null
     custom -> pages[p.key].orEmpty()
-    moving -> pages[p.key]                                   // uklad sprzed 0.6.5, zanim przejdzie do „Własne”
+    moving -> pages[p.key]                                   // uklad sprzed 0.8.0, zanim przejdzie do „Własne”
     else -> null
 }
 

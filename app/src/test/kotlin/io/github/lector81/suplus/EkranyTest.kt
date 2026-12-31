@@ -1931,7 +1931,7 @@ class EkranyTest {
         assertEquals(BoxItem(ItemKind.SCENE, 1), ui.settings.pages["SHUTTERS"]!!.single().items.last())
     }
 
-    /** Uklad sprzed 0.6.5 przechodzi do „Własne” dopiero wtedy, gdy sa kanaly, i wyglada tak samo. */
+    /** Uklad sprzed 0.8.0 przechodzi do „Własne” dopiero wtedy, gdy sa kanaly, i wyglada tak samo. */
     @Test
     fun przejscieDoWlasnych() {
         val old = mapOf("GATES" to listOf(HomeBox(1, "MOJE", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 1)))))

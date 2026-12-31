@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.6.4):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.8.0):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Na tablet z Androidem 6 lub 7 jest osobna wersja próbna: [Suplus beta 0.7.0](https://github.com/Lector81/Suplus/releases/tag/v0.7.0-beta1).
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
@@ -25,6 +25,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 - **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
 - **Zawory:** także na zwykłym przekaźniku. Widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
 - **Sceny i grupy** z SUPLA Cloud, w zakładkach i na ekranie głównym.
+- **Steruj grupą:** jeden przycisk dla całego boksu z bramami, roletami, światłami, zaworami albo gniazdkami. Dla każdego boksu wybierasz, czy ma pytać przed wykonaniem.
 
 <table>
 <tr><td><img src="docs/ekran-rolety-okna.png" alt="Okna z roletami"></td><td><img src="docs/okno-koloru.png" alt="Kolor światła"></td></tr>
@@ -51,7 +52,7 @@ Przytrzymaj kafelek i wybierz **Wykres**. Zakresy: 24 godziny, 7, 30 i 90 dni or
 - **Zużycie liczników** w słupkach: co godzinę albo co dzień. Także z gniazdka z przypisanym licznikiem.
 - **Energia pobrana i oddana** na jednym wykresie, dla domu z fotowoltaiką.
 - **Fazy L1, L2 i L3** osobno albo razem.
-- **Temperatura i wilgotność** jako linia, także z termometru przypisanego do termostatu.
+- **Temperatura i wilgotność** jako linia, także z termometru przypisanego do termostatu i z jego czujnika podłogi.
 - Dotknij wykresu albo przesuń po nim palcem, żeby odczytać dokładną wartość.
 
 ![Wykresy: energia pobrana i oddana oraz temperatura](grafiki/wykresy.png)
@@ -65,11 +66,13 @@ Przytrzymaj kafelek i wybierz **Wykres**. Zakresy: 24 godziny, 7, 30 i 90 dni or
 - **Dzwonek z historią** do 1000 wpisów, okienko na ekranie, dźwięk do wyboru i czytanie na głos.
 - Od razu włączone są zalanie, zawory i słaba bateria. Bramy, okna, ruch, światła i inne rodzaje włączysz jednym dotknięciem, a dla temperatury i mocy ustawisz próg.
 - **Ostrzeżenie o otwarciu:** okno na ekranie i sygnał co minutę, gdy brama lub okno są za długo otwarte. Z ciszą nocną.
+- **Cisza:** kafelek, który wycisza panel na 15 minut do 12 godzin, a potem sam przywraca dźwięk. Przez kanał SUPLA o nazwie „Cisza” wyciszysz wszystkie tablety naraz, także z telefonu albo sceną.
 
 Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomienia ustawione w SUPLA Cloud na razie do niego nie przychodzą, więc zostaw je też w telefonie.
 
 <table>
 <tr><td><img src="docs/okienko-powiadomienia.png" alt="Nowe powiadomienie"></td><td><img src="docs/panel-historia.png" alt="Historia powiadomień"></td></tr>
+<tr><td><img src="docs/cisza-na-domu.png" alt="Kafelek Cisza na ekranie głównym"></td><td><img src="docs/cisza-ustawienia.png" alt="Ustawienia ciszy"></td></tr>
 </table>
 
 ### Głos
@@ -98,15 +101,17 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 
 ### Dopasowanie
 
+- **Własne ekrany:** z Twoją nazwą, ikoną i dowolnymi kanałami, scenami i grupami. Ten sam kanał może być na kilku ekranach, a te, których nie ma na żadnym, czekają w „Pozostałe”.
 - **Boksy na każdej karcie:** własne nazwy, wielkość, miejsce, kanały, sceny i grupy. Bez zmian karty układają się same.
-- **Ikony kanałów** dobrane do rodzaju kanału albo własne z SUPLA Cloud oraz ikony i kolejność zakładek.
+- **Ikony kanałów** dobrane do rodzaju kanału albo własne z SUPLA Cloud oraz nazwy, ikony i kolejność zakładek.
 - **Kopia wyglądu** do pliku albo na drugie urządzenie: [jak to zrobić](#ten-sam-układ-na-kilku-urządzeniach).
 - Lupka do szukania kanałów, scen i grup.
-- Zakładki według rodzaju urządzeń albo według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia.
+- Zakładki według rodzaju urządzeń, według lokalizacji z SUPLA Cloud, np. Salon i Kuchnia, albo całkiem własne.
 - Ukrywanie wybranych kanałów oraz tych, które są offline.
 
 <table>
 <tr><td><img src="docs/ekran-lokalizacja.png" alt="Zakładki według lokalizacji"></td><td><img src="docs/karta-uklad.png" alt="Układanie boksów na karcie"></td></tr>
+<tr><td><img src="docs/wlasne-ikona.png" alt="Ikona własnego ekranu"></td><td><img src="docs/grupa-rolety.png" alt="Sterowanie całym boksem"></td></tr>
 </table>
 
 ## Instalacja
@@ -130,7 +135,7 @@ Ustawiasz jeden tablet, a potem przenosisz jego wygląd na następne, bez układ
 
 ![Pierwszy tablet pokazuje kod, na drugim go wpisujesz](grafiki/synchronizacja.png)
 
-1. Na obu urządzeniach zaloguj Suplusa do **tego samego konta SUPLA** i podłącz je do **tej samej sieci Wi-Fi**. Oba muszą mieć wersję 0.6.0 lub nowszą.
+1. Na obu urządzeniach zaloguj Suplusa do **tego samego konta SUPLA** i podłącz je do **tej samej sieci Wi-Fi**. Oba muszą mieć wersję 0.6.0 lub nowszą, a dla własnych ekranów 0.8.0.
 2. Na gotowym tablecie dotknij logo i otwórz **Wygląd → Boksy i kafelki → Kopia wyglądu → Wyślij**. Zobaczysz 9-cyfrowy kod.
 3. Na drugim w tym samym miejscu wybierz **Odbierz** i wpisz kod.
 
@@ -138,9 +143,9 @@ Kod działa raz i tylko wtedy, gdy okno z nim jest otwarte. Dla kolejnego tablet
 
 | Przenosi się | Zostaje osobno na każdym urządzeniu |
 |---|---|
-| boksy i karty, kolejność i ukryte kanały | konto, hasła i adres serwera |
-| ikony i kolejność zakładek | miasto do pogody |
-| rodzaj bram, własne ikony, wartości i okresy na kafelkach | dźwięki, ostrzeżenia i powiadomienia |
+| własne ekrany, boksy, kolejność i ukryte kanały | konto, hasła i adres serwera |
+| nazwy, ikony i kolejność zakładek | miasto do pogody |
+| rodzaj bram, własne ikony, wartości i okresy na kafelkach | dźwięki, cisza, ostrzeżenia i powiadomienia |
 | wygląd rolet i wygaszacz | potwierdzenia i ustawienia głosu |
 
 - **To jednorazowa kopia, a nie stałe połączenie.** Późniejsza zmiana na jednym tablecie nie pojawi się sama na drugim, trzeba ją wysłać ponownie.
