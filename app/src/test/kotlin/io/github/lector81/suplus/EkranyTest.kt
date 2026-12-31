@@ -58,6 +58,8 @@ import io.github.lector81.suplus.core.HomeBox
 import io.github.lector81.suplus.core.ItemKind
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.InputMode
@@ -452,6 +454,22 @@ class EkranyTest {
         rule.onNodeWithText("L2").performClick()
         rule.onNodeWithText("Oddana").assertDoesNotExist()
         shot("wykres-faza")
+    }
+
+    /** Gooold: termostat z termometrem podlogi ma dwa wykresy do wyboru. */
+    @Test
+    fun wykresDrugiejTemperatury() {
+        val list = raw.map { if (it.id == 3) it.copy(links = listOf(Assigned(30, 4), Assigned(51, 5))) else it } + SuplaChannel(51, 40, true, value = 27.3.toRawBits(), parentId = 3, caption = "Podłoga w salonie")
+        val v = viewsOf(list, emptySet()).first { it.id == 3 }
+        val zone = ZoneId.systemDefault()
+        val e = chartEdges(Range.DAY, false, state.now.atZone(zone).toEpochSecond(), zone)
+        fun data(f: (Int) -> Double) = ChartData(e, mapOf(Series.TEMP to (0 until e.size - 1).map { f(it) }), at = 1)
+        rule.setContent { Shade({}) { ChartBox(v, v.chart!!, state.copy(charts = mapOf(ChartKey(30, Range.DAY) to data { 21 + it % 20 / 20.0 }, ChartKey(51, Range.DAY) to data { 26 + it % 30 / 10.0 })), actions) {} } }
+        assertEquals(30, viewed!!.id)
+        rule.onNodeWithText("Podłoga").performClick()
+        assertEquals(51, viewed!!.id)
+        rule.onNodeWithText("Od 26,0 °C", substring = true).assertIsDisplayed()
+        shot("wykres-podloga")
     }
 
     @Test
@@ -1677,11 +1695,11 @@ class EkranyTest {
         assertEquals(true, ui.settings.custom)
         rule.onNodeWithText("Pozostałe").performClick()
         shot("karta-pozostale")
-        rule.onNodeWithText("Gaz").performClick()
+        rule.onNodeWithText("Gaz").performTouchInput { longClick() }
         rule.onNodeWithText("Ukryj").performScrollTo().performClick()
         assertEquals(true, 39 in ui.settings.hidden)
         rule.onNodeWithText("Gotowe").performClick()
-        rule.onNodeWithText("Ciepło").performClick()
+        rule.onNodeWithText("Ciepło").performTouchInput { longClick() }
         rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performScrollTo().performClick()
         assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
@@ -1696,7 +1714,7 @@ class EkranyTest {
         rule.onNodeWithText("Dodaj ekran").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Wieczór")
         shot("wlasne-nazwa")
-        rule.onNodeWithText("Zapisz").performClick()
+        rule.onAllNodesWithText("Zapisz").onLast().performClick()
         rule.waitForIdle()
         val card = ui.settings.cards!!.last()
         assertEquals("Wieczór" to "w1", card.name to card.key)
@@ -1797,7 +1815,7 @@ class EkranyTest {
         rule.waitForIdle()
         rule.onNodeWithText("Brak: wycisza tylko to urządzenie").performScrollTo().performClick()
         rule.onAllNodesWithText("Gniazdko TV").assertCountEquals(0)
-        rule.onNodeWithText("cisza ").performScrollTo().performClick()
+        rule.onNodeWithText("cisza ").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(60, ui.settings.quietChannel)
         shot("cisza-ustawienia")
     }
