@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 0.6.5
+- Poprawka dla pilota na telewizorze: **suwaki zapisują ustawioną wartość**. Dotyczy jasności, barwy i koloru światła, rolet pokazanych jako pasek oraz suwaków w ustawieniach.
+- Podczas ustawiania pod suwakiem widać podpowiedź: OK zapisuje, Wstecz anuluje.
+
 ## 0.6.4
 - **Furtka i drzwi z dwoma czujnikami:** wskaż czujnik otwarcia i czujnik zamka, także taki, który nie jest przypisany w SUPLA. Panel odróżnia wtedy „Zamknięta na klucz” od „Zamknięta, zamek otwarty”: na kafelku małą kłódką, a także w odpowiedzi głosem i w powiadomieniach. Przytrzymaj kafelek furtki albo drzwi.
 - **Dłuższe wykresy:** oprócz 24 godzin, 7 i 30 dni także 90 dni i rok. Strzałki przechodzą do poprzednich dni, tygodni, miesięcy, kwartałów i lat, a pod wykresem widać sumę zużycia.

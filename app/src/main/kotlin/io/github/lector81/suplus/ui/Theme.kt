@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -137,6 +138,7 @@ fun Chip(text: String, color: Color) {
 @Composable
 fun Bar(value: Int?, modifier: Modifier, label: String, enabled: Boolean = true, onMove: (Int?) -> Unit = {}, track: Brush? = null, onSet: (Int) -> Unit) {
     var drag by remember { mutableStateOf<Int?>(null) }
+    var remote by remember { mutableStateOf(false) }         // wartosc zmienia pilot
     val set by rememberUpdatedState(onSet)
     val move by rememberUpdatedState(onMove)
     val touch = if (!enabled) Modifier else Modifier
@@ -150,7 +152,7 @@ fun Bar(value: Int?, modifier: Modifier, label: String, enabled: Boolean = true,
             ) { ch, _ -> ch.consume(); last = (ch.position.x * 100 / size.width).toInt().coerceIn(0, 100); drag = last; move(last) }
         }
     val v = drag ?: value ?: 0
-    val keys = Modifier.adjustable(RoundedCornerShape(12.dp), enabled, false, { value ?: 0 }, onMove, onSet)
+    val keys = Modifier.adjustable(RoundedCornerShape(12.dp), enabled, false, { value ?: 0 }, { remote = it != null; onMove(it) }, onSet)
     Box(modifier.height(44.dp).then(keys).semantics { contentDescription = "$label, $v%" }.then(touch), contentAlignment = Alignment.CenterStart) {
         if (track != null) {
             // pasek barwy: kolorowe tlo i kolko w miejscu wartosci
@@ -158,6 +160,10 @@ fun Bar(value: Int?, modifier: Modifier, label: String, enabled: Boolean = true,
             Box(Modifier.fillMaxWidth(), contentAlignment = BiasAlignment(v / 50f - 1, 0f)) { Box(Modifier.size(26.dp).background(C.Fg, CircleShape)) }
         } else Box(Modifier.fillMaxWidth().height(8.dp).background(C.Btn, CircleShape))
         if (track == null && v > 0) Box(Modifier.fillMaxWidth(v / 100f).height(8.dp).background(C.Blue, CircleShape))
+        // bez drugiego OK zmiana przepada, wiec podpowiadamy, co nacisnac
+        if (remote) BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Txt(if (maxWidth >= 200.dp) "OK zapisuje, Wstecz anuluje" else "OK zapisuje", T.s16.copy(fontSize = 12.sp, lineHeight = 14.sp), C.Green, lines = 1)
+        }
     }
 }
 
