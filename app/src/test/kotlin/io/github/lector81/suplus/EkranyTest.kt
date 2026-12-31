@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import io.github.lector81.suplus.ui.copied
 import io.github.lector81.suplus.ui.ChartBox
 import io.github.lector81.suplus.ui.Shade
 import io.github.lector81.suplus.ui.WeatherIcon
@@ -300,7 +301,8 @@ class EkranyTest {
 
     @Test
     fun liczniki() {
-        show(tab = Tab.SENSORS)
+        show(tab = Tab.METERS)
+        shot("ekran-liczniki")
         for (t in listOf("37 W", "1922 W", "243 V · 0,29 A", "230 V · 6,20 A · 1420 W", "42,00 kWh")) rule.onNodeWithText(t).assertExists()
     }
 
@@ -506,7 +508,7 @@ class EkranyTest {
 
     @Test
     fun licznikiZOkresem() {
-        live(state.copy(settings = state.settings.copy(periods = mapOf(39 to Period.MONTH, 36 to Period.DAY)), usage = used), Tab.SENSORS)
+        live(state.copy(settings = state.settings.copy(periods = mapOf(39 to Period.MONTH, 36 to Period.DAY)), usage = used), Tab.METERS)
         rule.onNodeWithText("40,118 m³").assertExists()
         rule.onNodeWithText("ostatnie 30 dni").assertExists()
         rule.onNodeWithText("Gaz").performScrollTo()
@@ -670,7 +672,7 @@ class EkranyTest {
     /** Zadzialal czujnik zalania i ruchu, okno jest otwarte. */
     private val alarms = viewsOf(raw.map { if (it.id == 10 || it.id == 11) it.copy(value = 1) else it }, emptySet(), mapOf(22 to Reading(8.5.toRawBits(), at)))
     @Test fun czujnikiKafelki() { show(state.copy(channels = alarms), Tab.SENSORS); shot("ekran-czujniki-kafelki") }
-    @Test fun licznikImpulsowy() { show(state.copy(channels = views + viewsOf(listOf(SuplaChannel(70, 315, true, value = 3_881_441, caption = "Sublicznik energii elektrycznej")), emptySet())), Tab.SENSORS); rule.onNodeWithText("3881,441 kWh").performScrollTo(); shot("ekran-licznik-impulsowy") }
+    @Test fun licznikImpulsowy() { show(state.copy(channels = views + viewsOf(listOf(SuplaChannel(70, 315, true, value = 3_881_441, caption = "Sublicznik energii elektrycznej")), emptySet())), Tab.METERS); rule.onNodeWithText("3881,441 kWh").performScrollTo(); shot("ekran-licznik-impulsowy") }
     @Test fun wszystkoOffline() { show(state.copy(channels = viewsOf(raw.map { it.copy(online = false) }, emptySet()))); shot("ekran-wszystko-offline") }
     @Test fun czujnikiGlowny() { show(state.copy(channels = alarms)); shot("ekran-czujniki-glowny") }
 
@@ -869,7 +871,7 @@ class EkranyTest {
         show(tab = Tab.SENSORS)
         shot("ekran-czujniki")
         rule.onNodeWithText("12,64 V").assertIsDisplayed()
-        rule.onNodeWithText("123,456 m³").assertIsDisplayed()
+        rule.onNodeWithText("123,456 m³").assertDoesNotExist()                    // liczniki maja swoja karte
         rule.onNodeWithContentDescription("bateria 85%").assertIsDisplayed()
         rule.onNodeWithContentDescription("słaba bateria").assertIsDisplayed()
     }
@@ -1363,10 +1365,10 @@ class EkranyTest {
 
     // ---- 0.5.4 ----
     @Test
-    fun licznikiWZakladceCzujniki() {
-        show(state.copy(channels = viewsOf(raw.map { if (it.id == 40) it.copy(online = false, value = 0) else it }, emptySet(), mapOf(40 to Reading(14_820, at)))), Tab.SENSORS)
+    fun licznikiZOstatnimOdczytem() {
+        show(state.copy(channels = viewsOf(raw.map { if (it.id == 40) it.copy(online = false, value = 0) else it }, emptySet(), mapOf(40 to Reading(14_820, at)))), Tab.METERS)
         rule.onNodeWithText("14,820").assertIsDisplayed()                         // licznik milczy: ostatni odczyt
-        rule.onNodeWithText("WODA, GAZ I CIEPŁO").assertIsDisplayed()
+        rule.onNodeWithText("LICZNIKI").assertIsDisplayed()
         rule.onNodeWithText("123,456 m³").assertIsDisplayed()
         rule.onNodeWithText("Pobrana 9876,54 kWh").assertExists()
         rule.onNodeWithText("Oddana 1234,56 kWh").assertExists()
@@ -1668,20 +1670,20 @@ class EkranyTest {
     }
 
     // ---- boksy na pozostalych kartach ----
-    private val sensors get() = ui.settings.pages["SENSORS"]!!
+    private val meters get() = ui.settings.pages["METERS"]!!
 
     @Test
     fun boksyNaKarcie() {
-        open(state, Tab.SENSORS)
-        rule.onNodeWithText("WODA, GAZ I CIEPŁO").performTouchInput { longClick() }
+        open(state, Tab.METERS)
+        rule.onNodeWithText("LICZNIKI").performTouchInput { longClick() }
         shot("karta-menu")
         rule.onNodeWithText("Zmień wielkość i miejsce").performClick()
-        rule.onNodeWithText("Układ: Czujniki").assertIsDisplayed()
+        rule.onNodeWithText("Układ: Liczniki").assertIsDisplayed()
         shot("karta-uklad")
         assertEquals(emptyMap<String, List<HomeBox>>(), ui.settings.pages)                          // samo otwarcie niczego nie zapisuje
         rule.onNodeWithContentDescription("węższy").performClick()
         rule.onNodeWithContentDescription("węższy").performClick()
-        assertEquals(2, sensors.named("WODA, GAZ I CIEPŁO").w)
+        assertEquals(2, meters.named("LICZNIKI").w)
         assertEquals(null, ui.settings.boxes)                                                       // Dom zostaje bez zmian
         rule.onNodeWithText("Gotowe").performClick()
         shot("karta-boksy")
@@ -1692,9 +1694,9 @@ class EkranyTest {
     /** Kanaly bez miejsca trafiaja na karte Pozostale, a nie na pasek pod boksami. */
     @Test
     fun pozostale() {
-        open(state, Tab.SENSORS)
+        open(state, Tab.METERS)
         rule.onNodeWithText("Pozostałe").assertDoesNotExist()
-        rule.onNodeWithText("WODA, GAZ I CIEPŁO").performTouchInput { longClick() }
+        rule.onNodeWithText("LICZNIKI").performTouchInput { longClick() }
         rule.onNodeWithText("Usuń boks").performClick()
         rule.onNodeWithText("Usuń").performClick()
         assertEquals(true, ui.settings.custom)
@@ -1706,9 +1708,9 @@ class EkranyTest {
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithText("Ciepło").performTouchInput { longClick() }
         rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Czujniki: LICZNIKI ENERGII"))
-        rule.onNodeWithContentDescription("Czujniki: LICZNIKI ENERGII").performClick()
-        assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in sensors.named("LICZNIKI ENERGII").items)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Czujniki: CZUJNIKI"))
+        rule.onNodeWithContentDescription("Czujniki: CZUJNIKI").performClick()
+        assertEquals(true, BoxItem(ItemKind.CHANNEL, 40) in ui.settings.pages["SENSORS"]!!.named("CZUJNIKI").items)
         rule.onNodeWithText("Ciepło").assertDoesNotExist()
         rule.onNodeWithText("Woda").assertIsDisplayed()
         assertEquals(emptyList<String>(), sent)
@@ -1902,14 +1904,14 @@ class EkranyTest {
 
     @Test
     fun przenoszenie() {
-        open(state, Tab.SENSORS)
+        open(state, Tab.METERS)
         rule.onNodeWithText("Gaz").performScrollTo().performClick()
         rule.onNodeWithText("Przenieś do boksu...").performScrollTo().performClick()
         shot("przenies")
         rule.onNodeWithContentDescription("Dom: nowy boks").performScrollTo().performClick()
         val item = BoxItem(ItemKind.CHANNEL, 39)
         assertEquals(true, ui.settings.boxes!!.last().items == listOf(item))
-        assertEquals(false, Boxes.has(sensors, item))
+        assertEquals(false, Boxes.has(meters, item))
         rule.onNodeWithText("Pozostałe").assertDoesNotExist()                                       // widac go na Domu
     }
 
@@ -1947,6 +1949,15 @@ class EkranyTest {
         rule.onNodeWithText("MOJE").assertIsDisplayed()
         val text = JSONObject(Appearance.write(Settings(pages = old), "0.6.4")).apply { remove("wlasne") }.toString()
         assertEquals(true, Appearance.read(text, Settings()).moving)
+    }
+
+    /** Kto ulozyl karte Czujniki przed 0.8.0, ma na niej takze liczniki: druga karta by je powtorzyla. */
+    @Test
+    fun staraKartaCzujnikow() {
+        fun after(s: Settings) = s.copied(state.copy(settings = s)).cards!!.map { it.key }
+        val s = state.settings.copy(moving = true, sideOrder = listOf("SENSORS", "GATES"))
+        assertEquals(listOf("SENSORS", "METERS", "GATES"), after(s).take(3))
+        assertEquals(false, "METERS" in after(s.copy(pages = mapOf("SENSORS" to listOf(HomeBox(1, "A", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 24))))))))
     }
 
     @Test

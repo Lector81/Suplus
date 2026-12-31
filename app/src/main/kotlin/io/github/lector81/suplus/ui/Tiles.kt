@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
 private const val GAP = 16
-internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
+internal val SMALL = setOf(Section.SENSOR, Section.COUNTER, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
 class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val weather: Weather? = null, val hold: (Int, Int) -> Unit = { _, _ -> }, val menu: ((LayoutCoordinates?, Int) -> Unit)? = null, val details: (Int) -> Unit = {})
@@ -87,7 +87,7 @@ class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Askin
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
 fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
-    val groups = list.groupBy { sectionOf(it, home) }
+    val groups = list.groupBy { sectionOf(it, home, split = !env.main) }
     fun n(s: Section) = groups[s]?.size ?: 0
     val wide = width >= 900
     val small = Section.entries.count { it in SMALL && n(it) > 0 }       // zwarte listy: czujniki, swiatla, wlaczniki, zawory
@@ -174,9 +174,8 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
             Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
-            Section.MEDIA -> MediaTile(v, env.now, env.details)
             Section.TEMP -> TempTile(v, env.now, env.details)
-            Section.SENSOR -> SensorRow(v, cell >= 300, env.now, env.details)
+            Section.SENSOR, Section.COUNTER -> SensorRow(v, cell >= 300, env.now, env.details)
         }
 }
 

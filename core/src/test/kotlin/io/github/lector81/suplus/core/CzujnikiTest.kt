@@ -144,7 +144,7 @@ class CzujnikiTest {
         assertEquals(listOf("412 W", "0,00 kWh"), counterTexts(views.getValue(1).copy(measures = own!!)))
         assertNull(readMeasures("COUNTER.POWER"))
         assertEquals(listOf(Measure.AMPS, Measure.COUNTER, Measure.POWER, Measure.VOLTS), reorder(Measure.entries, listOf(Measure.AMPS, Measure.COUNTER)))
-        assertEquals(listOf(2), channelsFor(Tab.SENSORS, views.values.toList(), emptyList(), emptySet()).map { it.id })
+        assertEquals(listOf(2), channelsFor(Tab.METERS, views.values.toList(), emptyList(), emptySet()).map { it.id })
         assertNull(viewsOf(list.map { if (it.id == 2) it.copy(online = false) else it }, emptySet()).first { it.id == 1 }.meter)
         channel(1, 130, 1, 0)                                                                // nowa paczka kanalow nie gubi powiazania
         assertEquals(2, s.channels.first { it.id == 1 }.meterId)
@@ -254,14 +254,14 @@ class CzujnikiTest {
         channel(7, 530, 1, (-0.001).toRawBits())
         config(530, 1, "", "szt.")
         assertEquals("0,0 szt.", one.state)
-        assertEquals(Tab.SENSORS, tabOf(one))
+        assertEquals(Tab.METERS, tabOf(one))
     }
 
     @Test
     fun licznikWody() {
         channel(7, 330, 1, 123_456)
         assertEquals("123,456 m³", one.state)
-        assertEquals(Section.MEDIA to Section.SENSOR, sectionOf(one, false) to sectionOf(one, true))
+        assertEquals(listOf(Section.METER, Section.SENSOR, Section.COUNTER), listOf(sectionOf(one, false), sectionOf(one, true), sectionOf(one, true, split = true)))
         channel(7, 315, 1, 5_000)
         assertEquals("5,000 kWh", one.state)
         get(P.EXTENDED_VALUE_PACK, data(12 + 9 + 40 + 9 + 3) {

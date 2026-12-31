@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 /** Zakladki i sekcje ekranu, tak jak w ui.cpp z SupLans. */
 enum class Tab(val title: String) {
-    HOME("Dom"), GATES("Bramy"), SHUTTERS("Rolety"), CLIMATE("Klimat"), LIGHTS("Światło"), POWER("Włączniki"), SENSORS("Czujniki"), OTHER("Inne"), SCENES("Sceny"), GROUPS("Grupy"), PANEL("Panel"),
+    HOME("Dom"), GATES("Bramy"), SHUTTERS("Rolety"), CLIMATE("Klimat"), LIGHTS("Światło"), POWER("Włączniki"), SENSORS("Czujniki"), METERS("Liczniki"), OTHER("Inne"), SCENES("Sceny"), GROUPS("Grupy"), PANEL("Panel"),
     /** Lokalizacja z SUPLA Cloud, gdy kanaly sa grupowane wedlug lokalizacji. */
     ROOM(""),
     /** Ekran dodany przez uzytkownika. */
@@ -14,14 +14,15 @@ enum class Tab(val title: String) {
 }
 
 enum class Section(val title: String) {
-    GATE("BRAMY"), HVAC("TERMOSTATY"), SHUTTER("ROLETY"), SENSOR("CZUJNIKI"), SWITCH("ŚWIATŁO"), POWER("WŁĄCZNIKI"), VALVE("ZAWORY"), TEMP("TEMPERATURA"), MEDIA("WODA, GAZ I CIEPŁO"), METER("LICZNIKI ENERGII")
+    /** COUNTER: liczniki jako male wiersze, tam gdzie stoja razem z innymi rodzajami; METER: duze kafelki na karcie Liczniki. */
+    GATE("BRAMY"), HVAC("TERMOSTATY"), SHUTTER("ROLETY"), SENSOR("CZUJNIKI"), COUNTER("LICZNIKI"), SWITCH("ŚWIATŁO"), POWER("WŁĄCZNIKI"), VALVE("ZAWORY"), TEMP("TEMPERATURA"), METER("LICZNIKI")
 }
 
 /** Gniazdka i inne wlaczniki zasilania, pompy, zrodla ciepla. O podziale decyduje funkcja kanalu z SUPLA Cloud, a nie jego ikona. */
 fun isPower(func: Int): Boolean = func == 130 || func == 960 || func == 970
 
-/** Liczniki gazu, wody i ciepla. */
-fun isMedia(func: Int): Boolean = func == 320 || func == 330 || func == 340
+/** Kazdy licznik: pradu, wody, gazu, ciepla, impulsow, czasu i ogolnego przeznaczenia. */
+fun isMeter(v: ChannelView): Boolean = v.kind == Kind.READONLY && !v.sensorOnly && (v.func == 310 || v.func == 530 || isCounter(v.func) || v.meter != null)
 
 fun tabOf(v: ChannelView): Tab = when (v.kind) {
     Kind.GATE, Kind.LOCK -> Tab.GATES
@@ -29,16 +30,17 @@ fun tabOf(v: ChannelView): Tab = when (v.kind) {
     Kind.HVAC -> Tab.CLIMATE
     Kind.SWITCH -> if (isPower(v.func)) Tab.POWER else Tab.LIGHTS
     Kind.VALVE -> Tab.OTHER
-    Kind.READONLY -> if (isMeasure(v.func)) Tab.CLIMATE else Tab.SENSORS
+    Kind.READONLY -> if (isMeasure(v.func)) Tab.CLIMATE else if (isMeter(v)) Tab.METERS else Tab.SENSORS
 }
 
-fun sectionOf(v: ChannelView, home: Boolean): Section = when (v.kind) {
+/** home = czujniki i liczniki jako male wiersze; split = wtedy liczniki maja osobny boks (wszedzie poza Domem). */
+fun sectionOf(v: ChannelView, home: Boolean, split: Boolean = false): Section = when (v.kind) {
     Kind.GATE, Kind.LOCK -> Section.GATE
     Kind.HVAC -> Section.HVAC
     Kind.SHUTTER -> Section.SHUTTER
     Kind.SWITCH -> if (isPower(v.func)) Section.POWER else Section.SWITCH
     Kind.VALVE -> Section.VALVE
-    Kind.READONLY -> if (home || v.sensorOnly) Section.SENSOR else if (isMeasure(v.func)) Section.TEMP else if (isMedia(v.func)) Section.MEDIA else if (v.func == 310 || v.func == 315 || v.meter != null) Section.METER else Section.SENSOR
+    Kind.READONLY -> if (home) (if (split && isMeter(v)) Section.COUNTER else Section.SENSOR) else if (isMeter(v)) Section.METER else if (isMeasure(v.func) && !v.sensorOnly) Section.TEMP else Section.SENSOR
 }
 
 /** Kanaly zakladki. Dom pokazuje ulubione, a bez wyboru wszystko do sterowania i kilka czujnikow. */
@@ -71,7 +73,7 @@ fun matches(query: String, vararg texts: String): Boolean {
 
 /** Grupa, w ktorej kanal stoi na ekranie: lokalizacja (0 = zakladki wedlug rodzaju) i sekcja. */
 fun groupOf(v: ChannelView, byLocation: Boolean): Pair<Int, Section> =
-    if (byLocation) (v.room?.id ?: 0) to sectionOf(v, true) else 0 to sectionOf(v, false)
+    if (byLocation) (v.room?.id ?: 0) to sectionOf(v, true, split = true) else 0 to sectionOf(v, false)
 
 /** Nowa kolejnosc po zamianie kanalu z sasiadem z tej samej grupy: by = -1 wyzej, 1 nizej. */
 fun moved(all: List<ChannelView>, order: List<Int>, id: Int, by: Int, byLocation: Boolean): List<Int> {

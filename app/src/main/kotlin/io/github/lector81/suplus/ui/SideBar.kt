@@ -68,7 +68,7 @@ import kotlin.math.roundToInt
 
 private val ICONS = mapOf(
     Tab.HOME to { Icons.Home }, Tab.GATES to { Icons.Garage }, Tab.SHUTTERS to { Icons.Blind }, Tab.CLIMATE to { Icons.Thermo },
-    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers }, Tab.REST to { Icons.Question },
+    Tab.LIGHTS to { Icons.Bulb }, Tab.POWER to { Icons.Plug }, Tab.SENSORS to { Icons.Eye }, Tab.METERS to { Icons.Gauge }, Tab.OTHER to { Icons.Sliders }, Tab.SCENES to { Icons.Play }, Tab.GROUPS to { Icons.Layers }, Tab.REST to { Icons.Question },
 )
 
 /** Pozycja lewego paska: zakladka, pomieszczenie albo ekran uzytkownika. */

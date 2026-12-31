@@ -35,14 +35,14 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 ### Odczyty
 
 - **Czujniki** otwarcia, ruchu i zalania na własnych kafelkach. Zadziałanie widać po kolorowej ramce, a brak łączności po pomarańczowym wykrzykniku.
-- **Liczniki energii:** moc, napięcie i prąd, każda faza osobno, energia pobrana i oddana.
+- **Liczniki** na osobnej karcie. Energia: moc, napięcie i prąd, każda faza osobno, energia pobrana i oddana.
 - **Woda, gaz i ciepło** oraz kanały ogólnego przeznaczenia z jednostką z SUPLA Cloud.
 - **Temperatura i wilgotność.** Gdy czujnik milczy, widać ostatni odczyt z godziną.
 - **Bateria** czujników, które podają SUPLI jej poziom.
 - **Miasto i pogoda** na górze ekranu, z temperaturą z internetu albo z własnego termometru w SUPLA.
 
 <table>
-<tr><td><img src="docs/ekran-czujniki-kafelki.png" alt="Czujniki i liczniki"></td><td><img src="docs/okno-licznika.png" alt="Gniazdko z licznikiem"></td></tr>
+<tr><td><img src="docs/ekran-czujniki-kafelki.png" alt="Czujniki"></td><td><img src="docs/okno-licznika.png" alt="Gniazdko z licznikiem"></td></tr>
 </table>
 
 ### Wykresy

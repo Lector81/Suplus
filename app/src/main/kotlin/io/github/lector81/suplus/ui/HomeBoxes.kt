@@ -158,7 +158,7 @@ internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
         if (groups.isNotEmpty()) needs += Boxes.Need(101, "GRUPY", 1f, tall(groups.size, 3, 138, 12), groups.map { BoxItem(ItemKind.GROUP, it) })
     }
     // ukryte recznie wypadaja, a chwilowo offline zostaja: boks ma miec stale miejsce
-    val by = ownChannels(ui, page, s.hidden).groupBy { sectionOf(it, page.compact) }
+    val by = ownChannels(ui, page, s.hidden).groupBy { sectionOf(it, page.compact, split = !page.main) }
     fun n(x: Section) = by[x]?.size ?: 0
     val small = Section.entries.count { it in SMALL && n(it) > 0 }
     for (x in Section.entries) by[x]?.let { list ->
@@ -185,7 +185,7 @@ private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.sec
     Section.HVAC -> 136 + if (v.parts.any { it.role != PartRole.MAIN }) 44 else 0
     Section.SHUTTER -> if (look.window) 276 else if (inner / look.columns < 420) 92 else 60
     Section.METER -> v.meter?.takeIf { it.power != null }?.let { m -> 108 + 30 * (m.phases.size.coerceAtLeast(1) + if ((m.given ?: 0.0) > 0) 2 else 1) } ?: 137
-    Section.MEDIA, Section.TEMP -> 137
+    Section.TEMP -> 137
     else -> if (look.big) 104 else 50
 }
 

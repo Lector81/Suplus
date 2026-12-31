@@ -35,8 +35,11 @@ private fun pageOf(c: OwnCard): BoxPage? = if (c.tab == Tab.SCENES || c.tab == T
 internal fun pagesOf(ui: UiState): List<BoxPage> = listOf(HOME_PAGE) + when {
     ui.settings.custom -> ui.settings.cards.orEmpty().mapNotNull(::pageOf)
     ui.settings.byLocation -> roomsOf(ui.channels, ui.settings.hidden).map { BoxPage("r${it.id}", it.name, Tab.ROOM, it.id) }
-    else -> visibleTabs(ui.channels, ui.settings.hidden).filter { it != Tab.HOME && it != Tab.PANEL }.sorted().map { BoxPage(it.name, it.title, it) }
+    else -> visibleTabs(ui.channels, ui.settings.hidden).filter { it != Tab.HOME && it != Tab.PANEL && !(it == Tab.METERS && ui.settings.oldSensors) }.sorted().map { BoxPage(it.name, it.title, it) }
 }
+
+/** Uklad sprzed 0.8.0 z ustawiona karta Czujniki: liczniki stoja na niej, wiec nie dostaja drugiej karty. */
+private val Settings.oldSensors get() = moving && Tab.SENSORS.name in pages
 
 /** null = karta bez boksow: ustawienia, sceny i grupy. */
 internal fun pageOf(ui: UiState, tab: Tab, room: Int): BoxPage? = when (tab) {
@@ -60,8 +63,10 @@ internal fun Settings.copied(ui: UiState): Settings {
     val now = ui.copy(settings = copy(custom = false))
     val list = pagesOf(now).filter { !it.main }.map { OwnCard(it.key, Cards.clip(it.title), sideIcons[it.key].orEmpty()) to boxesOf(now, it) }
     val lists = listOfNotNull(Tab.SCENES.takeIf { ui.scenes.isNotEmpty() }, Tab.GROUPS.takeIf { ui.groups.isNotEmpty() }).map { OwnCard(it.name, it.title, sideIcons[it.name].orEmpty()) }
+    // kolejnosc zapisana przed 0.8.0 nie zna Licznikow: ich miejsce jest zaraz za Czujnikami
+    val order = if (Tab.METERS.name in sideOrder) sideOrder else sideOrder.flatMap { if (it == Tab.SENSORS.name) listOf(it, Tab.METERS.name) else listOf(it) }
     return copy(
-        custom = true, moving = false, cards = sideOrdered(list.map { it.first } + lists, sideOrder) { it.key },
+        custom = true, moving = false, cards = sideOrdered(list.map { it.first } + lists, order) { it.key },
         pages = list.associate { it.first.key to it.second }, sideOrder = emptyList(), sideIcons = emptyMap(),
     )
 }
