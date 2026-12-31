@@ -253,9 +253,9 @@ private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onS
             s.byLocation -> "Zakładki to lokalizacje z SUPLA Cloud. Tam zmienisz ich nazwy i przypisanie kanałów."
             else -> "Zakładki to rodzaje urządzeń: Bramy, Rolety, Klimat, Światło..."
         }) {
-            fun Settings.typed(rooms: Boolean) = copy(custom = false, byLocation = rooms)
-            Pick("Według typu", !s.custom && !s.byLocation) { actions.change { it.typed(false) } }
-            Pick("Według lokalizacji", !s.custom && s.byLocation) { actions.change { it.typed(true) } }
+            fun typed(rooms: Boolean) = actions.change { it.copy(custom = false, byLocation = rooms) }
+            Pick("Według typu", !s.custom && !s.byLocation) { typed(false) }
+            Pick("Według lokalizacji", !s.custom && s.byLocation) { typed(true) }
             Pick("Własne", s.custom) {
                 if (ui.channels.isEmpty() && s.cards == null) actions.say("Poczekaj na połączenie z SUPLA.")
                 else actions.change { if (it.cards != null) it.copy(custom = true) else it.own(ui) }
