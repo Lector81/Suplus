@@ -43,6 +43,31 @@ fun sectionOf(v: ChannelView, home: Boolean, split: Boolean = false): Section = 
     Kind.READONLY -> if (home) (if (split && isMeter(v)) Section.COUNTER else Section.SENSOR) else if (isMeter(v)) Section.METER else if (isMeasure(v.func) && !v.sensorOnly) Section.TEMP else Section.SENSOR
 }
 
+/** Rodzaje rolet: na karcie Rolety kazdy ma swoj boks. */
+enum class Blind(val title: String) { ROLLER("ROLETY"), VENETIAN("ŻALUZJE"), AWNING("MARKIZY"), CURTAIN("ZASŁONY"), SCREEN("EKRANY"), ROOF("OKNA DACHOWE"), GARAGE("BRAMY ROLOWANE") }
+
+fun blindOf(func: Int): Blind = when (func) {
+    900, 940 -> Blind.VENETIAN
+    910 -> Blind.AWNING
+    930 -> Blind.CURTAIN
+    920 -> Blind.SCREEN
+    115 -> Blind.ROOF
+    950 -> Blind.GARAGE
+    else -> Blind.ROLLER
+}
+
+/** Boks na karcie, ktora uklada sie sama. */
+data class AutoBox(val section: Section, val blind: Blind = Blind.ROLLER) : Comparable<AutoBox> {
+    val title get() = if (section == Section.SHUTTER) blind.title else section.title
+    val id get() = if (blind == Blind.ROLLER) section.ordinal + 1 else 200 + blind.ordinal
+    override fun compareTo(other: AutoBox) = compareValuesBy(this, other, { it.section }, { it.blind })
+}
+
+fun autoBox(v: ChannelView, home: Boolean, split: Boolean): AutoBox = sectionOf(v, home, split).let { AutoBox(it, if (it == Section.SHUTTER && !home) blindOf(v.func) else Blind.ROLLER) }
+
+/** Szerokosc boksu z roletami obok innych rodzajow rolet: male boksy stoja parami. */
+fun blindShare(kinds: Int, count: Int): Float = if (kinds > 1 && count <= 4) 0.5f else 1f
+
 /** Kanaly zakladki. Dom pokazuje ulubione, a bez wyboru wszystko do sterowania i kilka czujnikow. */
 fun channelsFor(tab: Tab, all: List<ChannelView>, favourites: List<Int>, hidden: Set<Int>): List<ChannelView> {
     if (tab == Tab.HOME && favourites.isNotEmpty()) {
@@ -71,9 +96,8 @@ fun matches(query: String, vararg texts: String): Boolean {
     return plain(query).split(' ').all { it in all }
 }
 
-/** Grupa, w ktorej kanal stoi na ekranie: lokalizacja (0 = zakladki wedlug rodzaju) i sekcja. */
-fun groupOf(v: ChannelView, byLocation: Boolean): Pair<Int, Section> =
-    if (byLocation) (v.room?.id ?: 0) to sectionOf(v, true, split = true) else 0 to sectionOf(v, false)
+/** Grupa, w ktorej kanal stoi na ekranie: lokalizacja (0 = zakladki wedlug rodzaju) i boks. */
+fun groupOf(v: ChannelView, byLocation: Boolean): Pair<Int, AutoBox> = (if (byLocation) v.room?.id ?: 0 else 0) to autoBox(v, byLocation, split = true)
 
 /** Nowa kolejnosc po zamianie kanalu z sasiadem z tej samej grupy: by = -1 wyzej, 1 nizej. */
 fun moved(all: List<ChannelView>, order: List<Int>, id: Int, by: Int, byLocation: Boolean): List<Int> {

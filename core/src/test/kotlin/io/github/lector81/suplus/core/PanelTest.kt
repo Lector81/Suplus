@@ -79,6 +79,8 @@ class PanelTest {
     fun gniazdkaOsobnoOdSwiatel() {
         val tabs = mapOf(130 to Tab.POWER, 960 to Tab.POWER, 970 to Tab.POWER, 140 to Tab.LIGHTS, 300 to Tab.LIGHTS, 180 to Tab.LIGHTS, 200 to Tab.LIGHTS, 500 to Tab.OTHER)
         for ((func, tab) in tabs) assertEquals(tab, tabOf(ch(1, func)), "funkcja $func")
+        assertEquals(listOf("ROLETY", "ŻALUZJE", "ŻALUZJE", "MARKIZY", "OKNA DACHOWE"), listOf(110, 900, 940, 910, 115).map { autoBox(ch(1, it), false, true).title })
+        assertEquals("ROLETY", autoBox(ch(1, 910), true, true).title)                          // na Domu i na karcie lokalizacji razem
         assertEquals(Section.POWER, sectionOf(ch(1, 130), true))
         assertEquals(Section.SWITCH, sectionOf(ch(1, 140), true))
         assertEquals(Section.VALVE, sectionOf(ch(1, 510), true))

@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.lector81.suplus.Settings
+import io.github.lector81.suplus.core.autoBox
+import io.github.lector81.suplus.core.blindShare
 import io.github.lector81.suplus.core.BoxItem
 import io.github.lector81.suplus.core.Boxes
 import io.github.lector81.suplus.core.ChannelView
@@ -158,13 +160,14 @@ internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
         if (groups.isNotEmpty()) needs += Boxes.Need(101, "GRUPY", 1f, tall(groups.size, 3, 138, 12), groups.map { BoxItem(ItemKind.GROUP, it) })
     }
     // ukryte recznie wypadaja, a chwilowo offline zostaja: boks ma miec stale miejsce
-    val by = ownChannels(ui, page, s.hidden).groupBy { sectionOf(it, page.compact, split = !page.main) }
-    fun n(x: Section) = by[x]?.size ?: 0
+    val by = ownChannels(ui, page, s.hidden).groupBy { autoBox(it, page.compact, split = !page.main) }.toSortedMap()
+    fun n(x: Section) = by.entries.sumOf { (k, l) -> if (k.section == x) l.size else 0 }
     val small = Section.entries.count { it in SMALL && n(it) > 0 }
-    for (x in Section.entries) by[x]?.let { list ->
-        if (list.all { it.id in ui.hidden }) return@let
+    for ((k, list) in by) {
+        if (list.all { it.id in ui.hidden }) continue
+        val x = k.section
         val share = when {
-            !page.compact -> 1f
+            !page.compact -> if (x == Section.SHUTTER) blindShare(by.size, list.size) else 1f
             x == Section.GATE || x == Section.HVAC -> if (n(Section.GATE) in 1..2 && n(Section.HVAC) in 1..2) 0.5f else 1f
             x == Section.SHUTTER -> if (small > 0) 0.5f else 1f
             small > 1 && n(Section.SHUTTER) > 0 -> 0.25f
@@ -174,7 +177,7 @@ internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
         val inner = (share * Boxes.COLUMNS).toInt() * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
         val look = Look(s, x, inner, page.main)
         val one = list.maxOf { tallOf(it, look, inner) }
-        needs += Boxes.Need(x.ordinal + 1, x.title, share, tall(list.size, look.columns, one, look.gap), list.map { BoxItem(ItemKind.CHANNEL, it.id) })
+        needs += Boxes.Need(k.id, k.title, share, tall(list.size, look.columns, one, look.gap), list.map { BoxItem(ItemKind.CHANNEL, it.id) })
     }
     return Boxes.pack(needs)
 }

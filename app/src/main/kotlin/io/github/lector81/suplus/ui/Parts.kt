@@ -1,5 +1,6 @@
 package io.github.lector81.suplus.ui
 
+import io.github.lector81.suplus.core.autoBox
 import io.github.lector81.suplus.core.doorSensors
 import io.github.lector81.suplus.core.DoorSensors
 import androidx.compose.ui.text.style.TextAlign
@@ -232,7 +233,7 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
     var moving by remember { mutableStateOf(false) }
     if (moving) {
         val item = BoxItem(ItemKind.CHANNEL, v.id)
-        return TargetBox(ui, item, v.name, { p -> sectionOf(v, p.compact, split = !p.main).title }, page?.takeIf { p -> !p.rest && Boxes.has(boxesOf(ui, p), item) }, actions, own, close)
+        return TargetBox(ui, item, v.name, { p -> autoBox(v, p.compact, split = !p.main).title }, page?.takeIf { p -> !p.rest && Boxes.has(boxesOf(ui, p), item) }, actions, own, close)
     }
     DisposableEffect(v.id) {
         if (v.meterRef != null) actions.history(v.id)

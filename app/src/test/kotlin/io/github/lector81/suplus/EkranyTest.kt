@@ -861,6 +861,11 @@ class EkranyTest {
     }
 
     @Test fun rolety() { show(tab = Tab.SHUTTERS); shot("ekran-rolety") }
+    @Test fun roletyWedlugRodzaju() {
+        show(state.copy(channels = viewsOf(blinds, emptySet())), Tab.SHUTTERS)
+        for (t in listOf("ROLETY", "ŻALUZJE", "MARKIZY", "ZASŁONY", "EKRANY")) rule.onNodeWithText(t).assertExists()
+        shot("ekran-rolety-rodzaje")
+    }
     @Test fun klimat() {
         show(tab = Tab.CLIMATE)
         shot("ekran-klimat")
