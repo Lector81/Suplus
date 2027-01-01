@@ -138,13 +138,13 @@ class CzujnikiTest {
         val list = s.channels.map { if (it.id == 2) it.copy(meter = Meter(412.0, emptyList())) else it }
         val views = viewsOf(list, emptySet()).associateBy { it.id }
         assertEquals(false, views.getValue(2).child)
-        assertEquals(listOf("0,00 kWh", "412 W"), counterTexts(views.getValue(1)))
+        assertEquals(listOf("0,00 kWh", "412,0 W"), counterTexts(views.getValue(1)))
         val own = readMeasures("POWER.COUNTER.NIEZNANY")
         assertEquals(listOf(Measure.POWER, Measure.COUNTER, Measure.VOLTS, Measure.AMPS), own)
-        assertEquals(listOf("412 W", "0,00 kWh"), counterTexts(views.getValue(1).copy(measures = own!!)))
+        assertEquals(listOf("412,0 W", "0,00 kWh"), counterTexts(views.getValue(1).copy(measures = own!!)))
         assertNull(readMeasures("COUNTER.POWER"))
         assertEquals(listOf(Measure.AMPS, Measure.COUNTER, Measure.POWER, Measure.VOLTS), reorder(Measure.entries, listOf(Measure.AMPS, Measure.COUNTER)))
-        assertEquals(listOf(2), channelsFor(Tab.SENSORS, views.values.toList(), emptyList(), emptySet()).map { it.id })
+        assertEquals(listOf(2), channelsFor(Tab.METERS, views.values.toList(), emptyList(), emptySet()).map { it.id })
         assertNull(viewsOf(list.map { if (it.id == 2) it.copy(online = false) else it }, emptySet()).first { it.id == 1 }.meter)
         channel(1, 130, 1, 0)                                                                // nowa paczka kanalow nie gubi powiazania
         assertEquals(2, s.channels.first { it.id == 1 }.meterId)
@@ -254,14 +254,14 @@ class CzujnikiTest {
         channel(7, 530, 1, (-0.001).toRawBits())
         config(530, 1, "", "szt.")
         assertEquals("0,0 szt.", one.state)
-        assertEquals(Tab.SENSORS, tabOf(one))
+        assertEquals(Tab.METERS, tabOf(one))
     }
 
     @Test
     fun licznikWody() {
         channel(7, 330, 1, 123_456)
         assertEquals("123,456 m³", one.state)
-        assertEquals(Section.MEDIA to Section.SENSOR, sectionOf(one, false) to sectionOf(one, true))
+        assertEquals(listOf(Section.METER, Section.SENSOR, Section.COUNTER), listOf(sectionOf(one, false), sectionOf(one, true), sectionOf(one, true, split = true)))
         channel(7, 315, 1, 5_000)
         assertEquals("5,000 kWh", one.state)
         get(P.EXTENDED_VALUE_PACK, data(12 + 9 + 40 + 9 + 3) {
@@ -293,7 +293,7 @@ class CzujnikiTest {
         assertNull(one.meter)
         meter(0xE, listOf(24_310, 0, 0), listOf(290, 0, 0), listOf(3_712_000, 0, 0))
         val m = assertNotNull(one.meter)
-        assertEquals("37 W", powerText(m.power!!))
+        assertEquals("37,1 W", powerText(m.power!!))
         assertEquals(listOf("243 V · 0,29 A"), m.phases.map { phaseText(it, false) })
         assertEquals("123,45 kWh", one.state)
         assertEquals(null to null, m.taken to m.given)
@@ -310,7 +310,8 @@ class CzujnikiTest {
         assertEquals("230 V · 3,30 A · 759 W", phaseText(one.meter!!.phases.single(), true))
         get(P.VALUE_UPDATE_B, data(23) { put(1); putInt(7); put(0) })
         assertNull(one.meter)
-        assertEquals(listOf("0 W", "7,4 W", "1250 W", "-3,0 W"), listOf(0.0, 7.4, 1250.0, -3.0).map { powerText(it) })
+        assertEquals(listOf("0,0 W", "7,4 W", "1250,0 W", "-3,0 W"), listOf(0.0, 7.4, 1250.0, -3.0).map { powerText(it) })
+        assertEquals(listOf("0 W", "7,4 W", "1250 W", "-3,0 W"), listOf(0.0, 7.4, 1250.0, -3.0).map { shortPower(it) })
     }
 
     @Test

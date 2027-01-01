@@ -120,6 +120,9 @@ class VoiceTest {
         // zawor zamkniety w polowie nadal mozna domknac, a rolety bez pozycji nie oceniamy
         val some = viewsOf(listOf(SuplaChannel(1, 510, true, value = 40, caption = "Z"), SuplaChannel(2, 110, true, value = 255, caption = "R"), SuplaChannel(3, 510, true, value = 100, caption = "Z")), emptySet())
         assertEquals(listOf(null, null, null, "już zamknięty"), listOf(already(some[0], Op.B), already(some[1], Op.A), already(some[1], Op.B), already(some[2], Op.B)))
+        val pair = viewsOf(listOf(SuplaChannel(6, 110, true, value = 0, caption = "R1"), SuplaChannel(7, 110, true, value = 0, caption = "R2"), SuplaChannel(8, 110, true, value = 30, caption = "R3")), emptySet())
+        assertEquals(listOf("wszystko już otwarte", null, null, null), listOf(allAlready(pair.take(2), Op.A), allAlready(pair, Op.A), allAlready(pair.take(2), Op.B), allAlready(emptyList(), Op.A)))
+        assertEquals("wszystko już wyłączone", allAlready(viewsOf(listOf(SuplaChannel(1, 140, true, caption = "L"), SuplaChannel(2, 130, true, caption = "G")), emptySet()), Op.B))
         assertEquals("Grupa Rolety: już otwarta.", answerTo(g(5, Op.A), v, scenes, listOf(groupView(Group(5, 110, "Rolety", setOf(7)), v.associateBy { it.id }))))
     }
 

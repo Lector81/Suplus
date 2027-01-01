@@ -21,6 +21,7 @@ import io.github.lector81.suplus.core.Away
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Event
 import io.github.lector81.suplus.core.Identity
+import io.github.lector81.suplus.core.DoorSensors
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
 import io.github.lector81.suplus.core.Group
@@ -58,6 +59,8 @@ import io.github.lector81.suplus.core.canWarn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
 import io.github.lector81.suplus.core.inQuiet
+import io.github.lector81.suplus.core.isOn
+import io.github.lector81.suplus.core.Quiet
 import io.github.lector81.suplus.core.sinceText
 import io.github.lector81.suplus.core.viewsOf
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +92,8 @@ class SuplusApp : Application() {
     }
 }
 
+private data class Seen(val inverted: Set<Int>, val sensors: Set<Int>, val doors: Map<Int, DoorSensors>, val quiet: Int)
+
 /** Kanal z ostrzezeniem: nazwa i "od 12 min". */
 data class Warning(val name: String, val since: String)
 
@@ -106,8 +111,9 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private val raw = MutableStateFlow<List<SuplaChannel>>(emptyList())
     private val readings = Readings(Readings.load(store.readings))
     private val known = MutableStateFlow(readings.all)       // ostatnie odczyty dla czujnikow, ktore teraz milcza
-    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { Triple(it.inverted, it.asSensor, it.doors) }.distinctUntilChanged(), known) { list, (inv, sensors, doors), old ->
-        viewsOf(withDoors(list, doors, inv), inv, old, sensors)
+    val channels: StateFlow<List<ChannelView>> = combine(raw, settings.map { Seen(it.inverted, it.asSensor, it.doors, if (it.quietTile) it.quietChannel else 0) }.distinctUntilChanged(), known) { list, s, old ->
+        // kanal ciszy zastepuje wlasny kafelek z odliczaniem
+        viewsOf(withDoors(list, s.doors, s.inverted), s.inverted, old, s.sensors).map { if (it.id == s.quiet) it.copy(child = true) else it }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val wakeUp = WakeUp()
@@ -153,7 +159,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             popupState.value = popupState.value.first + 1 to top
             wake.value++
         }
-        val loud = s.soundOn && s.noticeSound >= 0 && (!night || top.alarm)
+        val loud = s.soundOn && s.noticeSound >= 0 && (!night || top.alarm) && !silent(top.alarm)
         if (loud) sound.play(s.noticeSound, s.volume)
         readOut(new, night, if (loud) Signals.millis(s.noticeSound) + 200 else 0)
     }
@@ -389,7 +395,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     }
 
     private fun answer(text: String, now: Boolean = true) {
-        if (settings.value.voiceAnswer) speak(text, now)
+        if (settings.value.voiceAnswer && !silent(alarm = false)) speak(text, now)
     }
 
     private fun speak(text: String, now: Boolean) {
@@ -402,8 +408,8 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     /** Czyta nowe powiadomienia po ich dzwieku, ale nie wtedy, gdy panel wlasnie slucha polecenia. */
     private fun readOut(new: List<Notice>, night: Boolean, afterMs: Long) {
         val s = settings.value
-        if (s.noticeRead == 0 || !s.soundOn) return
-        val text = readAloud(new, alarmsOnly = night || s.noticeRead == 1)
+        if (s.noticeRead == 0 || !s.soundOn || silent(alarm = true)) return
+        val text = readAloud(new, alarmsOnly = night || s.noticeRead == 1 || silent(alarm = false))
         val alarm = new.any { it.alarm }
         if (text.isEmpty() || !alarm && speech.queued >= 3) return          // seria zdarzen: reszta zostaje w historii
         scope.launch {
@@ -477,6 +483,41 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         return off
     }
 
+    // ---- cisza ----
+    private val quiet = Quiet(store.quietUntil)
+    private val quietState = MutableStateFlow(quiet.until)
+    /** Do kiedy panel milczy (czas zegarowy). */
+    val quietUntil: StateFlow<Long> get() = quietState
+    private var quietId = settings.value.quietChannel
+
+    /** Czy dzwiek ma teraz nie zagrac; [alarm] = ostrzezenie albo alarm, np. zalanie. */
+    private fun silent(alarm: Boolean): Boolean = settings.value.let { s -> s.quietTile && quietState.value > System.currentTimeMillis() && !(alarm && s.quietWarn) }
+
+    fun quiet() {
+        quiet.flip(System.currentTimeMillis(), settings.value.quietMin * 60_000L)
+        quietTick()
+    }
+
+    private fun quietTick() {
+        val s = settings.value
+        val now = System.currentTimeMillis()
+        val id = if (s.quietTile) s.quietChannel else 0
+        if (id != quietId) {
+            quietId = id
+            quiet.relink(now)
+        }
+        val c = raw.value.firstOrNull { it.id == id }?.takeIf { id != 0 && link.value.link == Link.OK && it.online }
+        quiet.tick(now, s.quietMin * 60_000L, c?.let { isOn(it) })?.let { client.send(if (it) Op.A else Op.B, id, 0) }
+        if (quiet.until == quietState.value) return
+        val began = !(quietState.value > now) && quiet.on(now)
+        quietState.value = quiet.until
+        store.quietUntil = quiet.until
+        if (began && !(warned > 0 && s.quietWarn)) {
+            sound.stop()
+            speech.stop()
+        }
+    }
+
     private var ticker: Job? = null
     private var stopping: Job? = null
     private val openWarn = OpenWarn()
@@ -504,6 +545,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             var saved = SystemClock.elapsedRealtime()
             var second = 0
             while (true) {
+                quietTick()
                 warnTick()
                 if (second++ % 5 == 0) chargeTick()
                 weather.tick()
@@ -711,7 +753,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         if (!more && now - soundAt < 60) return
         soundAt = now
         wake.value++
-        if (s.soundOn) sound.play(s.warnSound, s.volume)
+        if (s.soundOn && !silent(alarm = true)) sound.play(s.warnSound, s.volume)
     }
 
     // ---- zdarzenia klienta SUPLA (z jego watku) ----

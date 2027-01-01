@@ -50,6 +50,13 @@ class HistoriaTest {
         assertEquals("--", withPeriod(water, Period.DAY, null).state)                                               // stan calkowity nie moze udawac zuzycia
         assertEquals("1,20 kWh / 7 dni", withPeriod(socket, Period.WEEK, Span(1.2)).counter)
         assertEquals(meter, withPeriod(meter, Period.TOTAL, null))
+        assertEquals("1,20 kWh / ten mies.", withPeriod(socket, Period.THIS_MONTH, Span(1.2)).counter)
+        val zone = java.time.ZoneId.of("Europe/Warsaw")
+        val at = { s: String -> java.time.LocalDateTime.parse(s).atZone(zone).toEpochSecond() }
+        assertEquals(at("2027-01-01T00:00:00"), Period.THIS_MONTH.start(at("2027-01-31T23:59:00"), zone))
+        assertEquals(at("2026-10-01T00:00:00"), Period.THIS_MONTH.start(at("2026-10-28T12:00:00"), zone))          // po zmianie czasu
+        assertEquals(at("2027-01-01T00:00:00"), Period.THIS_MONTH.start(at("2027-01-01T00:00:00"), zone))
+        assertEquals(at("2027-01-30T12:00:00"), Period.DAY.start(at("2027-01-31T12:00:00"), zone))
         assertEquals(3, socket.meterRef?.id)
     }
 

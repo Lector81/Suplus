@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,9 @@ object C {
     val LitPower = Color(0xFF17352A)
     val LitWater = Color(0xFF1B3242)
     val LitAlert = Color(0xFF3D2227)
+    val Quiet = Color(0xFFB8A6FF)
+    val LitQuiet = Color(0xFF2A2645)
+    val QuietRing = Color(0xFF443D6B)
     val TabOff = Color(0xFF8B98A3)
 }
 
@@ -154,15 +158,18 @@ fun Bar(value: Int?, modifier: Modifier, label: String, enabled: Boolean = true,
     val v = drag ?: value ?: 0
     val keys = Modifier.adjustable(RoundedCornerShape(12.dp), enabled, false, { value ?: 0 }, { remote = it != null; onMove(it) }, onSet)
     Box(modifier.height(44.dp).then(keys).semantics { contentDescription = "$label, $v%" }.then(touch), contentAlignment = Alignment.CenterStart) {
-        if (track != null) {
-            // pasek barwy: kolorowe tlo i kolko w miejscu wartosci
-            Box(Modifier.fillMaxWidth().height(14.dp).background(track, CircleShape))
-            Box(Modifier.fillMaxWidth(), contentAlignment = BiasAlignment(v / 50f - 1, 0f)) { Box(Modifier.size(26.dp).background(C.Fg, CircleShape)) }
-        } else Box(Modifier.fillMaxWidth().height(8.dp).background(C.Btn, CircleShape))
-        if (track == null && v > 0) Box(Modifier.fillMaxWidth(v / 100f).height(8.dp).background(C.Blue, CircleShape))
+        // kazdy suwak w aplikacji wyglada tak samo: cienki pasek i kropka w miejscu wartosci
+        val up = if (remote) Modifier.offset(y = (-6).dp) else Modifier          // miejsce na podpowiedz pod kropka
+        val known = drag != null || value != null
+        if (track != null) Box(up.fillMaxWidth().height(8.dp).background(track, CircleShape))
+        else {
+            Box(up.fillMaxWidth().height(8.dp).background(C.Btn, CircleShape))
+            if (v > 0) Box(up.fillMaxWidth(v / 100f).height(8.dp).background(C.Blue, CircleShape))
+        }
+        if (known) Box(up.fillMaxWidth(), contentAlignment = BiasAlignment(v / 50f - 1, 0f)) { Box(Modifier.size(26.dp).background(if (enabled) C.Fg else C.Mut, CircleShape)) }
         // bez drugiego OK zmiana przepada, wiec podpowiadamy, co nacisnac
         if (remote) BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Txt(if (maxWidth >= 200.dp) "OK zapisuje, Wstecz anuluje" else "OK zapisuje", T.s16.copy(fontSize = 12.sp, lineHeight = 14.sp), C.Green, lines = 1)
+            Txt(if (maxWidth >= 200.dp) "OK zapisuje, Wstecz anuluje" else "OK zapisuje", T.s16.copy(fontSize = 11.sp, lineHeight = 12.sp), C.Green, lines = 1)
         }
     }
 }

@@ -38,9 +38,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
@@ -88,6 +90,10 @@ import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.groupOf
 import io.github.lector81.suplus.core.moved
 import io.github.lector81.suplus.core.ordered
+import io.github.lector81.suplus.core.QUIET_NAME
+import io.github.lector81.suplus.core.QUIET_TIMES
+import io.github.lector81.suplus.core.lengthText
+import io.github.lector81.suplus.core.quietChannels
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -108,7 +114,7 @@ private val DIM = listOf(0, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600)
 fun dimText(sec: Int): String = if (sec == 0) "nigdy" else if (sec < 60) "$sec s" else if (sec % 60 == 0) "${sec / 60} min" else "${sec / 60} min ${sec % 60} s"
 
 @Composable
-fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, onArrange: () -> Unit, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) {
+fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Unit, onArrange: () -> Unit, onShare: (Boolean) -> Unit, onScreen: () -> Unit, ask: (Question) -> Unit) {
     var page by rememberSaveable { mutableStateOf(start) }
     Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val group = PageGroup.entries.first { page in it.pages }
@@ -131,7 +137,7 @@ fun SettingsScreen(ui: UiState, actions: Actions, start: Page, onPick: () -> Uni
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (page) {
                 Page.STATUS -> StatusPage(ui, actions)
-                Page.LAYOUT -> LayoutPage(ui, actions, onArrange, onShare, ask)
+                Page.LAYOUT -> LayoutPage(ui, actions, onArrange, onShare, onScreen, ask)
                 Page.WEATHER -> WeatherCard(ui, actions, onPick)
                 Page.DISPLAY -> DisplayPage(ui, actions)
                 Page.SOUND -> SoundPage(ui, actions)
@@ -173,6 +179,10 @@ private fun Choice(title: String, hint: String, first: String, second: String, i
         bg = if (v == isSecond) C.Acc else C.Btn, fg = if (v == isSecond) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 18.dp),
     )
 }
+
+@Composable
+private fun Pick(name: String, on: Boolean, click: () -> Unit) =
+    Btn(click, Modifier.height(48.dp), name, style = T.s16, bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 18.dp))
 
 @Composable
 private fun Stepper(title: String, value: String, hint: String = "", less: () -> Unit, more: () -> Unit) = Line(title, hint) {
@@ -226,7 +236,7 @@ private fun StatusPage(ui: UiState, actions: Actions) {
 /** Uklad, kafelki i kopia wygladu. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) {
+private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onShare: (Boolean) -> Unit, onScreen: () -> Unit, ask: (Question) -> Unit) {
     val s = ui.settings
     Card("UKŁAD BOKSÓW I PASKA") {
         Switch("Zablokuj układ", s.layoutLock, "Przytrzymanie ikon i boksów niczego nie zmieni, np. gdy panel wisi na ścianie.") { v -> actions.change { it.copy(layoutLock = v) } }
@@ -234,20 +244,27 @@ private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onS
             if (s.boxes != null) Btn({ ask(Question("Przywrócić układ domyślny?", "Boksy na ekranie głównym ułożą się od nowa. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Przywróć") { actions.keepLook(); actions.change { it.copy(boxes = null) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślne boksy")
             if (!s.layoutLock) Btn(onArrange, Modifier.height(48.dp), "Zmień układ", style = T.s16)
         }
-        val mine = pagesOf(ui).filter { !it.main && s.layout(it) != null }
-        Line("Boksy na kartach", if (s.pages.isEmpty()) "Karty układają się same. Własny układ zaczniesz, przytrzymując tytuł boksu na karcie." else "Własny układ: ${mine.joinToString { it.title }.ifEmpty { "karty z drugiego sposobu grupowania" }}.") {
-            if (s.pages.isNotEmpty()) Btn({ ask(Question("Przywrócić karty?", "Boksy na wszystkich kartach oprócz ekranu głównego ułożą się od nowa. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Przywróć") { actions.keepLook(); actions.change { it.copy(pages = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślne", style = T.s16, label = "przywróć domyślne karty")
-        }
-        Choice("Kanały do wyboru na kartach", if (s.pickAny) "Do boksu na karcie dodasz dowolny kanał, scenę i grupę." else "Do boksu na karcie dodasz tylko kanały tej karty. Na ekranie głównym zawsze dowolne.", "Z tej karty", "Dowolne", s.pickAny) { v -> actions.change { it.copy(pickAny = v) } }
-        Line("Lewy pasek", if (s.sideOrder.isEmpty() && s.sideIcons.isEmpty()) "Ikonę i kolejność zmienisz, przytrzymując zakładkę." else "Własne ikony lub kolejność.") {
-            if (s.sideOrder.isNotEmpty() || s.sideIcons.isNotEmpty()) Btn({ ask(Question("Przywrócić lewy pasek?", "Wrócą domyślne ikony i kolejność.", "Przywróć") { actions.change { it.copy(sideOrder = emptyList(), sideIcons = emptyMap()) } }) }, Modifier.height(48.dp), "Przywróć domyślny", style = T.s16, label = "przywróć domyślny pasek")
+        Line("Własne ekrany", "Ekran z Twoją nazwą, ikoną i dowolnymi kanałami. Dodasz go też, przytrzymując ikonę na lewym pasku. Tak samo zmienisz nazwę, ikonę i kolejność albo usuniesz ekran.") {
+            if (!s.layoutLock) Btn(onScreen, Modifier.height(48.dp), "Dodaj ekran", style = T.s16)
         }
     }
     Card("KANAŁY NA EKRANIE") {
-        Choice(
-            "Grupuj kanały", if (s.byLocation) "Zakładki to lokalizacje z SUPLA Cloud. Tam zmienisz ich nazwy i przypisanie kanałów." else "Zakładki to rodzaje urządzeń: Bramy, Rolety, Klimat, Światło...",
-            "Według typu", "Według lokalizacji", s.byLocation,
-        ) { v -> actions.change { it.copy(byLocation = v) } }
+        Line("Grupuj kanały", when {
+            s.custom -> "Własne ekrany w dowolnym układzie. Kanały, których nie ma na żadnym, są w „Pozostałe”."
+            s.byLocation -> "Zakładki to lokalizacje z SUPLA Cloud. Tam zmienisz ich nazwy i przypisanie kanałów."
+            else -> "Zakładki to rodzaje urządzeń: Bramy, Rolety, Klimat, Światło..."
+        }) {
+            fun typed(rooms: Boolean) = actions.change { it.copy(custom = false, byLocation = rooms) }
+            Pick("Według typu", !s.custom && !s.byLocation) { typed(false) }
+            Pick("Według lokalizacji", !s.custom && s.byLocation) { typed(true) }
+            Pick("Własne", s.custom) {
+                if (ui.channels.isEmpty() && s.cards == null) actions.say("Poczekaj na połączenie z SUPLA.")
+                else actions.change { if (it.cards != null) it.copy(custom = true) else it.own(ui) }
+            }
+        }
+        if (s.custom) Line("Zacznij od nowa", "Usuwa wszystkie ekrany oprócz „Dom”. Kanały trafią do „Pozostałe”.") {
+            Btn({ ask(Question("Zacząć od nowa?", "Znikną wszystkie ekrany oprócz „Dom” i „Pozostałe”. Obecny układ przywrócisz przyciskiem „Cofnij”.", "Usuń ekrany") { actions.keepLook(); actions.change { it.fresh() } }) }, Modifier.height(48.dp), "Usuń ekrany", style = T.s16)
+        }
         Choice("Światła, włączniki i zawory", "Małe kafelki mieszczą więcej, duże łatwiej trafić palcem. Boks na ekranie głównym może mieć własny wybór: przytrzymaj jego tytuł.", "Małe", "Duże", s.bigTiles) { v -> actions.change { it.copy(bigTiles = v) } }
     }
     Card("ROLETY") {
@@ -274,7 +291,7 @@ private fun LayoutPage(ui: UiState, actions: Actions, onArrange: () -> Unit, onS
 /** Kopia wygladu: plik albo drugie urzadzenie w tej samej sieci. */
 @Composable
 private fun CopyCard(ui: UiState, actions: Actions, onShare: (Boolean) -> Unit, ask: (Question) -> Unit) = Card("KOPIA WYGLĄDU") {
-    Txt("Boksy, karty, kolejność, ikony i kafelki. Bez konta, haseł, dźwięków i alarmów. Pasuje do urządzeń na tym samym koncie SUPLA.", T.s16, C.Mut)
+    Txt("Boksy, ekrany, kolejność, ikony i kafelki. Bez konta, haseł, dźwięków i alarmów. Pasuje do urządzeń na tym samym koncie SUPLA.", T.s16, C.Mut)
     Line("Plik", "Zapisz kopię na tym urządzeniu albo wczytaj wcześniejszą.") {
         Btn({ actions.saveLook {} }, Modifier.height(48.dp), "Zapisz", style = T.s16)
         Btn({ ask(Question("Wczytać wygląd z pliku?", "Obecny układ boksów i kart zostanie zastąpiony. Przywrócisz go przyciskiem „Cofnij”.", "Wybierz plik") { actions.loadLook() }) }, Modifier.height(48.dp), "Wczytaj", style = T.s16)
@@ -350,7 +367,59 @@ private fun SoundPage(ui: UiState, actions: Actions) {
             actions.testSound()
         }
     }
+    QuietSettings(ui, actions)
 }
+
+/** Kafelek ciszy: na ile, czy z ostrzezeniami i ktory kanal z SUPLA ja wlacza. */
+@Composable
+private fun QuietSettings(ui: UiState, actions: Actions) = Card("KANAŁ CISZY") {
+    val s = ui.settings
+    Switch("Utwórz kanał wyciszenia", s.quietTile, "Kafelek, który wycisza Suplusa na ustawiony czas. Znajdziesz go w „Pozostałe”.") { v -> actions.change { it.copy(quietTile = v) } }
+    if (!s.quietTile) return@Card
+    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+        val at = QUIET_TIMES.indexOfFirst { it >= s.quietMin }.coerceAtLeast(0)
+        var drag by remember(at) { mutableStateOf(at.toFloat()) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Txt("Czas ciszy", T.s20, modifier = Modifier.weight(1f), lines = 1)
+            Txt(lengthText(QUIET_TIMES[drag.roundToInt()]), T.s24, C.Quiet, lines = 1)
+        }
+        TimeSlider(drag, { drag = it }) { actions.change { it.copy(quietMin = QUIET_TIMES[drag.roundToInt()]) } }
+        Row(Modifier.fillMaxWidth()) {
+            Txt(lengthText(QUIET_TIMES.first()), T.s16, C.Mut, Modifier.weight(1f), lines = 1)
+            Txt(lengthText(QUIET_TIMES.last()), T.s16, C.Mut, lines = 1)
+        }
+    }
+    Switch("Ostrzeżenia grają mimo ciszy", s.quietWarn, "Np. zalanie. Wyłącz, jeśli cisza ma wyciszać wszystko.") { v -> actions.change { it.copy(quietWarn = v) } }
+    val list = quietChannels(ui.channels)
+    val rooms = list.size > 1
+    fun name(v: ChannelView) = v.name + if (rooms && v.room != null) " · ${v.room!!.name}" else ""
+    Txt("Kanał w SUPLA", T.s20)
+    Txt("Lista pokazuje tylko kanały o nazwie „$QUIET_NAME”. Wyciszysz nim z telefonu, sceny lub przycisku wszystkie urządzenia z Suplusem, które mają go tu wybrany.", T.s16, C.Mut)
+    if (list.isEmpty() && s.quietChannel == 0) Txt("Nie ma takiego kanału. Utwórz w SUPLA włącznik, może być wirtualny, i nazwij go „$QUIET_NAME”.", T.s16, C.Orange)
+    else DropList(
+        list.firstOrNull { it.id == s.quietChannel }?.let(::name) ?: if (s.quietChannel == 0) "Brak: wycisza tylko to urządzenie" else "Kanał zniknął albo ma inną nazwę",
+        listOf(0 to "Brak: wycisza tylko to urządzenie") + list.map { it.id to name(it) }, s.quietChannel,
+    ) { id -> actions.change { it.copy(quietChannel = id) } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeSlider(value: Float, move: (Float) -> Unit, done: () -> Unit) = Slider(
+    value, move,
+    // material3 cofa linie o pol kolka z kazdej strony, a tu ma siegac od napisu do napisu
+    Modifier.layout { m, c ->
+        val more = 26.dp.roundToPx()
+        val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
+        layout(c.maxWidth, p.height) { p.place(-more / 2, 0) }
+    }.semantics { contentDescription = "czas ciszy" }, valueRange = 0f..(QUIET_TIMES.size - 1).toFloat(), steps = QUIET_TIMES.size - 2, onValueChangeFinished = done,
+    thumb = { Knob() },
+    track = {
+        SliderDefaults.Track(
+            sliderState = it, modifier = Modifier.height(8.dp), colors = SliderDefaults.colors(activeTrackColor = C.Quiet, inactiveTrackColor = C.Btn),
+            drawStopIndicator = null, drawTick = { _, _ -> }, thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp,
+        )
+    },
+)
 
 /** Tylko na urzadzeniach z bateria. */
 @Composable

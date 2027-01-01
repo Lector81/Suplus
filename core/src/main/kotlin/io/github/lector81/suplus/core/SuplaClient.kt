@@ -308,7 +308,8 @@ class SuplaClient(
         val d = decideGroup(g.func, q.op, flooded, sure = q.param == 1)
         if (d.action == 0) return listener.onMessage("${g.name}: ${d.why}")
         s.action(g.id, d.action, subject = P.SUBJECT_GROUP)
-        listener.onMessage("${g.name}: wysłano do grupy")
+        val views = g.members.mapNotNull { id -> s.find(id)?.let { viewOf(it, inverted(id)) { null } } }
+        listener.onMessage("${g.name}: ${allAlready(views, q.op) ?: "wysłano do grupy"}")
     }
 
     private fun scene(s: SuplaSession, q: Ev.Command) {
@@ -325,6 +326,8 @@ class SuplaClient(
         if (!c.online) return listener.onMessage(offlineText(name))
         val d = decide(c, inverted(c.id), q.op, sure = q.param == 1)
         if (d.action == 0) return listener.onMessage("$name: ${d.why}")
+        // polecenie i tak idzie: pozycja rolety jest liczona z czasu, a silnik moze ja jeszcze dosunac. Zmienia sie tylko komunikat.
+        val same = if (q.op == Op.A || q.op == Op.B || q.op == Op.SET || q.op == Op.TEMP) already(viewOf(c, inverted(c.id)) { null }, q.op, q.param) else null
         val done = when (q.op) {
             Op.SET -> {
                 if (kindOf(c.func) == Kind.SHUTTER) s.shutPartially(c.id, q.param)
@@ -370,6 +373,6 @@ class SuplaClient(
                 }
             }
         }
-        listener.onMessage("$name: $done")
+        listener.onMessage("$name: ${same ?: done}")
     }
 }

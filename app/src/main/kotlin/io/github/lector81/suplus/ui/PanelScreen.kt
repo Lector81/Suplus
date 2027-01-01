@@ -1,5 +1,13 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.lector81.suplus.ChartData
 import io.github.lector81.suplus.ShareState
 import androidx.compose.ui.geometry.Offset
@@ -95,13 +103,11 @@ import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.VoiceCommand
 import io.github.lector81.suplus.core.VoiceReply
-import io.github.lector81.suplus.core.channelsFor
-import io.github.lector81.suplus.core.channelsIn
+import io.github.lector81.suplus.core.Boxes
+import io.github.lector81.suplus.core.QUIET_ITEM
+import io.github.lector81.suplus.core.QUIET_NAME
 import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.hiddenAway
-import io.github.lector81.suplus.core.ordered
-import io.github.lector81.suplus.core.roomsOf
-import io.github.lector81.suplus.core.visibleTabs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,6 +139,7 @@ data class UiState(
     val notices: List<Notice> = emptyList(),                 // historia, najnowsze pierwsze
     val popup: Pair<Int, Notice?> = 0 to null,               // nowe powiadomienie do pokazania na ekranie
     val speech: SpeechStatus = SpeechStatus.NONE,
+    val quietUntil: Long = 0,                                // do kiedy trwa cisza (czas zegarowy)
     val asleep: Boolean = false,                             // ekran przygaszony: pora na wygaszacz
     val away: Map<Int, Away> = emptyMap(),                   // od kiedy kanaly sa offline
     val usage: Map<Int, Usage> = emptyMap(),                 // zuzycie z historii SUPLA Cloud, wedlug licznika
@@ -162,6 +169,7 @@ interface Actions {
     fun erase()
     fun say(text: String)
     fun muteWarning()
+    fun quiet()                                              // wlacza albo konczy cisze
     fun testSound()
     fun listen()
     fun closeVoice()
@@ -228,16 +236,31 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
         CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui), LocalTileIcons provides ui.settings.tileIcons) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
-                val byRoom = ui.settings.byLocation
-                val scenes = ui.scenes.isNotEmpty()
-                val groups = ui.groups.isNotEmpty()
-                val tabs = remember(ui.channels, hidden, byRoom, scenes, groups) {
-                    (if (byRoom) setOf(Tab.HOME, Tab.PANEL) else visibleTabs(ui.channels, hidden)) + listOfNotNull(Tab.SCENES.takeIf { scenes }, Tab.GROUPS.takeIf { groups })
+                val items = remember(ui.channels, ui.scenes, ui.groups, ui.settings, hidden) { sideItems(ui) }
+                if (tab != Tab.HOME && tab != Tab.PANEL && items.none { it.tab == tab && it.room == room }) tab = Tab.HOME
+                // nowy ekran otwiera sie, gdy tylko jest na pasku, od razu z wyborem ikony
+                LaunchedEffect(items, side.open) { items.firstOrNull { it.key == side.open }?.let { tab = it.tab; room = it.room; side.open = null; side.icon = it.key } }
+                // uklady sprzed 0.8.0: przejscie do „Własne” dopiero wtedy, gdy serwer podal juz wszystkie kanaly
+                LaunchedEffect(ui.settings.moving, ui.link.link, ui.channels.size, ui.scenes.size) {
+                    if (!ui.settings.moving || ui.link.link != Link.OK || ui.channels.isEmpty()) return@LaunchedEffect
+                    delay(3000)
+                    actions.keepLook()
+                    actions.change { if (it.moving) it.copied(ui) else it }
                 }
-                val rooms = remember(ui.channels, hidden, byRoom) { if (byRoom) roomsOf(ui.channels, hidden) else emptyList() }
-                if (tab !in tabs && (tab != Tab.ROOM || rooms.none { it.id == room })) tab = Tab.HOME
-                val items = sideItems(tabs, rooms, ui.settings.sideOrder)
-                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold, if (ui.settings.layoutLock) null else ({ at, id -> home.menu = at?.let { c -> home.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to id })) { hold(P.SUBJECT_CHANNEL, it) }
+                // zmiana kart wlacza „Własne”; gdy taki uklad juz jest, najpierw trzeba zgody na jego zastapienie
+                val own: (() -> Unit) -> Unit = { run ->
+                    if (ui.settings.custom || ui.settings.cards == null) run()
+                    else question = Question(
+                        "Masz już układ „Własne”", "Ta zmiana zastąpi go kopią tego, co widzisz teraz. Poprzedni przywrócisz w Panel → Wygląd przyciskiem „Cofnij”.", "Zastąp",
+                        listOf("Przejdź do „Własne”" to { actions.change { it.copy(custom = true) } }),
+                    ) { actions.keepLook(); actions.change { it.copied(ui) }; run() }
+                }
+                var was by remember { mutableStateOf(ui.settings.custom) }
+                LaunchedEffect(ui.settings.custom) {
+                    if (ui.settings.custom && !was && tab != Tab.PANEL) actions.say("Włączono układ „Własne”. Poprzedni wybierzesz w Panel → Wygląd.")
+                    was = ui.settings.custom
+                }
+                val env = TileEnv(ui.settings, ui.now, asking, { question = it }, { lamp = it }, { thermostat = it }, tab == Tab.HOME, ui.weather.takeIf { ui.settings.windowWeather }, hold, if (ui.settings.layoutLock || tab == Tab.REST) null else ({ at, id -> home.menu = at?.let { c -> home.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to id })) { hold(P.SUBJECT_CHANNEL, it) }
                 val here = remember(ui.channels, ui.settings, tab, room) { pageOf(ui, tab, room) }
                 LaunchedEffect(here?.key) { home.leave() }
                 LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
@@ -269,33 +292,31 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                                 actions.listen()
                             }
                         }
-                        val boxed = here != null && (here.main || home.editing || ui.settings.layout(here) != null)
+                        val boxed = here != null && !here.rest && (here.main || home.editing || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook) { question = it } }
+                            if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook, { own { side.adding = true } }) { question = it } }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
                             else if (boxed) BoxesPage(ui, here!!, env, home)
                             else BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val width = maxWidth.value.toInt()
-                                val list = remember(ui.channels, ui.settings.favourites, hidden, ui.settings.order) {
-                                    val all = ordered(ui.channels, ui.settings.order)
-                                    if (tab == Tab.ROOM) channelsIn(room, all, hidden) else channelsFor(tab, all, ui.settings.favourites, hidden)
-                                }
+                                val list = remember(ui.channels, ui.settings, hidden, here) { here?.let { ownChannels(ui, it, hidden) }.orEmpty() }
+                                val quiet = tab == Tab.REST && quietLoose(ui)
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                                    if (list.isEmpty()) Txt(
+                                    if (quiet) QuietCard(ui, env)
+                                    if (list.isEmpty()) { if (!quiet) Txt(
                                         if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...",
                                         T.s24, C.Mut, Modifier.padding(20.dp),
-                                    )
-                                    else Sections(list, tab == Tab.ROOM, width, env)
+                                    ) }
+                                    else Sections(list, here?.compact == true, width, env)
                                 }
                             }
                         }
                     }
                 }
-                SideDialogs(ui, items, tab, side, actions)
-                if (here != null) HomeDialogs(ui, here, env, home)
-                if (here != null && home.strip) StripBox(ui, here, actions, home)
+                SideDialogs(ui, items, tab, side, actions, { question = it }, own)
+                if (here != null) HomeDialogs(ui, here, env, home, own)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
                 bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
@@ -312,7 +333,10 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     val g = if (subject == P.SUBJECT_GROUP) ui.groups.firstOrNull { it.id == id } else null
                     val s = if (subject == P.SUBJECT_SCENE) ui.scenes.firstOrNull { it.id == id } else null
                     val group = g?.let { askOfGroup(it.func) }
-                    if (v != null) HoldBox(full.channels.first { it.id == id }, ui, here, asking, close)
+                    if (subject == SUBJECT_QUIET) {
+                        if (ui.settings.layoutLock) { close(); actions.say("Układ jest zablokowany. Odblokujesz go w Panel → Wygląd.") }
+                        else TargetBox(ui, QUIET_ITEM, QUIET_NAME, { "SUPLUS" }, here?.takeIf { p -> !p.rest && Boxes.has(boxesOf(ui, p), QUIET_ITEM) }, actions, own, close)
+                    } else if (v != null) HoldBox(full.channels.first { it.id == id }, ui, here, asking, own, close)
                     else if (g != null && group != null) AskBox(g.name.ifBlank { "Grupa $id" }, asks, subject, id, group, actions, close)
                     else if (s != null) AskBox(s.name.ifBlank { "Scena $id" }, asks, subject, id, Ask.SCENE, actions, close)
                     else close()
@@ -337,7 +361,7 @@ private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onB
         ClockBox(ui, onBattery)
         WeatherBar(ui, Modifier.weight(1f))
         if (ui.update is UpdateState.Available || ui.update is UpdateState.Downloading)
-            Btn(onUpdate, Modifier.size(230.dp, 48.dp), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)
+            Btn(onUpdate, Modifier.size(230.dp, 48.dp).then(if (ui.update is UpdateState.Available && !ui.asleep) Modifier.pulseFrame(C.Orange) else Modifier), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)
         val (text, color) = linkText(ui.link)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(10.dp).background(color, CircleShape))
@@ -346,6 +370,25 @@ private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onB
         Bell(ui, onBell)
         if (ui.settings.voice) Btn(onMic, Modifier.size(68.dp).border(4.dp, C.Acc.copy(alpha = 0.3f), CircleShape).padding(4.dp), icon = Icons.Mic, iconSize = 26, label = "Mikrofon", bg = C.Acc, fg = C.OnAcc, shape = CircleShape)
     }
+}
+
+/** Spokojne pulsowanie ramki i tla. Stan czytamy dopiero przy rysowaniu, wiec ekran nie uklada sie od nowa w kazdej klatce. */
+@Composable
+private fun Modifier.pulseFrame(color: Color): Modifier {
+    val k = rememberInfiniteTransition(label = "aktualizacja").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "aktualizacja")
+    return drawWithContent {
+        drawContent()
+        val r = CornerRadius(12.dp.toPx())
+        drawRoundRect(color.copy(alpha = 0.25f * k.value), cornerRadius = r)
+        drawRoundRect(color.copy(alpha = 0.25f + 0.75f * k.value), cornerRadius = r, style = Stroke(2.dp.toPx()))
+    }
+}
+
+/** Kafelek ciszy na karcie Pozostale. */
+@Composable
+private fun QuietCard(ui: UiState, env: TileEnv) = Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(C.Card, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Txt("SUPLUS", T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1)
+    Box(Modifier.width(540.dp)) { QuietTile(ui, env, big = true) }
 }
 
 fun linkText(s: LinkStatus): Pair<String, Color> = when (s.link) {

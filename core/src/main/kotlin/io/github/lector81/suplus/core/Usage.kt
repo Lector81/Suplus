@@ -1,6 +1,8 @@
 package io.github.lector81.suplus.core
 
 import java.net.URL
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Base64
 
 /** Dostep do SUPLA Cloud, o ktory panel prosi serwer: haslo na chwile i adres, pod ktorym dziala. Nigdy nie jest zapisywany. */
@@ -18,7 +20,13 @@ class CloudToken(val token: String, val url: String, val seconds: Int) {
 }
 
 /** Za jaki czas kafelek licznika pokazuje zuzycie. */
-enum class Period(val title: String, val tail: String, val hours: Int) { TOTAL("Razem", "", 0), DAY("Ostatnie 24 h", "24 h", 24), WEEK("Ostatnie 7 dni", "7 dni", 168), MONTH("Ostatnie 30 dni", "30 dni", 720) }
+enum class Period(val title: String, val tail: String, val hours: Int) {
+    TOTAL("Razem", "", 0), DAY("Ostatnie 24 h", "24 h", 24), WEEK("Ostatnie 7 dni", "7 dni", 168), THIS_MONTH("Bieżący miesiąc", "ten mies.", 0), MONTH("Ostatnie 30 dni", "30 dni", 720);
+
+    /** Poczatek okresu w sekundach. Biezacy miesiac zaczyna sie o polnocy pierwszego dnia. */
+    fun start(now: Long, zone: ZoneId): Long =
+        if (this == THIS_MONTH) Instant.ofEpochSecond(now).atZone(zone).toLocalDate().withDayOfMonth(1).atStartOfDay(zone).toEpochSecond() else now - hours * 3600L
+}
 
 /** Licznik, ktorego historie zna SUPLA Cloud: wlasny kanal albo przypisany do wlacznika. */
 data class CounterRef(val id: Int, val func: Int, val units: Units?)

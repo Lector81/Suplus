@@ -16,6 +16,8 @@ import io.github.lector81.suplus.core.ItemKind
 import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.DEFAULT_NOTICES
 import io.github.lector81.suplus.core.Limit
+import io.github.lector81.suplus.core.OwnCard
+import io.github.lector81.suplus.core.Cards
 import io.github.lector81.suplus.core.NoticeType
 import io.github.lector81.suplus.core.Period
 import io.github.lector81.suplus.core.PinStore
@@ -38,9 +40,12 @@ data class Settings(
     val homeGroups: List<Int> = emptyList(),
     val boxes: List<HomeBox>? = null,                        // wlasny uklad ekranu glownego; null = boksy ukladaja sie same
     val pages: Map<String, List<HomeBox>> = emptyMap(),      // wlasne uklady pozostalych kart; bez wpisu karta uklada sie sama
-    val pickAny: Boolean = false,                            // do boksow na kartach mozna dodac takze kanaly z innych kart
-    val sideOrder: List<String> = emptyList(),               // kolejnosc lewego paska (bez Domu)
-    val sideIcons: Map<String, String> = emptyMap(),         // wlasne ikony lewego paska
+    val custom: Boolean = false,                             // karty „Własne” zamiast typow albo lokalizacji
+    val cards: List<OwnCard>? = null,                        // karty „Własne” w kolejnosci z paska; null = nikt ich jeszcze nie ustawial
+    val moving: Boolean = false,                             // uklad kart sprzed 0.8.0 czeka na przejscie do „Własne”
+    val sideOrder: List<String> = emptyList(),               // tylko do 0.6.4: kolejnosc i ikony lewego paska
+    val sideIcons: Map<String, String> = emptyMap(),
+    val rollMany: Boolean = false,                           // do 0.6.4 kazdy boks z roletami mial "Zamknij wszystkie": tam przyciski zostaja
     val layoutLock: Boolean = false,                         // przytrzymanie niczego nie zmienia
     val logoSeen: Boolean = false,                           // uzytkownik wie, ze ustawienia sa pod logo
     val order: List<Int> = emptyList(),                      // kolejnosc w zakladkach; pusta lista = z serwera
@@ -84,6 +89,11 @@ data class Settings(
     val noticesCleared: Long = 0,                            // lista pod dzwonkiem pokazuje tylko pozniejsze; historia zostaje
     val soundOn: Boolean = true,
     val volume: Int = 70,
+    // cisza
+    val quietTile: Boolean = false,                          // jest kafelek ciszy
+    val quietMin: Int = 480,                                 // na ile minut
+    val quietWarn: Boolean = true,                           // ostrzezenia i alarmy graja mimo ciszy
+    val quietChannel: Int = 0,                               // kanal w SUPLA, ktory wlacza cisze; 0 = brak
 
     // ekran
     val systemBrightness: Boolean = true,
@@ -131,6 +141,7 @@ data class Settings(
         ItemKind.CHANNEL -> favourites
         ItemKind.SCENE -> homeScenes
         ItemKind.GROUP -> homeGroups
+        ItemKind.OWN -> emptyList()
     }
 
     /** Dodaje do ekranu glownego albo zabiera; [title] = nazwa boksu, do ktorego trafi we wlasnym ukladzie. */
@@ -141,6 +152,7 @@ data class Settings(
             ItemKind.CHANNEL -> copy(favourites = flip(favourites))
             ItemKind.SCENE -> copy(homeScenes = flip(homeScenes))
             ItemKind.GROUP -> copy(homeGroups = flip(homeGroups))
+            ItemKind.OWN -> this
         }
     }
 
@@ -174,7 +186,14 @@ class SettingsStore(context: Context) : PinStore {
             putInt("back", s.homeAfter)
             if (s.boxes == null) remove("boxes") else putString("boxes", Boxes.write(s.boxes))
             putString("pages", Boxes.writeAll(s.pages))
-            putBoolean("pany", s.pickAny)
+            putBoolean("wlasne", s.custom)
+            if (s.cards == null) remove("ekrany") else putString("ekrany", Cards.write(s.cards))
+            putBoolean("wmove", s.moving)
+            putBoolean("rmany", s.rollMany)
+            putBoolean("qtile", s.quietTile)
+            putInt("qmin", s.quietMin)
+            putBoolean("qwarn", s.quietWarn)
+            putInt("qchan", s.quietChannel)
             putString("sord", s.sideOrder.joinToString(","))
             putString("sico", s.sideIcons.entries.joinToString(",") { (k, v) -> "$k=$v" })
             putBoolean("lock", s.layoutLock)
@@ -270,6 +289,11 @@ class SettingsStore(context: Context) : PinStore {
         get() = prefs.getString("offline", "") ?: ""
         set(v) = prefs.edit { putString("offline", v) }
 
+    /** Do kiedy trwa cisza (czas zegarowy, 0 = nie trwa). */
+    var quietUntil: Long
+        get() = prefs.getLong("quntil", 0)
+        set(v) = prefs.edit { putLong("quntil", v) }
+
     /** Wyglad sprzed ostatniego wczytania (Appearance.write); pusty = nie ma do czego wrocic. */
     var previousLook: String
         get() = prefs.getString("undo", "") ?: ""
@@ -305,7 +329,15 @@ class SettingsStore(context: Context) : PinStore {
             homeAfter = prefs.getInt("back", d.homeAfter).coerceIn(0, 60),
             boxes = prefs.getString("boxes", null)?.let { Boxes.read(it) },
             pages = Boxes.readAll(prefs.getString("pages", "").orEmpty()),
-            pickAny = prefs.getBoolean("pany", d.pickAny),
+            custom = prefs.getBoolean("wlasne", false),
+            cards = prefs.getString("ekrany", null)?.let(Cards::read),
+            // pierwsze uruchomienie po 0.6.4: ustawione karty i pasek przechodza do „Własne”, a przyciski nad roletami zostaja
+            moving = prefs.getBoolean("wmove", listOf("pages", "sord", "sico").any { !prefs.getString(it, "").isNullOrBlank() }),
+            rollMany = prefs.getBoolean("rmany", prefs.getBoolean("setup", false)),
+            quietTile = prefs.getBoolean("qtile", d.quietTile),
+            quietMin = prefs.getInt("qmin", d.quietMin).coerceIn(15, 720),
+            quietWarn = prefs.getBoolean("qwarn", d.quietWarn),
+            quietChannel = prefs.getInt("qchan", 0),
             sideOrder = (prefs.getString("sord", "") ?: "").split(',').filter { it.isNotEmpty() },
             sideIcons = (prefs.getString("sico", "") ?: "").split(',').mapNotNull { r -> r.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
             layoutLock = prefs.getBoolean("lock", false),

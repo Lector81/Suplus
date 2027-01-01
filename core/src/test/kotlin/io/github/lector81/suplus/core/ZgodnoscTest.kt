@@ -19,7 +19,7 @@ class ZgodnoscTest {
         val s = SuplaSession(29) { out.append(hex(it)) }
         val id = Identity(
             "svr5.supla.org", "jan@example.com", "tajne", ByteArray(16) { (it * 7 + 1).toByte() },
-            ByteArray(16) { (255 - it * 3).toByte() }, "Panel łazienka", "SuplaTab 0.2.0",
+            ByteArray(16) { (255 - it * 3).toByte() }, "Panel łazienka", "Suplus 0.2.0",
         )
         var checked = 0
         var i = 0

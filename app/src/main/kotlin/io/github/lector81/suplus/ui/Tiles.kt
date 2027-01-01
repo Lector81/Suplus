@@ -49,6 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import io.github.lector81.suplus.Weather
+import io.github.lector81.suplus.core.AutoBox
+import io.github.lector81.suplus.core.autoBox
+import io.github.lector81.suplus.core.sortShare
 import io.github.lector81.suplus.core.HvacWork
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +63,8 @@ import io.github.lector81.suplus.core.GateLook
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.HvacMode
 import io.github.lector81.suplus.core.Kind
+import io.github.lector81.suplus.core.Many
+import io.github.lector81.suplus.core.manyOf
 import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.Section
 import io.github.lector81.suplus.core.Tone
@@ -77,7 +82,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
 private const val GAP = 16
-internal val SMALL = setOf(Section.SENSOR, Section.SWITCH, Section.POWER, Section.VALVE)
+internal val SMALL = setOf(Section.SENSOR, Section.COUNTER, Section.SWITCH, Section.POWER, Section.VALVE)
 
 /** To, czego potrzebuja kafelki oprocz samego kanalu. */
 class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Asking, val ask: (Question) -> Unit, val lamp: (Int) -> Unit, val mode: (Int) -> Unit, val main: Boolean = false, val weather: Weather? = null, val hold: (Int, Int) -> Unit = { _, _ -> }, val menu: ((LayoutCoordinates?, Int) -> Unit)? = null, val details: (Int) -> Unit = {})
@@ -85,13 +90,14 @@ class TileEnv(val settings: Settings, val now: LocalDateTime, val actions: Askin
 /** Sekcje z kafelkami. Uklad jak w SupLans: bramy i termostaty po pol szerokosci, rolety pol, czujniki i swiatla po cwierc. */
 @Composable
 fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
-    val groups = list.groupBy { sectionOf(it, home) }
-    fun n(s: Section) = groups[s]?.size ?: 0
+    val groups = list.groupBy { autoBox(it, home, split = !env.main) }.toSortedMap()
+    fun n(s: Section) = groups.entries.sumOf { (k, l) -> if (k.section == s) l.size else 0 }
     val wide = width >= 900
     val small = Section.entries.count { it in SMALL && n(it) > 0 }       // zwarte listy: czujniki, swiatla, wlaczniki, zawory
-    val shares = Section.entries.filter { n(it) > 0 }.map { s ->
-        s to when {
-            !home -> 1f
+    val shares = groups.map { (k, l) ->
+        val s = k.section
+        k to when {
+            !home -> if ((s == Section.SHUTTER || s == Section.GATE) && wide) sortShare(groups.size, l.size) else 1f
             s == Section.GATE || s == Section.HVAC ->
                 if (wide && n(Section.GATE) in 1..2 && n(Section.HVAC) in 1..2) 0.5f else 1f
             s == Section.SHUTTER -> if (wide && small > 0) 0.5f else 1f
@@ -100,8 +106,8 @@ fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
             else -> 1f
         }
     }
-    val rows = ArrayList<List<Pair<Section, Float>>>()
-    var row = ArrayList<Pair<Section, Float>>()
+    val rows = ArrayList<List<Pair<AutoBox, Float>>>()
+    var row = ArrayList<Pair<AutoBox, Float>>()
     fun flush() {
         val sum = row.sumOf { it.second.toDouble() }.toFloat()
         rows += row.map { it.first to it.second / sum }                  // niepelny wiersz wypelnia cala szerokosc
@@ -125,7 +131,8 @@ fun Sections(list: List<ChannelView>, home: Boolean, width: Int, env: TileEnv) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: TileEnv) {
+private fun SectionCard(box: AutoBox, list: List<ChannelView>, inner: Int, env: TileEnv) {
+    val s = box.section
     val settings = env.settings
     val actions = env.actions
     Column(Modifier.fillMaxWidth().fillMaxHeight().background(C.Card, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -134,13 +141,14 @@ private fun SectionCard(s: Section, list: List<ChannelView>, inner: Int, env: Ti
             val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
             val shape = RoundedCornerShape(10.dp)
             // numer boksu jest taki sam jak w ukladzie, ktory powstanie z tej sekcji
-            val menu = env.menu?.let { m -> { m(at, s.ordinal + 1) } }
+            val menu = env.menu?.let { m -> { m(at, box.id) } }
             Box(
                 Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { at = it }.ring(shape).clip(shape)
-                    .then(if (menu == null) Modifier else Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "menu boksu ${s.title}", onLongClick = menu, onClick = { if (keys) menu() })),
+                    .then(if (menu == null) Modifier else Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "menu boksu ${box.title}", onLongClick = menu, onClick = { if (keys) menu() })),
                 contentAlignment = Alignment.CenterStart,
-            ) { Txt(s.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1) }
-            if (s == Section.SHUTTER && list.size > 1) Btn({ actions.closeAll(list) }, Modifier.size(190.dp, 36.dp), "Zamknij wszystkie", style = T.s16)
+            ) { Txt(box.title, T.s16.copy(letterSpacing = T.s16.fontSize / 16), C.Mut, lines = 1) }
+            // karta uklada sie sama: przyciski sa tylko tam, gdzie do 0.6.4 bylo "Zamknij wszystkie"
+            manyOf(list)?.takeIf { it == Many.SHUTTERS && settings.rollMany }?.let { ManyButtons(it, list, actions, inner < 370) }
         }
         val window = s == Section.SHUTTER && settings.shutterWindow && (settings.shutterHome || !env.main)
         val big = settings.bigTiles && (s == Section.SWITCH || s == Section.POWER || s == Section.VALVE)
@@ -171,9 +179,8 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
             Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
-            Section.MEDIA -> MediaTile(v, env.now, env.details)
             Section.TEMP -> TempTile(v, env.now, env.details)
-            Section.SENSOR -> SensorRow(v, cell >= 300, env.now, env.details)
+            Section.SENSOR, Section.COUNTER -> SensorRow(v, cell >= 300, env.now, env.details)
         }
 }
 

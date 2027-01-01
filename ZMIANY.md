@@ -1,5 +1,35 @@
 # Co się zmieniło
 
+## 0.8.0
+### Własne ekrany
+- **Dodaj własny ekran** z dowolną nazwą i ikoną, a na nim te kanały, sceny i grupy, które chcesz. Przytrzymaj ikonę na lewym pasku albo wybierz **Wygląd → Boksy i kafelki → Dodaj ekran**.
+- **Zakładki po swojemu:** zmienisz teraz także ich nazwy, a każdą oprócz „Dom” możesz usunąć. Do 0.6.5 dało się zmienić tylko ikonę i kolejność.
+- **Trzeci sposób grupowania kanałów: „Własne”**, obok typu i lokalizacji. Włącza się sam, gdy zmienisz układ, a do poprzednich możesz w każdej chwili wrócić.
+- **Karta „Pozostałe”** pokazuje kanały, których nie ma na żadnym ekranie, także nowo dodane urządzenia. Zastępuje pasek „Poza boksami”.
+- **Liczniki mają osobną kartę**, obok czujników: prąd, woda, gaz, ciepło i inne liczniki. W „Pozostałe” i na kartach lokalizacji to dwa osobne boksy.
+- **Zużycie za bieżący miesiąc** na kafelku licznika albo gniazdka, obok 24 h, 7 i 30 dni. Przytrzymaj kafelek i wybierz „Bieżący miesiąc”.
+- **Moc z jednym miejscem po przecinku**, np. „17,3 W”.
+- **Osobne boksy według rodzaju:** na karcie „Rolety” rolety, żaluzje, markizy, zasłony i inne, a na karcie „Bramy” bramy, furtki i drzwi.
+- **Zacznij od nowa:** przycisk „Usuń ekrany” zostawia tylko „Dom”, a wszystkie inne kanały czekają w „Pozostałe”.
+- Układ ustawiony w starszej wersji przejdzie do „Własne” bez zmian.
+
+### Cisza
+- **Wyciszenie jednym dotknięciem** na czas od 15 minut do 12 godzin. Kafelek „Cisza” odlicza czas, a dźwięk wraca sam. Włączysz go w **Urządzenie → Dźwięk**.
+- **Wyciszenie z telefonu, sceny albo przycisku:** przypisz kanał SUPLA o nazwie „Cisza”, a wyciszy wszystkie urządzenia z Suplusem, które go używają.
+- **Ostrzeżenia, np. o zalaniu, grają mimo ciszy.** Możesz to wyłączyć.
+
+### Steruj grupą
+- **Przyciski dla całego boksu:** „Otwórz” i „Zamknij” albo „Włącz” i „Wyłącz”, gdy w boksie są same bramy, rolety, światła, zawory albo włączniki i gniazdka. Przytrzymaj tytuł boksu i wybierz „Steruj grupą”.
+- **Pytanie przed wykonaniem** możesz wyłączyć osobno dla każdego boksu. Brama o niepewnym położeniu nie ruszy nawet wtedy, a zawór zamknięty po alarmie otworzysz tylko pojedynczo.
+
+### Reszta
+- **Wykres termostatu** pokazuje także drugą temperaturę, np. podłogi.
+- **Ikona na ekranie głównym telewizora** z Android TV lub Google TV.
+- **„Dostępna aktualizacja” na górnym pasku pulsuje**, więc trudniej ją przeoczyć.
+- **Wszystkie suwaki wyglądają tak samo:** cienki pasek z kropką, także jasność, głośność i rolety.
+- Poprawka: gdy roleta, światło, gniazdko, termostat albo cała grupa jest już w wybranym stanie, komunikat mówi np. „już otwarta” zamiast „wysłano odsłoń”.
+- Numer 0.7.0 ma osobna wersja próbna na Androida 6 i 7, dlatego po 0.6.5 jest 0.8.0.
+
 ## 0.6.5
 - Poprawka dla pilota na telewizorze: **suwaki zapisują ustawioną wartość**. Dotyczy jasności, barwy i koloru światła, rolet pokazanych jako pasek oraz suwaków w ustawieniach.
 - Podczas ustawiania pod suwakiem widać podpowiedź: OK zapisuje, Wstecz anuluje.
