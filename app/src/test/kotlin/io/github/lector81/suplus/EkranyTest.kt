@@ -1722,7 +1722,7 @@ class EkranyTest {
         assertEquals(mapOf(BoxItem(ItemKind.CHANNEL, 15) to TileSize.BIG), saved.named("WEJŚCIE").sizes)
         set("Gniazdko TV", "Duży")
         rule.onNodeWithText("Stół").performTouchInput { longClick() }                                 // sciemniacz ma najpierw okno swiatla
-        rule.onNodeWithContentDescription("ustawienia kanału", substring = true).performClick()
+        rule.onNodeWithContentDescription("ustawienia: Stół").performClick()
         rule.onNodeWithText("Szeroki").performScrollTo().performClick()
         rule.onNodeWithText("Gotowe").performClick()
         rule.waitForIdle()
