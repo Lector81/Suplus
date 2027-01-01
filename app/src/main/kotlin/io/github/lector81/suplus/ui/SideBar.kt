@@ -118,7 +118,7 @@ internal fun SideBar(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, ed
             )
             Spacer(Modifier.height(10.dp))
             SideTab(Icons.Home, Tab.HOME.title, tab == Tab.HOME, high, Modifier.ring(shape).clip(shape).clickable(role = Role.Tab) { onTab(Tab.HOME, 0) })
-            Box(Modifier.padding(vertical = 5.dp).size(60.dp, 2.dp).background(C.Btn))
+            Box(Modifier.padding(top = 5.dp).size(60.dp, 2.dp).background(C.Btn))
             SideList(ui, tab, room, items, high, gap, editor, actions, onTab, Modifier.weight(1f))
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFF222C33)))
@@ -155,7 +155,7 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
             delay(16)
         }
     }
-    Box(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+    Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = 5.dp)) {          // miejsce na obwodke pilota
         Box(Modifier.fillMaxWidth().height((items.size * (high + gap) + 8).dp)) {
             for ((i, x) in items.withIndex()) key(x.key) {
                 val lift = held == x.key

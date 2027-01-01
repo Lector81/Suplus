@@ -54,7 +54,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.IntrinsicSize
+import io.github.lector81.suplus.core.tileRows
+import io.github.lector81.suplus.core.TileSpec
+import io.github.lector81.suplus.core.TileSize
+import io.github.lector81.suplus.core.TileCell
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -197,10 +203,36 @@ private fun resized(ui: UiState, page: BoxPage, all: List<HomeBox>, b: HomeBox, 
     val inner = b.w * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
     val lines = linesOf(shownItems(ui, b, groups, page.compact), inner, ui.settings, page.main, b)
     val high = lines.withIndex().sumOf { (i, l) ->
-        l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, page.main, box = b), inner) } ?: if (x.quiet) (if (b.big ?: ui.settings.bigTiles) QUIET_BIG else QUIET_SMALL) else if (x.group != null) 138 else 64 } + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
+        (if (l.cells != null) gridHigh(l, ui, inner, page, b) else l.items.maxOf { x -> x.channel?.let { tallOf(it, Look(ui.settings, x.section, inner, page.main, box = b), inner) } ?: if (x.quiet) (if (b.big ?: ui.settings.bigTiles) QUIET_BIG else QUIET_SMALL) else if (x.group != null) 138 else 64 }) + if (i == 0) 0 else maxOf(l.gap, lines[i - 1].gap)
     }
     return Boxes.put(all, b.copy(h = maxOf(b.h, Boxes.rowsFor(high))))
 }
+
+/** Wysokosc wiersza z kafelkami roznej wielkosci. Brama z czujnikiem jest tu nizsza niz w zwyklym szacunku, bo taka jest naprawde. */
+private fun gridHigh(l: Line, ui: UiState, inner: Int, page: BoxPage, b: HomeBox): Int = l.cells!!.maxOf { c ->
+    c.items.sumOf { x ->
+        val size = b.sizeOf(x, ui.settings)
+        when {
+            size != null -> if (size == TileSize.SMALL) 50 else 110
+            x.section == Section.GATE -> 84
+            else -> tallOf(x.channel!!, Look(ui.settings, x.section, inner, page.main, box = b), inner)
+        }
+    } + (c.items.size - 1) * 10
+}
+
+/** Uklad po zmianie rozmiaru jednego kafelka; null = kanalu nie ma na tej karcie. */
+internal fun tileSized(ui: UiState, page: BoxPage, item: BoxItem, size: TileSize?, groups: List<GroupView>): List<HomeBox>? {
+    val all = boxesOf(ui, page)
+    val b = all.firstOrNull { item in it.items } ?: return null
+    val next = Boxes.size(all, b.id, item, size)
+    return resized(ui, page, next, next.first { it.id == b.id }, groups)
+}
+
+private val SIZED = setOf(Section.SWITCH, Section.POWER, Section.VALVE)
+internal fun canSize(v: ChannelView, page: BoxPage) = sectionOf(v, page.compact) in SIZED
+
+/** Rozmiar kafelka po uwzglednieniu ustawien boksu; null = ten rodzaj ma jeden rozmiar. */
+private fun HomeBox.sizeOf(x: Shown, s: Settings): TileSize? = if (x.section !in SIZED) null else sizes[x.item] ?: if (big ?: s.bigTiles) TileSize.BIG else TileSize.SMALL
 
 /** Ile kolumn i jakie odstepy maja kafelki w boksie o tej szerokosci. */
 private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, box: HomeBox? = null, quiet: Boolean = false) {
@@ -226,10 +258,31 @@ private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>, compa
     }
 }
 
-private class Line(val items: List<Shown>, val columns: Int, val gap: Int)
+/** [cells] = wiersz z kafelkami roznej wielkosci; null = zwykly, kazdy kafelek w jednej kolumnie. */
+private class Line(val items: List<Shown>, val columns: Int, val gap: Int, val cells: List<TileCell<Shown>>? = null)
+
+/** Boks, w ktorym ktos zmienil rozmiar choc jednego kafelka, uklada sie na wspolnej siatce. Pozostale wygladaja tak jak dotad. */
+private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
+    if (list.none { it.item in box.sizes && it.section in SIZED }) return plainLines(list, inner, s, main, box)
+    fun own(x: Shown) = x.section == null || x.section == Section.SHUTTER        // sceny, grupy, cisza i rolety maja wlasne kolumny
+    val out = ArrayList<Line>()
+    var i = 0
+    while (i < list.size) {
+        val part = list.drop(i).takeWhile { own(it) == own(list[i]) }
+        i += part.size
+        if (own(part[0])) { out += plainLines(part, inner, s, main, box); continue }
+        val columns = Look(s, if (part.all { it.section in SIZED }) part[0].section else Section.GATE, inner, main, box = box).columns
+        val tiles = part.map { x ->
+            val size = box.sizeOf(x, s)
+            TileSpec(x, if (size == TileSize.WIDE) 2 else 1, tall = if (size != null) size != TileSize.SMALL else x.section !in SMALL, stack = size == TileSize.SMALL)
+        }
+        for (r in tileRows(tiles, columns)) out += Line(r.flatMap { it.items }, columns, 10, r)
+    }
+    return out
+}
 
 /** Sasiednie pozycje o tej samej liczbie kolumn staja obok siebie, nawet gdy to rozne urzadzenia. */
-private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
+private fun plainLines(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
     val out = ArrayList<Line>()
     var run = ArrayList<Shown>()
     var last: Look? = null
@@ -246,6 +299,7 @@ private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, b
 
 @Composable
 private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, box: HomeBox) {
+    if (line.cells != null) return GridRow(line, line.cells, inner, ui, env, box)
     val cell = (inner - (line.columns - 1) * 12) / line.columns
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (x in line.items) key(x.item) {
@@ -254,11 +308,39 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, box: Home
                 if (v != null) Look(env.settings, x.section, inner, env.main, box = box).let { ChannelCell(v, x.section!!, cell, it.big, it.window, env) }
                 x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold) }
                 x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300) }
-                if (x.quiet) QuietTile(ui, env, big = (box.big ?: ui.settings.bigTiles) && cell >= 300)
+                if (x.quiet) QuietTile(ui, env, big = box.big ?: (ui.settings.bigTiles && cell >= 300), narrow = cell < 300)
             }
         }
         repeat(line.columns - line.items.size) { Spacer(Modifier.weight(1f)) }
     }
+}
+
+/** Wiersz, w ktorym male, duze i szerokie kafelki stoja obok siebie. Wysokie wyrownuja sie do najwyzszego. */
+@Composable
+private fun GridRow(line: Line, cells: List<TileCell<Shown>>, inner: Int, ui: UiState, env: TileEnv, box: HomeBox) {
+    val one = (inner - (line.columns - 1) * 12) / line.columns.toFloat()
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (c in cells) {
+            val w = one * c.span + 12 * (c.span - 1)
+            @Composable
+            fun Tile(x: Shown) = key(x.item) {
+                val v = x.channel!!
+                ChannelCell(v, x.section!!, w.toInt(), box.sizeOf(x, ui.settings).let { it != null && it != TileSize.SMALL }, false, env)
+            }
+            val x = c.items[0]
+            if (c.items.size == 1 && box.sizeOf(x, ui.settings) != TileSize.SMALL && x.section !in STIFF) Box(Modifier.width(w.dp).fillMaxHeight(), propagateMinConstraints = true) { Tile(x) }
+            else Column(Modifier.width(w.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (i in c.items) Tile(i) }
+        }
+    }
+}
+
+/** Wiersze tekstu: nie rozciagaja sie razem z wysokim sasiadem. */
+private val STIFF = setOf(Section.SENSOR, Section.COUNTER)
+
+/** Obcina to, co wystaje z boksu, ale zostawia miejsce na obwodke pilota, ktora siega poza kafelek. */
+private fun Modifier.clipAround() = drawWithContent {
+    val o = 6.dp.toPx()
+    clipRect(-o, -o, size.width + o, size.height + o) { this@drawWithContent.drawContent() }
 }
 
 /** Uklada tyle wierszy, ile miesci boks; zamiast reszty jest przycisk „jeszcze N”. */
@@ -313,7 +395,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
             manyIn(list, b, ui.settings)?.let { ManyButtons(it, all, env.actions, w < 400, b.asks(it)) }
         }
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipAround()) {
             if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b), inner, ui, env, b) { editor.full = b.id }
             else if (b.items.isNotEmpty()) Txt(if (ui.link.link == Link.OK) "Kanały z tego boksu są ukryte albo zniknęły z konta." else "Czekam na połączenie...", T.s16, C.Mut)
         }
@@ -566,7 +648,7 @@ internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeE
         else Shade({ editor.full = null }) {
             Column(Modifier.width(880.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Txt(b.title.ifEmpty { "Boks" }, T.s24, lines = 1)
-                Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     for ((i, l) in linesOf(list, 824, env.settings, env.main, b).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b) }
                 }
                 Btn({ editor.full = null }, Modifier.fillMaxWidth().height(52.dp), "Zamknij", style = T.s20)

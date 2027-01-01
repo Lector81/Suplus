@@ -65,7 +65,7 @@ private fun BatteryIcon(b: TabletBattery, click: () -> Unit) {
             drawRoundRect(C.Mut, Offset(size.width * 0.3f, 0f), Size(size.width * 0.4f, cap + u), CornerRadius(u))
             drawRoundRect(C.Mut, Offset(1.25f * u, cap + 1.25f * u), Size(size.width - 2.5f * u, size.height - cap - 2.5f * u), CornerRadius(4 * u), style = Stroke(2.5f * u))
             val room = size.height - cap - 9 * u
-            val h = (room * b.level / 100f).coerceIn(2 * u, room)
+            val h = (room * b.level / 100f).coerceIn(2 * u, maxOf(2 * u, room))           // przy starcie okno bywa jeszcze bez wysokosci
             drawRoundRect(if (low) C.Orange else C.Green, Offset(4.5f * u, size.height - 4.5f * u - h), Size(size.width - 9 * u, h), CornerRadius(1.5f * u))
             if (b.plugged) {
                 val s = 10 * u

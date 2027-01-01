@@ -3,6 +3,7 @@ package io.github.lector81.suplus
 import java.io.File
 import android.content.ActivityNotFoundException
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lightUp(intent)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             val settings by panel.settings.collectAsState()
@@ -117,6 +119,37 @@ class MainActivity : ComponentActivity() {
                 actions,
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        lightUp(intent)
+    }
+
+    /**
+     * Start razem z tabletem: ekran mogl juz zgasnac, wiec trzeba go zapalic. Blokady z haslem nie omijamy,
+     * bo inaczej kazdy moglby sterowac domem; zwykla blokada z przesunieciem znika sama.
+     */
+    private fun lightUp(from: Intent?) {
+        if (from?.getBooleanExtra(LIGHT_UP, false) != true) return
+        from.removeExtra(LIGHT_UP)
+        val guard = getSystemService(KeyguardManager::class.java)
+        val open = guard?.isKeyguardSecure != true
+        screenOn(true, open)
+        if (open && guard?.isKeyguardLocked == true) guard.requestDismissKeyguard(this, null)
+        window.decorView.postDelayed({ screenOn(false, false) }, 10_000)    // dotyczy tylko tego jednego startu
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenOn(on: Boolean, overLock: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(overLock)
+            setTurnScreenOn(on)
+            return
+        }
+        val flags = WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+        window.clearFlags(flags)
+        if (on) window.addFlags(if (overLock) flags else WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
     }
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -328,6 +361,7 @@ private fun java.io.InputStream.readNBytesSafe(max: Int): String {
     return out.toString("UTF-8")
 }
 
+private const val LIGHT_UP = "zapal"
 private const val WATCH_BEFORE = 10_000L
 private const val HOLD_MAX = 30 * 60_000L                   // zaciety czujnik nie zostawi ekranu wlaczonego na cala noc
 
@@ -339,7 +373,7 @@ class BootReceiver : BroadcastReceiver() {
         val s = store.value
         val open = if (intent.action == Intent.ACTION_BOOT_COMPLETED) s.autostart else (store.takeReopen() || s.autostart) && s.reopen
         if (!open) return
-        runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(LIGHT_UP, intent.action == Intent.ACTION_BOOT_COMPLETED)) }
             .onFailure { Log.w("Suplus", "autostart", it) }
     }
 }

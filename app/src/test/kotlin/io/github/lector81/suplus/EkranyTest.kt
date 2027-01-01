@@ -96,6 +96,7 @@ import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.OwnCard
 import io.github.lector81.suplus.core.QUIET_ITEM
+import io.github.lector81.suplus.core.TileSize
 import org.json.JSONObject
 import io.github.lector81.suplus.core.Ask
 import io.github.lector81.suplus.core.Asks
@@ -1699,6 +1700,81 @@ class EkranyTest {
             rule.onAllNodesWithText(page).onFirst().performClick()
         }
         rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
+    }
+
+    // ---- 0.8.1 ----
+    /** Rozmiar jednego kafelka: duzy staje obok furtki, a male jeden pod drugim. */
+    @Test
+    fun rozmiarKafelka() {
+        fun items(vararg ids: Int) = ids.map { BoxItem(ItemKind.CHANNEL, it) }
+        val boxes = listOf(HomeBox(1, "WEJŚCIE", 0, 0, 4, 3, items(2, 15, 16, 19, 33, 20)), HomeBox(2, "OGRÓD", 0, 3, 1, 3, items(14, 18)))
+        open(state.copy(settings = state.settings.copy(boxes = boxes)))
+        shot("rozmiar-przed")
+        fun set(name: String, size: String) {
+            rule.onAllNodesWithText(name).onFirst().performTouchInput { longClick() }
+            rule.onNodeWithText(size).performScrollTo()
+            if (size == "Duży" && name == "Ogród") shot("rozmiar-okno")
+            rule.onNodeWithText(size).performClick()
+            rule.onNodeWithText("Gotowe").performClick()
+            rule.waitForIdle()
+        }
+        set("Ogród", "Duży")
+        assertEquals(mapOf(BoxItem(ItemKind.CHANNEL, 15) to TileSize.BIG), saved.named("WEJŚCIE").sizes)
+        set("Gniazdko TV", "Duży")
+        rule.onNodeWithText("Stół").performTouchInput { longClick() }                                 // sciemniacz ma najpierw okno swiatla
+        rule.onNodeWithContentDescription("ustawienia kanału", substring = true).performClick()
+        rule.onNodeWithText("Szeroki").performScrollTo().performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitForIdle()
+        shot("rozmiar-po")
+        val top = { n: String -> rule.onAllNodesWithText(n).onFirst().fetchSemanticsNode().boundsInRoot }
+        assertEquals(true, top("Gniazdko biurko").top > top("Podjazd").bottom && kotlin.math.abs(top("Gniazdko biurko").left - top("Podjazd").left) < 2f)
+        rule.onAllNodesWithText("Salon").onFirst().assertIsDisplayed()
+        set("Ogród", "Jak w boksie")
+        assertEquals(2, saved.named("WEJŚCIE").sizes.size)
+        assertEquals(emptyMap<BoxItem, TileSize>(), saved.named("OGRÓD").sizes)
+    }
+
+    /** csharnas: duza Cisza w boksie na jedno pole. */
+    @Test
+    fun ciszaWaska() {
+        val boxes = listOf(
+            HomeBox(1, "TERMOSTATY", 0, 0, 2, 3, listOf(BoxItem(ItemKind.CHANNEL, 3), BoxItem(ItemKind.CHANNEL, 4))), HomeBox(2, "SUPLUS", 2, 0, 1, 3, listOf(QUIET_ITEM)),
+            HomeBox(3, "CISZA", 3, 0, 1, 3, listOf(QUIET_ITEM), big = true),
+        )
+        open(state.copy(settings = state.settings.copy(quietTile = true, boxes = boxes)))
+        rule.onNodeWithText("SUPLUS").performTouchInput { longClick() }
+        rule.onNodeWithText("Duże kafelki").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Dźwięk włączony").assertCountEquals(2)
+        shot("cisza-waska")
+        ui = ui.copy(quietUntil = LocalDateTime.of(2026, 12, 21, 23, 54, 40).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        rule.waitForIdle()
+        shot("cisza-waska-wlaczona")
+    }
+
+    /** Gooold: biala obwodka pilota byla ucieta w pierwszym wierszu boksu i na lewym pasku. */
+    @Test
+    fun obwodkaPilota() {
+        remote()
+        rule.onNodeWithText("Brama wjazdowa").requestFocus()
+        shot("pilot-obwodka-boks")
+        rule.onNodeWithText("Bramy").requestFocus()
+        shot("pilot-obwodka-pasek")
+    }
+
+    /** Simono: przy starcie okno ma przez chwile zerowa wysokosc i aplikacja padala przy rysowaniu baterii. */
+    @Test
+    fun oknoBezWysokosci() {
+        var high by mutableStateOf(0)
+        val s = state.copy(battery = TabletBattery(57, false), settings = state.settings.copy(showBattery = true, shutterWindow = true, shutterHome = true))
+        rule.setContent { androidx.compose.foundation.layout.Box(Modifier.size(1280.dp, 800.dp)) { androidx.compose.foundation.layout.Box(Modifier.size(1280.dp, high.dp)) { PanelScreen(s, actions) } } }
+        for (h in listOf(0, 10, 30, 60, 120, 800)) {
+            high = h
+            rule.waitForIdle()
+            rule.onRoot().captureRoboImage("build/bez-wysokosci-$h.png")
+        }
+        rule.onNodeWithText("57%").assertIsDisplayed()
     }
 
     // ---- boksy na pozostalych kartach ----

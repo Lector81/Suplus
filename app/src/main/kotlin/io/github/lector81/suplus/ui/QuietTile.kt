@@ -45,7 +45,7 @@ internal fun quietLeft(ui: UiState): Long = (ui.quietUntil - ui.now.atZone(ZoneI
 /** Kafelek ciszy: dotkniecie wycisza Suplusa na ustawiony czas, drugie wlacza dzwiek. Pierscien ubywa razem z czasem. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun QuietTile(ui: UiState, env: TileEnv, big: Boolean) {
+internal fun QuietTile(ui: UiState, env: TileEnv, big: Boolean, narrow: Boolean = false) {
     val left = quietLeft(ui)
     val on = left > 0
     val shape = RoundedCornerShape(if (big) 16.dp else 12.dp)
@@ -54,11 +54,18 @@ internal fun QuietTile(ui: UiState, env: TileEnv, big: Boolean) {
         Modifier.fillMaxWidth().height((if (big) QUIET_BIG else QUIET_SMALL).dp).ring(shape).clip(shape).background(if (on) C.LitQuiet else C.Tile).then(if (on) Modifier.border(2.dp, C.Quiet, shape) else Modifier)
             .combinedClickable(role = Role.Button, onClickLabel = if (on) "włącz dźwięk" else "wycisz na $length", onLongClickLabel = "przenieś", onLongClick = { env.hold(SUBJECT_QUIET, 0) }) { env.actions.quiet() }
             .semantics { contentDescription = if (on) "cisza, zostało ${leftText(left)}" else "cisza: dźwięk włączony" }
-            .padding(horizontal = if (big) 18.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 10.dp),
+            .padding(horizontal = if (big && !narrow) 18.dp else if (big) 12.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big && !narrow) 18.dp else if (big) 12.dp else 10.dp),
     ) {
-        Dial(on, left / (ui.settings.quietMin * 60_000f), if (big) 96 else 34)
-        if (big) Column(Modifier.weight(1f)) {
+        Dial(on, left / (ui.settings.quietMin * 60_000f), if (big && narrow) 64 else if (big) 96 else 34)
+        if (big && narrow) Column(Modifier.weight(1f)) {
+            Txt(QUIET_NAME, T.s20, lines = 1)
+            if (on) {
+                Txt(leftText(left), T.s24, C.Quiet, lines = 1)
+                Txt("do " + Instant.ofEpochMilli(ui.quietUntil).atZone(ZoneId.systemDefault()).let { "${it.hour}:" + "%02d".format(it.minute) }, T.s16, C.Mut, lines = 1)
+            } else Txt("Dźwięk włączony", T.s16, C.Mut, lines = 2)
+        }
+        else if (big) Column(Modifier.weight(1f)) {
             Txt(QUIET_NAME, T.s20, lines = 1)
             Txt(if (on) leftText(left) else "Dźwięk włączony", if (on) T.s36 else T.s24, if (on) C.Quiet else C.Fg, lines = 1)
             Txt(if (on) "Dźwięk wróci o " + Instant.ofEpochMilli(ui.quietUntil).atZone(ZoneId.systemDefault()).let { "${it.hour}:" + "%02d".format(it.minute) } else "Dotknij, aby wyciszyć na $length", T.s16, C.Mut, lines = 1)
