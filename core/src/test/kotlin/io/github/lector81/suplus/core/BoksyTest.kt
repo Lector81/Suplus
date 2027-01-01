@@ -97,4 +97,40 @@ class BoksyTest {
         assertEquals(listOf("c", "a", "b", "d"), sideOrdered(listOf("a", "b", "c", "d"), listOf("c", "a", "z", "b")) { it })
         assertEquals(listOf("a", "b"), sideOrdered(listOf("a", "b"), emptyList()) { it })
     }
+
+    @Test
+    fun rozmiaryKafelkow() {
+        val (one, two) = c(1)[0] to c(2)[0]
+        val all = listOf(HomeBox(1, "A", 0, 0, 2, 3, listOf(one, two), big = true))
+        val sized = Boxes.size(Boxes.size(all, 1, one, TileSize.WIDE), 1, two, TileSize.SMALL)
+        assertEquals(mapOf(one to TileSize.WIDE, two to TileSize.SMALL), sized[0].sizes)
+        assertEquals(sized, Boxes.read(Boxes.write(sized)))
+        assertEquals("1|0|0|2|3|A|c1,c2|d;c1s;c2m|", Boxes.write(sized))
+        assertEquals(all, Boxes.read("1|0|0|2|3|A|c1,c2|d|"))                                         // zapis z 0.8.0
+        assertEquals(mapOf(two to TileSize.SMALL), Boxes.take(sized, one)[0].sizes)
+        assertEquals(mapOf(one to TileSize.WIDE), Boxes.items(sized, 1, listOf(one))[0].sizes)
+        assertEquals(mapOf(one to TileSize.WIDE), Boxes.size(sized, 1, two, null)[0].sizes)
+        assertEquals(mapOf(one to TileSize.BIG), Boxes.read("1|0|0|2|3|A|c1|;c1d;c9x;zz;|")[0].sizes)
+    }
+
+    @Test
+    fun wierszeKafelkow() {
+        // g = brama, B = duzy, W = szeroki, c = czujnik, cyfry = male
+        fun rows(text: String, columns: Int) = tileRows(text.map { TileSpec(it, if (it == 'W') 2 else 1, it in "gBW", it.isDigit()) }, columns)
+            .joinToString(" ") { r -> r.joinToString("|") { c -> c.items.joinToString("") + if (c.span > 1) "x${c.span}" else "" } }
+        assertEquals("g|B|12 Wx2|B", rows("gB12WB", 3))
+        assertEquals("1|2|3 4", rows("1234", 3))
+        assertEquals("12|B|B", rows("12BB", 3))
+        assertEquals("1|2|3 4|B", rows("1234B", 3))
+        assertEquals("g|12|34 5", rows("g12345", 3))
+        assertEquals("B|12 W", rows("B12W", 2).replace("x2", ""))
+        assertEquals("W 1 2 g", rows("W12g", 1))
+        assertEquals("c|1|2 g|c", rows("c12gc", 3))
+        assertEquals("", rows("", 3))
+        for (n in 1..6) for (t in listOf("gB12WB", "1234567B8W9g", "cc1Wc2B345", "WWW1")) {
+            val r = tileRows(t.map { TileSpec(it, if (it == 'W') 2 else 1, it in "gBW", it.isDigit()) }, n)
+            assertEquals(t, r.flatten().flatMap { it.items }.joinToString(""))                       // nic nie ginie, kolejnosc zostaje
+            check(r.all { row -> row.sumOf { it.span } <= n })
+        }
+    }
 }

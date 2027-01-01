@@ -208,13 +208,13 @@ private fun DrawScope.handles(side: Boolean, level: Float) {
     val r = CornerRadius(thick / 2)
     if (side) {
         val edge = size.width / 2 * level
-        val x = edge.coerceIn(thick, size.width / 2 - thick * 0.6f)
+        val x = edge.coerceIn(thick, maxOf(thick, size.width / 2 - thick * 0.6f))
         for (at in listOf(x, size.width - x)) {
             drawRect(C.Acc, Offset(at - line / 2, 0f), Size(line, size.height))
             drawRoundRect(C.Acc, Offset(at - thick / 2, center.y - long / 2), Size(thick, long), r)
         }
     } else {
-        val y = (size.height * level).coerceIn(thick, size.height - thick)
+        val y = (size.height * level).coerceIn(thick, maxOf(thick, size.height - thick))
         drawRect(C.Acc, Offset(0f, y - line / 2), Size(size.width, line))
         drawRoundRect(C.Acc, Offset(center.x - long / 2, y - thick / 2), Size(long, thick), r)
     }

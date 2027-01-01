@@ -145,7 +145,7 @@ private fun ColorField(rgb: Int, onPick: (Int) -> Unit) {
         val o = drag ?: Offset(h[0] / 360f, 1 - h[1])
         if (rgb == 0 && drag == null) return@Canvas
         val r = 13.dp.toPx()
-        val at = Offset((o.x * size.width).coerceIn(r, size.width - r), (o.y * size.height).coerceIn(r, size.height - r))
+        val at = Offset((o.x * size.width).coerceIn(r, maxOf(r, size.width - r)), (o.y * size.height).coerceIn(r, maxOf(r, size.height - r)))
         drawCircle(if (drag != null) color(o) else Color(0xFF000000 or rgb.toLong()), r, at)
         drawCircle(Color.Black, r + 1.dp.toPx(), at, style = Stroke(1.dp.toPx()))
         drawCircle(Color.White, r, at, style = Stroke(3.dp.toPx()))

@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.8.0):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.8.1):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Na tablet z Androidem 6 lub 7 jest osobna wersja próbna: [Suplus beta 0.7.0](https://github.com/Lector81/Suplus/releases/tag/v0.7.0-beta1).
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
@@ -19,7 +19,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 - **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta. Gdy brama z dwoma czujnikami jest w połowie drogi, panel ostrzega, że impuls może ją zatrzymać.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
-- **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
+- **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki. Rozmiar możesz zmienić także jednemu światłu, gniazdku albo zaworowi.
 - **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni albo bieżący miesiąc, moc, napięcie i natężenie. Sam ustawiasz, co jest pierwsze na kafelku, np. aktualna moc w watach.
 - **Termostaty:** temperatura co 0,5° albo 0,1°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają, także w procentach.
 - **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
@@ -91,7 +91,7 @@ Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomieni
 - **Przygaszanie** po ustawionym czasie, także do czarnego ekranu. Pierwszy dotyk tylko rozjaśnia ekran i niczego nie naciska.
 - **Rozjaśnianie bez dotyku:** czujnikiem z SUPLA albo ruchem przed przednią kamerą tabletu.
 - **Ochrona baterii tabletu** (funkcja eksperymentalna): ładowanie między wybranymi progami, przez gniazdko SUPLA, które umie wyłączyć się na czas.
-- Pełny ekran, ekran stale włączony, start po włączeniu tabletu, powrót na ekran główny po wybranym czasie.
+- Pełny ekran, ekran stale włączony, start po włączeniu tabletu razem z zapaleniem ekranu, powrót na ekran główny po wybranym czasie.
 - Obsługa dotykiem, pilotem i klawiaturą. Układ poziomy, skaluje się do wielkości ekranu.
 
 <table>

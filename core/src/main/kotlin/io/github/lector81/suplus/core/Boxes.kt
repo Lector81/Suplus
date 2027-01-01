@@ -19,6 +19,9 @@ data class BoxItem(val kind: ItemKind, val id: Int) {
 /** Czy przyciski calego boksu pytaja. Wybor dotyczy jednego rodzaju: gdy w boksie ze swiatlami znajda sie bramy, znow obowiazuja zwykle zasady. */
 data class ManyAsk(val kind: Many, val ask: Boolean)
 
+/** Rozmiar kafelka wybrany dla jednego kanalu; brak = jak w boksie. */
+enum class TileSize(val mark: Char) { SMALL('m'), BIG('d'), WIDE('s') }
+
 /** Boks na ekranie glownym. Polozenie i wielkosc w polach siatki: 4 kolumny, wiersze bez ograniczenia. */
 data class HomeBox(
     val id: Int, val title: String, val x: Int, val y: Int, val w: Int, val h: Int, val items: List<BoxItem> = emptyList(),
@@ -26,6 +29,7 @@ data class HomeBox(
     val window: Boolean? = null,                             // rolety: okno, pasek albo (null) jak w ustawieniach
     val many: Boolean? = null,                               // przyciski dla calego boksu; null = tylko tam, gdzie do 0.6.4 bylo "Zamknij wszystkie"
     val manyAsk: ManyAsk? = null,                            // null = pytanie wedlug zwyklych zasad
+    val sizes: Map<BoxItem, TileSize> = emptyMap(),          // rozmiar pojedynczych swiatel, wlacznikow i zaworow
 ) {
     fun asks(m: Many): Boolean? = manyAsk?.takeIf { it.kind == m }?.ask
     val right get() = x + w
@@ -101,10 +105,11 @@ object Boxes {
 
     private fun edit(all: List<HomeBox>, id: Int, f: (HomeBox) -> HomeBox) = all.map { if (it.id == id) f(it) else it }
     fun rename(all: List<HomeBox>, id: Int, title: String) = edit(all, id) { it.copy(title = clip(title)) }
-    fun items(all: List<HomeBox>, id: Int, items: List<BoxItem>) = edit(all, id) { it.copy(items = items.distinct()) }
+    fun items(all: List<HomeBox>, id: Int, items: List<BoxItem>) = edit(all, id) { b -> b.copy(items = items.distinct(), sizes = b.sizes.filterKeys { it in items }) }
+    fun size(all: List<HomeBox>, id: Int, item: BoxItem, size: TileSize?) = edit(all, id) { it.copy(sizes = if (size == null) it.sizes - item else it.sizes + (item to size)) }
 
     fun has(all: List<HomeBox>, item: BoxItem) = all.any { item in it.items }
-    fun take(all: List<HomeBox>, item: BoxItem) = all.map { it.copy(items = it.items - item) }
+    fun take(all: List<HomeBox>, item: BoxItem) = all.map { it.copy(items = it.items - item, sizes = it.sizes - item) }
 
     /** Dopisuje pozycje do boksu o tej nazwie, a gdy go nie ma, do nowego na dole. */
     fun give(all: List<HomeBox>, item: BoxItem, title: String): List<HomeBox> {
@@ -116,17 +121,23 @@ object Boxes {
     fun clip(title: String) = title.replace(Regex("[|\\n\\r\\t]"), " ").trim().take(40)
 
     // ---- zapis ----
-    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), when (b.big) { null -> ""; true -> "d"; false -> "m" }, when (b.window) { null -> ""; true -> "o"; false -> "p" } + when (b.many) { null -> ""; true -> "g"; false -> "n" } + (b.manyAsk?.let { (if (it.ask) "t" else "x") + it.kind.ordinal } ?: "")).joinToString("|") }
+    fun write(all: List<HomeBox>): String = all.joinToString("\n") { b -> listOf(b.id, b.x, b.y, b.w, b.h, b.title, b.items.joinToString(","), (when (b.big) { null -> ""; true -> "d"; false -> "m" } + b.sizes.entries.joinToString("") { (i, s) -> ";$i${s.mark}" }), when (b.window) { null -> ""; true -> "o"; false -> "p" } + when (b.many) { null -> ""; true -> "g"; false -> "n" } + (b.manyAsk?.let { (if (it.ask) "t" else "x") + it.kind.ordinal } ?: "")).joinToString("|") }
 
     fun read(text: String): List<HomeBox> {
         val list = text.split('\n').mapNotNull { row ->
             val p = row.split('|')
             val n = p.take(5).mapNotNull { it.toIntOrNull() }
             if (p.size !in 7..9 || n.size != 5) null
-            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)) { "d" -> true; "m" -> false; else -> null }, p.getOrElse(8) { "" }.let { if ('o' in it) true else if ('p' in it) false else null }, p.getOrElse(8) { "" }.let { if ('g' in it) true else if ('n' in it) false else null }, p.getOrElse(8) { "" }.let { t -> Regex("([tx])(\\d)").find(t)?.let { r -> Many.entries.getOrNull(r.groupValues[2].toInt())?.let { ManyAsk(it, r.groupValues[1] == "t") } } }))
+            else fit(HomeBox(n[0], p[5], n[1], n[2], n[3], n[4], p[6].split(',').mapNotNull { BoxItem.parse(it) }.distinct(), when (p.getOrNull(7)?.substringBefore(';')) { "d" -> true; "m" -> false; else -> null }, p.getOrElse(8) { "" }.let { if ('o' in it) true else if ('p' in it) false else null }, p.getOrElse(8) { "" }.let { if ('g' in it) true else if ('n' in it) false else null }, p.getOrElse(8) { "" }.let { t -> Regex("([tx])(\\d)").find(t)?.let { r -> Many.entries.getOrNull(r.groupValues[2].toInt())?.let { ManyAsk(it, r.groupValues[1] == "t") } } }, sizesOf(p.getOrElse(7) { "" })))
         }.distinctBy { it.id }
         return if (clean(list)) list else list.fold(emptyList(), ::put)      // uszkodzony zapis: ulozenie od nowa
     }
+
+    /** Rozmiary stoja za srednikiem przy znaku duzych kafelkow. Suplus 0.8.0 pomija wtedy to pole, a boks i tak wczyta. */
+    private fun sizesOf(t: String): Map<BoxItem, TileSize> = t.split(';').drop(1).mapNotNull { r ->
+        val size = TileSize.entries.firstOrNull { it.mark == r.lastOrNull() } ?: return@mapNotNull null
+        BoxItem.parse(r.dropLast(1))?.let { it to size }
+    }.toMap()
 
     /** Uklady wielu kart w jednym tekscie. */
     fun writeAll(pages: Map<String, List<HomeBox>>): String = pages.entries.joinToString("\u000c") { (k, l) -> "$k\n${write(l)}" }

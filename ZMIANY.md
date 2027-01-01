@@ -1,5 +1,13 @@
 # Co się zmieniło
 
+## 0.8.1
+- **Rozmiar pojedynczego kafelka:** światło, gniazdko, włącznik albo zawór może być mały, duży lub szeroki, niezależnie od reszty boksu. Przytrzymaj kafelek i wybierz **Rozmiar kafelka**. Zmiana dotyczy tylko tego boksu.
+- **Duży kafelek staje obok furtki albo bramy**, a dwa małe mieszczą się obok niego jeden pod drugim.
+- **Duża „Cisza” mieści się także w wąskim boksie** i ma wysokość podobną do termostatu. Przytrzymaj tytuł boksu i wybierz „Duże kafelki”.
+- **Start po włączeniu tabletu zapala ekran**, jeśli zdążył zgasnąć. Blokady z hasłem, kodem albo wzorem Suplus nie omija.
+- Poprawka: Suplus nie zamyka się już przy starcie na urządzeniach, na których ekran przez chwilę nie ma wysokości. Awarię powodowała ikona baterii obok zegara.
+- Poprawka dla pilota: biała obwódka wybranego kafelka i ikony na lewym pasku nie jest już ucięta.
+
 ## 0.8.0
 ### Własne ekrany
 - **Dodaj własny ekran** z dowolną nazwą i ikoną, a na nim te kanały, sceny i grupy, które chcesz. Przytrzymaj ikonę na lewym pasku albo wybierz **Wygląd → Boksy i kafelki → Dodaj ekran**.

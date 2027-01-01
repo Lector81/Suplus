@@ -91,6 +91,7 @@ import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.phaseText
 import io.github.lector81.suplus.core.powerText
 import io.github.lector81.suplus.core.sectionOf
+import io.github.lector81.suplus.core.TileSize
 
 /** Szary = spokoj, kolor = pracuje, jest otwarte albo alarmuje. */
 private fun partColor(p: Part): Color = when {
@@ -275,6 +276,7 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
             if (v.chart != null) Btn({ go(HoldStep.CHART) }, Modifier.fillMaxWidth().height(52.dp), if (seriesOf(v.chart!!.func)[0] == Series.USE) "Wykres zużycia" else "Wykres")
             // gdy kafelek nie pyta, tylko tutaj jest impuls niezalezny od czujnika
             if (v.kind == Kind.GATE && v.online) Btn({ close(); actions.send(Op.HOLD, v.id) }, Modifier.fillMaxWidth().height(52.dp), "Wyślij impuls")
+            if (page != null && !page.rest && !v.child && !s.layoutLock && canSize(v, page)) SizeChoice(v, ui, page, actions, own)
             if (v.kind != Kind.READONLY) askOf(v.func)?.let { AskChoice(s.asks, P.SUBJECT_CHANNEL, v.id, it, actions) }
             if (v.kind == Kind.GATE && v.id !in s.cloudIcons) LookChoice(v, s.gateLooks[v.id], actions)
             if (v.kind == Kind.LOCK) DoorChoice(v, ui, go)
@@ -286,6 +288,28 @@ private fun HoldCard(v: ChannelView, ui: UiState, page: BoxPage?, actions: Askin
             }
         }
         Btn(close, Modifier.fillMaxWidth().height(56.dp), "Gotowe", style = T.s24, bg = C.Acc, fg = C.OnAcc)
+    }
+}
+
+/** Rozmiar kafelka w tym jednym boksie. */
+@Composable
+private fun SizeChoice(v: ChannelView, ui: UiState, page: BoxPage, actions: Actions, own: (() -> Unit) -> Unit) {
+    val item = BoxItem(ItemKind.CHANNEL, v.id)
+    val b = boxesOf(ui, page).firstOrNull { item in it.items } ?: return
+    val groups = groupsOf(ui)
+    val now = b.sizes[item]
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Txt("Rozmiar kafelka", T.s20)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((size, name) in listOf(null to "Jak w boksie", TileSize.SMALL to "Mały", TileSize.BIG to "Duży", TileSize.WIDE to "Szeroki")) Btn(
+                {
+                    val save = { tileSized(ui, page, item, size, groups)?.let { l -> actions.change { it.withLayout(ui, page, l) } }; Unit }
+                    if (size == now) Unit else if (page.main) save() else own(save)
+                },
+                Modifier.weight(1f).height(52.dp), name, style = T.s16, bg = if (now == size) C.Acc else C.Btn, fg = if (now == size) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 6.dp),
+            )
+        }
+        Txt("Tylko w boksie ${b.title.ifEmpty { "bez nazwy" }}. Gdzie indziej zostaje bez zmian.", T.s16, C.Mut)
     }
 }
 
