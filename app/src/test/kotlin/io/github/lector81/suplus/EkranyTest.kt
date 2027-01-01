@@ -1774,7 +1774,9 @@ class EkranyTest {
             rule.waitForIdle()
             rule.onRoot().captureRoboImage("build/bez-wysokosci-$h.png")
         }
-        rule.onNodeWithText("57%").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Bateria tabletu 57%").assertIsDisplayed()
+        rule.onNodeWithText("Brama wjazdowa").assertIsDisplayed()
+        shot("start-bez-wysokosci")
     }
 
     // ---- boksy na pozostalych kartach ----
