@@ -145,8 +145,8 @@ class Cloud(private val dir: File, private val scope: CoroutineScope, private va
         val now = System.currentTimeMillis() / 1000
         val result = try {
             val last = logs(r, "order=DESC&limit=1").firstOrNull()
-            val spans = Period.entries.filter { it.hours > 0 }.associateWith { p ->
-                val from = now - p.hours * 3600L
+            val spans = Period.entries.filter { it != Period.TOTAL }.associateWith { p ->
+                val from = p.start(now, ZoneId.systemDefault())
                 spanOf(from, if (last == null) null else logs(r, "order=ASC&limit=1&afterTimestamp=$from").firstOrNull(), last)
             }
             Usage(spans, SystemClock.elapsedRealtime(), if (last == null) "SUPLA Cloud nie ma historii tego licznika." else "")

@@ -390,7 +390,7 @@ class EkranyTest {
 
     // ---- 0.6.0: historia, ikony z Cloud, czujnik ----
     private val counted = raw.map { if (it.id == 19) it.copy(meterId = 36) else it }
-    private fun spans(day: Double, week: Double, month: Double, since: Long? = null) = Usage(mapOf(Period.DAY to Span(day), Period.WEEK to Span(week), Period.MONTH to Span(month, since)), 1)
+    private fun spans(day: Double, week: Double, month: Double, since: Long? = null) = Usage(mapOf(Period.DAY to Span(day), Period.WEEK to Span(week), Period.THIS_MONTH to Span((week + month) / 2), Period.MONTH to Span(month, since)), 1)
     private val used = mapOf(36 to spans(0.84, 6.31, 24.7), 38 to Usage(error = "Nie udało się pobrać historii z SUPLA Cloud."), 39 to spans(3.412, 21.05, 40.118, 1_797_000_000))
 
     @Test

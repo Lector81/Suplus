@@ -7,6 +7,7 @@
 - **Trzeci sposób grupowania kanałów: „Własne”**, obok typu i lokalizacji. Włącza się sam, gdy zmienisz układ, a do poprzednich możesz w każdej chwili wrócić.
 - **Karta „Pozostałe”** pokazuje kanały, których nie ma na żadnym ekranie, także nowo dodane urządzenia. Zastępuje pasek „Poza boksami”.
 - **Liczniki mają osobną kartę**, obok czujników: prąd, woda, gaz, ciepło i inne liczniki. W „Pozostałe” i na kartach lokalizacji to dwa osobne boksy.
+- **Zużycie za bieżący miesiąc** na kafelku licznika albo gniazdka, obok 24 h, 7 i 30 dni. Przytrzymaj kafelek i wybierz „Bieżący miesiąc”.
 - **Moc z jednym miejscem po przecinku**, np. „17,3 W”.
 - **Osobne boksy według rodzaju:** na karcie „Rolety” rolety, żaluzje, markizy, zasłony i inne, a na karcie „Bramy” bramy, furtki i drzwi.
 - **Zacznij od nowa:** przycisk „Usuń ekrany” zostawia tylko „Dom”, a wszystkie inne kanały czekają w „Pozostałe”.

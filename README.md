@@ -20,7 +20,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 - **Bramy, furtki i drzwi:** dotykasz kafelka i potwierdzasz w oknie. Tam też jest impuls. Ikona i jej kolor pokazują, czy brama jest zamknięta, uchylona czy otwarta. Gdy brama z dwoma czujnikami jest w połowie drogi, panel ostrzega, że impuls może ją zatrzymać.
 - **Rolety:** pasek albo okno z roletą, którą przesuwasz palcem. Okno może być wszędzie albo tylko poza ekranem głównym. Działają też żaluzje, markizy, zasłony i ekrany.
 - **Światła i włączniki:** jasność, barwa bieli i kolor, małe albo duże kafelki.
-- **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni, moc, napięcie i natężenie. Sam ustawiasz, co jest pierwsze na kafelku, np. aktualna moc w watach.
+- **Gniazdka z licznikiem:** stan licznika albo zużycie za 24 h, 7 lub 30 dni albo bieżący miesiąc, moc, napięcie i natężenie. Sam ustawiasz, co jest pierwsze na kafelku, np. aktualna moc w watach.
 - **Termostaty:** temperatura co 0,5° albo 0,1°, tryb program / ręcznie / wyłączony oraz informacja, czy grzeją, chłodzą, czy czekają, także w procentach.
 - **Urządzenia przypisane do termostatu** na jego kafelku: pompa, źródło ciepła, dodatkowy termometr i czujnik okna. Termostat podrzędny ma własny kafelek.
 - **Zawory:** także na zwykłym przekaźniku. Widać zalanie, ręczne zamknięcie i problem z silnikiem. Przed otwarciem takiego zaworu panel ostrzega i pyta.
