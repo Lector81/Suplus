@@ -1,11 +1,12 @@
 package io.github.lector81.suplus.ui
 
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.lector81.suplus.ChartData
@@ -361,7 +362,7 @@ private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onB
         ClockBox(ui, onBattery)
         WeatherBar(ui, Modifier.weight(1f))
         if (ui.update is UpdateState.Available || ui.update is UpdateState.Downloading)
-            Btn(onUpdate, Modifier.size(230.dp, 48.dp).then(if (ui.update is UpdateState.Available && !ui.asleep) Modifier.pulseFrame(C.Orange) else Modifier), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)
+            Btn(onUpdate, Modifier.size(230.dp, 48.dp).then(if (ui.update is UpdateState.Available && !ui.asleep) Modifier.wave(C.Orange) else Modifier), "Dostępna aktualizacja", style = T.s16, bg = C.Card, fg = C.Orange)
         val (text, color) = linkText(ui.link)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(10.dp).background(color, CircleShape))
@@ -372,15 +373,17 @@ private fun Header(ui: UiState, onBattery: () -> Unit, onUpdate: () -> Unit, onB
     }
 }
 
-/** Spokojne pulsowanie ramki i tla. Stan czytamy dopiero przy rysowaniu, wiec ekran nie uklada sie od nowa w kazdej klatce. */
+/** Fala od ramki na zewnatrz. Stan czytamy dopiero przy rysowaniu, wiec ekran nie uklada sie od nowa w kazdej klatce. */
 @Composable
-private fun Modifier.pulseFrame(color: Color): Modifier {
-    val k = rememberInfiniteTransition(label = "aktualizacja").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "aktualizacja")
-    return drawWithContent {
-        drawContent()
-        val r = CornerRadius(12.dp.toPx())
-        drawRoundRect(color.copy(alpha = 0.25f * k.value), cornerRadius = r)
-        drawRoundRect(color.copy(alpha = 0.25f + 0.75f * k.value), cornerRadius = r, style = Stroke(2.dp.toPx()))
+private fun Modifier.wave(color: Color): Modifier {
+    val k = rememberInfiniteTransition(label = "aktualizacja").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "aktualizacja")
+    return drawBehind {
+        fun frame(grow: Float, alpha: Float) = drawRoundRect(
+            color.copy(alpha = alpha), Offset(-grow, -grow), Size(size.width + 2 * grow, size.height + 2 * grow), CornerRadius(12.dp.toPx() + grow), Stroke(2.dp.toPx()),
+        )
+        // dwie fale, druga rusza w polowie drogi pierwszej
+        for (shift in listOf(0f, 0.5f)) ((k.value + shift) % 1f).let { frame(14.dp.toPx() * it, 0.9f * (1 - it)) }
+        frame(0f, 1f)
     }
 }
 
