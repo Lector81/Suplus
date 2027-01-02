@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,7 +127,7 @@ internal fun PinAsk(gate: PinGate, close: (() -> Unit)?) = Frame {
         gate.wrong > 0, !gate.blocked, gate::enter,
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Btn({ gate.forgot = true }, Modifier.weight(1f).height(48.dp), "Nie pamiętam kodu", style = T.s16, bg = C.Card, fg = C.Mut)
+        Btn({ gate.forgot = true }, Modifier.weight(1.4f).height(48.dp), "Nie pamiętam kodu", style = T.s16, bg = C.Card, fg = C.Mut, pad = PaddingValues(horizontal = 4.dp))
         if (close != null) Btn(close, Modifier.weight(1f).height(48.dp), "Anuluj", style = T.s16)
     }
 }
