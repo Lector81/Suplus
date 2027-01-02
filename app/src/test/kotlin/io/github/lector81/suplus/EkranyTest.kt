@@ -1756,21 +1756,19 @@ class EkranyTest {
         rule.onNodeWithText("Stan i aktualizacja").assertIsDisplayed()
     }
 
+    /** Ukladu i kafelkow pilnuje „Zablokuj uklad”, a nie PIN. */
     @Test
-    fun kodPinUkladIKafelek() {
+    fun kodPinNiePytaOUklad() {
         ui = set { copy(pin = Pins.make("1234"), boxes = placed) }
         rule.setContent { PanelScreen(ui, live) }
         rule.onNodeWithText("WEJŚCIE").performTouchInput { longClick() }
-        rule.onNodeWithText("Ułóż kafelki").assertDoesNotExist()
-        shot("pin-5-uklad")
-        rule.onNodeWithText("Anuluj").performClick()
-        // zmiana w oknie kafelka czeka na kod, a potem sie wykonuje
+        rule.onNodeWithText("Ułóż kafelki").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithText("Ogród").performTouchInput { longClick() }
         rule.onNodeWithText("Mały").performScrollTo().performClick()
-        assertEquals(2, spot("WEJŚCIE", 15)!!.h)
-        pin("1234")
         rule.waitForIdle()
         assertEquals(1, spot("WEJŚCIE", 15)!!.h)
+        rule.onNodeWithText("Podaj kod PIN").assertDoesNotExist()
     }
 
     @Test

@@ -405,8 +405,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
     val list = shownItems(ui, b, groups, page.compact)
     val inner = w - 2 * PAD
     var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val pin = LocalPin.current
-    val menu = { pin { editor.menu = at?.let { c -> editor.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to b.id } }
+    val menu = { editor.menu = at?.let { c -> editor.root?.localPositionOf(c, Offset(0f, c.size.height.toFloat())) } to b.id }
     val shape = RoundedCornerShape(10.dp)
     Column(Modifier.fillMaxSize().background(C.Card, RoundedCornerShape(20.dp)).padding(start = PAD.dp, end = PAD.dp, top = 12.dp, bottom = 14.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -457,7 +456,6 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
     var drag by remember { mutableStateOf<Drag?>(null) }
     var finger by remember { mutableStateOf(Offset.Zero) }           // czytane dopiero przy ukladaniu, zeby nie rysowac wszystkiego od nowa
     val scroll = rememberScrollState()
-    val pin = LocalPin.current
     val ready = own || ui.channels.isNotEmpty()
     val hold by rememberUpdatedState(ready && !ui.settings.layoutLock && editor.tiles == 0)
     var grid by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -465,7 +463,7 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
     BackHandler(editor.busy) { editor.stop() }
 
     if (boxes.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(20.dp).pointerInput(Unit) { detectTapGestures(onLongPress = { if (hold) pin { editor.cell = 0 to 0; editor.menu = null to 0 } }) }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(20.dp).pointerInput(Unit) { detectTapGestures(onLongPress = { if (hold) { editor.cell = 0 to 0; editor.menu = null to 0 } }) }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Txt(if (own) "Ten ekran jest pusty." else if (ui.link.link == Link.OK) "Brak kanałów w tej zakładce." else "Czekam na połączenie z SUPLA...", T.s24, C.Mut)
             if (own && !ui.settings.layoutLock) Btn({ editor.cell = 0 to 0; newBox(ui, page, env.actions, editor) }, Modifier.height(56.dp), "Dodaj boks", bg = C.Acc, fg = C.OnAcc)
         }
@@ -500,10 +498,8 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
                         onLongPress = { o ->
                             val (x, y) = cellAt(o)
                             if (hold && now.none { it.hits(HomeBox(0, "", x, y, 1, 1)) }) {
-                                pin {
-                                    editor.cell = x to y
-                                    editor.menu = grid?.let { g -> editor.root?.localPositionOf(g, o) } to 0
-                                }
+                                editor.cell = x to y
+                                editor.menu = grid?.let { g -> editor.root?.localPositionOf(g, o) } to 0
                             }
                         },
                     )
@@ -563,7 +559,7 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
                                 .pointerInput(b.id) { detectTapGestures { editor.selected = b.id } }.drags(Side.MOVE),
                         )
                     }
-                    if (b.items.isEmpty() && laid == null && !lift && !ui.settings.layoutLock) Btn({ pin { editor.pick = b.id } }, Modifier.align(Alignment.Center).padding(top = 30.dp).height(48.dp), "Dodaj kanały", style = T.s16)
+                    if (b.items.isEmpty() && laid == null && !lift && !ui.settings.layoutLock) Btn({ editor.pick = b.id }, Modifier.align(Alignment.Center).padding(top = 30.dp).height(48.dp), "Dodaj kanały", style = T.s16)
                 }
                 if (on && !lift) for (s in Side.entries) if (s != Side.MOVE) {
                     val px = if (s.dx < 0) x else if (s.dx > 0) x + w else x + w / 2

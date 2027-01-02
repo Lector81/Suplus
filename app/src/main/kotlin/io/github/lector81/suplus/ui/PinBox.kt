@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -39,45 +37,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.github.lector81.suplus.Settings
 import io.github.lector81.suplus.core.Access
 import io.github.lector81.suplus.core.Pins
 
-/** Pyta o PIN, gdy jest ustawiony, a potem robi swoje. */
-internal val LocalPin = staticCompositionLocalOf<(() -> Unit) -> Unit> { { it() } }
-
-/** Blokada ustawien kodem PIN. Sterowanie urzadzeniami nigdy o niego nie pyta. */
+/** Kod PIN pilnuje tylko wejscia do ustawien. Ukladu pilnuje osobno „Zablokuj układ”. */
 internal class PinGate {
     var code = ""
     var open by mutableStateOf(false)
-    var waiting by mutableStateOf<List<() -> Unit>>(emptyList())     // co zrobic po podaniu kodu
     var making by mutableStateOf(false)
     var forgot by mutableStateOf(false)
     var wrong by mutableStateOf(0)
     val blocked get() = wrong >= Pins.TRIES
-    val shut get() = code.isNotEmpty() && !open
 
-    fun run(f: () -> Unit) { if (shut) waiting = waiting + f else f() }
-
-    fun enter(pin: String) {
-        if (blocked) return
-        if (!Pins.fits(pin, code)) { wrong++; return }
-        pass()
-    }
-
-    fun pass() {
-        wrong = 0
-        open = true
-        val list = waiting
-        waiting = emptyList()
-        list.forEach { it() }
-    }
-}
-
-/** Zmiana ustawien poza Panelem czeka na PIN. */
-internal class Locked(private val direct: Actions, private val gate: PinGate) : Actions by direct {
-    override fun change(f: (Settings) -> Settings) = gate.run { direct.change(f) }
-    override fun keepLook() = gate.run { direct.keepLook() }
+    fun enter(pin: String) { if (!blocked) { if (Pins.fits(pin, code)) pass() else wrong++ } }
+    fun pass() { wrong = 0; open = true }
 }
 
 @Composable
@@ -119,17 +92,14 @@ private fun PinPad(title: String, note: String, bad: Boolean, on: Boolean, done:
     }
 }
 
-/** Pytanie o PIN: na stronie ustawien albo w oknie nad ekranem. */
+/** Pytanie o PIN na stronie ustawien. */
 @Composable
-internal fun PinAsk(gate: PinGate, close: (() -> Unit)?) = Frame {
+internal fun PinAsk(gate: PinGate) = Frame {
     PinPad(
         "Podaj kod PIN", if (gate.blocked) "Za dużo prób. Poczekaj 30 sekund." else if (gate.wrong > 0) "Nieprawidłowy kod. Spróbuj jeszcze raz." else "Ustawienia są zabezpieczone.",
         gate.wrong > 0, !gate.blocked, gate::enter,
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Btn({ gate.forgot = true }, Modifier.weight(1.4f).height(48.dp), "Nie pamiętam kodu", style = T.s16, bg = C.Card, fg = C.Mut, pad = PaddingValues(horizontal = 4.dp))
-        if (close != null) Btn(close, Modifier.weight(1f).height(48.dp), "Anuluj", style = T.s16)
-    }
+    Btn({ gate.forgot = true }, Modifier.fillMaxWidth().height(48.dp), "Nie pamiętam kodu", style = T.s16, bg = C.Card, fg = C.Mut)
 }
 
 /** Nowy PIN, wpisany dwa razy. */
@@ -201,9 +171,9 @@ internal fun PinForgot(actions: Actions, passed: () -> Unit, close: () -> Unit) 
 @Composable
 internal fun PinPage(ui: UiState, actions: Actions, make: () -> Unit) = Card("KOD PIN") {
     val on = ui.settings.pin.isNotEmpty()
-    Line(if (on) "Ustawienia są zabezpieczone" else "Ustawienia są otwarte", if (on) "Panel zapyta o kod przy wejściu do ustawień i przy zmianie układu albo kafelka." else "Z kodem PIN nikt przypadkiem nie zmieni ustawień ani układu.") {
+    Line(if (on) "Ustawienia są zabezpieczone" else "Ustawienia są otwarte", if (on) "Panel zapyta o kod przy każdym wejściu do ustawień." else "Z kodem PIN nikt przypadkiem nie zmieni ustawień.") {
         if (on) Btn({ actions.change { it.copy(pin = "") } }, Modifier.size(140.dp, 52.dp), "Wyłącz", fg = C.Red)
         Btn(make, Modifier.size(140.dp, 52.dp), if (on) "Zmień" else "Ustaw", bg = if (on) C.Btn else C.Acc, fg = if (on) C.Fg else C.OnAcc)
     }
-    Txt("Światła, bramy, rolety i termostaty działają bez kodu. Zapomniany kod zmienisz po potwierdzeniu numerem i hasłem identyfikatora dostępu z SUPLA Cloud.", T.s16, C.Mut)
+    Txt("Światła, bramy, rolety i termostaty działają bez kodu. Układu boksów i kafelków pilnuje „Zablokuj układ” w Wygląd. Zapomniany kod zmienisz po potwierdzeniu numerem i hasłem identyfikatora dostępu z SUPLA Cloud.", T.s16, C.Mut)
 }

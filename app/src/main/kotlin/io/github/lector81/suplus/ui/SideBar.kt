@@ -162,8 +162,7 @@ private fun SideList(ui: UiState, tab: Tab, room: Int, items: List<SideItem>, hi
                 val y by animateDpAsState((i * (high + gap)).dp, label = "miejsce")
                 val shape = RoundedCornerShape(14.dp)
                 var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                val pin = LocalPin.current
-                val menu = { pin { editor.menu = place?.let { c -> editor.root?.localPositionOf(c, Offset(c.size.width.toFloat(), 0f)) } to x.key } }
+                val menu = { editor.menu = place?.let { c -> editor.root?.localPositionOf(c, Offset(c.size.width.toFloat(), 0f)) } to x.key }
                 val press = if (editor.sorting && !keys && !x.fixed) Modifier.pointerInput(x.key, pitch) {
                     detectDragGestures(
                         onDragStart = { held = x.key; at = list.indexOfFirst { it.key == x.key } * pitch },
