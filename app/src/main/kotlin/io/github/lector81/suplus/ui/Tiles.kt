@@ -76,6 +76,7 @@ import io.github.lector81.suplus.core.isPower
 import io.github.lector81.suplus.core.isMeasure
 import io.github.lector81.suplus.core.phaseText
 import io.github.lector81.suplus.core.powerText
+import io.github.lector81.suplus.core.largeOf
 import io.github.lector81.suplus.core.sectionOf
 import io.github.lector81.suplus.core.counterTexts
 import io.github.lector81.suplus.core.stepSetpoint
@@ -171,13 +172,13 @@ private fun SectionCard(box: AutoBox, list: List<ChannelView>, inner: Int, env: 
 
 /** Kafelek kanalu w sekcji albo boksie; [cell] = szerokosc komorki. */
 @Composable
-internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, window: Boolean, env: TileEnv) {
+internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, window: Boolean, env: TileEnv, rows: Int = 0) {
     val settings = env.settings
     val actions = env.actions
         when (s) {
-            Section.GATE -> GateTile(v, cell >= 300, env)
-            Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5) { env.mode(v.id) }
-            Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
+            Section.GATE -> GateTile(v, cell >= 300, env, rows)
+            Section.HVAC -> HvacTile(v, cell - 28, actions, env.details, if (settings.fineStep) 1 else 5, rows) { env.mode(v.id) }
+            Section.SHUTTER -> if (window) ShutterTile(v, actions, env.weather, env.details) else if (rows > 0) ShutterGrid(v, cell, rows, actions, env.details) else if (cell < 420) ShutterSmall(v, actions, env.details) else ShutterRow(v, actions, env.details)
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
             Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
             Section.TEMP -> TempTile(v, env.now, env.details)
@@ -217,7 +218,7 @@ private fun stateOf(v: ChannelView) = if (!v.online) "offline" else v.state
 /** Brama, furtka albo drzwi: dziala caly kafelek, a pytanie zadaje [Asking]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GateTile(v: ChannelView, roomy: Boolean, env: TileEnv) {
+private fun GateTile(v: ChannelView, roomy: Boolean, env: TileEnv, rows: Int = 0) {
     val op = when {
         v.kind == Kind.LOCK || v.gate == Gate.CLOSED -> Op.A
         v.gate == Gate.OPEN -> Op.B
@@ -225,10 +226,22 @@ private fun GateTile(v: ChannelView, roomy: Boolean, env: TileEnv) {
     }
     val shape = RoundedCornerShape(16.dp)
     val color = gateColor(v)
+    val base = Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Tile).frame(color.takeIf { it == C.Orange }, 16)
+        .combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${v.name}", onLongClick = { env.details(v.id) }) { env.actions.send(op, v.id) }
+    if (rows >= 3) return Box(base.padding(12.dp)) {          // wysoki: duza ikona nad nazwa
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GateIcon(v, env.settings.gateLooks[v.id] ?: v.look, if (rows == 3) 72 else 96)
+            Txt(v.name, T.s20, if (v.online) C.Fg else C.Mut, lines = if (rows == 3) 1 else 2, align = TextAlign.Center)
+        }
+        Box(Modifier.align(Alignment.TopEnd)) { BatteryIcon(v.battery) }
+    }
+    if (rows == 1) return Row(base.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GateIcon(v, env.settings.gateLooks[v.id] ?: v.look, 26)
+        Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 2)
+        BatteryIcon(v.battery)
+    }
     Row(
-        Modifier.fillMaxWidth().ring(shape).clip(shape).background(C.Tile).frame(color.takeIf { it == C.Orange }, 16)
-            .combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${v.name}", onLongClick = { env.details(v.id) }) { env.actions.send(op, v.id) }
-            .heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        base.heightIn(min = 84.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (roomy) 16.dp else 12.dp),
     ) {
         GateIcon(v, env.settings.gateLooks[v.id] ?: v.look, if (roomy) 40 else 32)
@@ -259,7 +272,7 @@ internal fun GateIcon(v: ChannelView, look: GateLook?, height: Int) {
 }
 
 @Composable
-private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int) -> Unit = {}, by: Int = 5, onMode: () -> Unit) = TileBox(workColor(v.work)) {
+private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int) -> Unit = {}, by: Int = 5, rows: Int = 0, onMode: () -> Unit) {
     // zmiany z przyciskow zbieramy przez chwile i wysylamy raz; na ekranie widac je od razu
     var wanted by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(wanted) {
@@ -276,6 +289,8 @@ private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int
 
     val tight = width < 250                                  // cztery termostaty obok bram na ekranie glownym
     val color = workColor(v.work)
+    if (rows in 1..2) return HvacLow(v, rows, shown.takeIf { active }, color, details, onMode) { step(if (it) by else -by) }
+    TileBox(color) {
     Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (v.online) WorkIcon(v.work) else Box(Modifier.drawWithContent { drawContent(); drawOffline() }) { WorkIcon(v.work) }
         Column(Modifier.weight(1f).opens(v, details)) {
@@ -314,7 +329,43 @@ private fun HvacTile(v: ChannelView, width: Int, actions: Actions, details: (Int
         }
         Btn({ step(by) }, Modifier.size(button.dp), "+", label = "cieplej", style = T.s24, shape = CircleShape, enabled = active, pad = PaddingValues(0.dp))
     }
-    PartLine(v, width, details)
+    if (rows != 3) PartLine(v, width, details)
+    }
+}
+
+/** Niski termostat: w jednym rzedzie temperatura, zadana i przyciski, w dwoch takze tryb. */
+@Composable
+private fun HvacLow(v: ChannelView, rows: Int, set: Int?, color: Color?, details: (Int) -> Unit, onMode: () -> Unit, step: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(if (rows == 1) 12.dp else 16.dp)
+    val base = Modifier.fillMaxWidth().background(C.Tile, shape).frame(color, if (rows == 1) 12 else 16)
+    val goal = set?.let { fmt("%.1f°", it / 10.0) } ?: if (!v.online) "offline" else if (v.mode == HvacMode.OFF) "wyłączony" else "--"
+    val temp = v.temp?.let { fmt("%.1f°", it) }
+    val icon: @Composable () -> Unit = { if (v.online) WorkIcon(v.work) else Box(Modifier.drawWithContent { drawContent(); drawOffline() }) { WorkIcon(v.work) } }
+    @Composable fun Key(text: String, label: String, up: Boolean, size: Int) =
+        Btn({ step(up) }, Modifier.size(size.dp), text, label = label, style = T.s24, shape = CircleShape, enabled = set != null, pad = PaddingValues(0.dp))
+    if (rows == 1) Row(base.padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        icon()
+        Column(Modifier.weight(1f).padding(start = 2.dp).opens(v, details)) {
+            Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, lines = 1)
+            Txt(if (temp == null) goal else if (set == null) "$temp · $goal" else "$temp → $goal", T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), color ?: C.Mut, lines = 1)
+        }
+        Key("−", "chłodniej", false, 38)
+        Key("+", "cieplej", true, 38)
+    }
+    else Column(base.padding(horizontal = 14.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            icon()
+            Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f).opens(v, details), lines = 1)
+            BatteryIcon(v.battery)
+            if (v.online) Btn(onMode, Modifier.height(30.dp), when (v.mode) { HvacMode.OFF -> "Włącz"; HvacMode.PROGRAM -> "Program"; HvacMode.MANUAL -> "Ręcznie" }, label = "zmień tryb termostatu", style = T.s16, pad = PaddingValues(horizontal = 9.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Txt(temp ?: goal, T.s36.copy(fontSize = 30.sp), color ?: if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+            Key("−", "chłodniej", false, 42)
+            if (temp != null && set != null) Txt(goal, T.s20.copy(fontSize = 18.sp), lines = 1)
+            Key("+", "cieplej", true, 42)
+        }
+    }
 }
 
 @Composable
@@ -351,6 +402,59 @@ private fun ShutterSmall(v: ChannelView, actions: Actions, details: (Int) -> Uni
         Txt(if (!v.online) "offline" else v.level?.let { "$it%" } ?: "--", T.s16, C.Mut, lines = 1)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { ShutterButtons(v, actions, 64) }
+}
+
+/** Roleta na siatce: wysokosc wybiera uzytkownik, a suwak pojawia sie, gdy jest na niego miejsce. */
+@Composable
+private fun ShutterGrid(v: ChannelView, cell: Int, rows: Int, actions: Actions, details: (Int) -> Unit) {
+    if (cell >= 420 && rows == 1) return ShutterRow(v, actions, details)
+    if (cell < 420 && rows == 2) return ShutterSmall(v, actions, details)
+    val p = rememberPosition(v.level)
+    val level = if (!v.online) "offline" else p.shown?.let { "$it%" } ?: "--"
+    val name = if (v.online) C.Fg else C.Mut
+    if (rows == 1) return Row(
+        Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (!v.online) OfflineMark()
+        Column(Modifier.weight(1f).opens(v, details)) {
+            Txt(v.name, T.s16, name, lines = 1)
+            Txt(level, T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), C.Mut, lines = 1)
+        }
+        ShutterButtons(v, actions, 40, 38)
+    }
+    val bar: @Composable (Modifier) -> Unit = { m ->
+        Bar(p.shown, m, v.name, v.online, onMove = { p.drag = it }) {
+            p.target = it
+            actions.send(Op.SET, v.id, it)
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!v.online) OfflineMark()
+            Txt(v.name, T.s20, name, Modifier.weight(1f).opens(v, details), lines = 1)
+            PartIcons(v, details)
+            BatteryIcon(v.battery)
+            Txt(level, T.s16, C.Mut, lines = 1)
+        }
+        if (cell >= 420) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            bar(Modifier.weight(1f).padding(end = 6.dp))
+            ShutterButtons(v, actions, 64, 48)
+        }
+        else {
+            bar(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { ShutterButtons(v, actions, 68, 52) }
+        }
+    }
+}
+
+/** Czujnik, termometr albo licznik na siatce: wiersz, duzy odczyt albo pelny kafelek. */
+@Composable
+internal fun MeasureGrid(v: ChannelView, cell: Int, rows: Int, full: Boolean, env: TileEnv) {
+    if (rows == 1) SensorRow(v, cell >= 300, env.now, env.details)
+    else if (!simple(v)) MeterTile(v, env.details)
+    else if (full && rows > 2 && v.meter?.power == null) { if (largeOf(v) == Section.TEMP) TempTile(v, env.now, env.details) else MediaTile(v, env.now, env.details) }
+    else ReadingTile(v, env.now, env.details)
 }
 
 /** Swiatlo, wlacznik albo zawor: maly wiersz lub duzy kafelek. */

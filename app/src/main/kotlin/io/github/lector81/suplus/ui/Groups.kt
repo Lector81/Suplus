@@ -1,5 +1,6 @@
 package io.github.lector81.suplus.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -82,7 +83,8 @@ internal fun ScenesPage(ui: UiState, actions: Asking, hold: (Int, Int) -> Unit) 
 
 /** Mala scena na ekran glowny. */
 @Composable
-internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit, slim: Boolean = false) {
+internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit, rows: Int = 0) {
+    if (rows >= 3) return SceneTile(s, left, actions, hold)
     val runs = left > 0
     Row(
         Modifier.fillMaxWidth().height(64.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 8.dp),
@@ -92,7 +94,7 @@ internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) ->
             Txt(s.name.ifBlank { "Scena ${s.id}" }, T.s16, lines = if (runs) 1 else 2)
             if (runs) Txt("jeszcze ${leftText(left)}", T.s16, C.Green, lines = 1)
         }
-        Btn({ actions.scene(s.id, !runs) }, Modifier.size(48.dp, if (slim) 38.dp else 48.dp), icon = if (runs) Icons.Stop else Icons.Play, iconSize = 24,
+        Btn({ actions.scene(s.id, !runs) }, Modifier.size(if (rows == 2) 64.dp else 48.dp, if (rows == 1) 38.dp else if (rows == 2) 64.dp else 48.dp), icon = if (runs) Icons.Stop else Icons.Play, iconSize = 24,
             label = (if (runs) "przerwij: " else "uruchom: ") + s.name, fg = if (runs) C.Red else C.Green)
     }
 }
@@ -117,7 +119,8 @@ internal fun GroupsPage(ui: UiState, actions: Asking, hold: (Int, Int) -> Unit) 
 /** Bramy i drzwi: dziala caly kafelek. Pozostale grupy maja przyciski. O potwierdzenie pyta [Asking]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GroupTile(g: GroupView, actions: Asking, hold: (Int, Int) -> Unit, narrow: Boolean = false) {
+internal fun GroupTile(g: GroupView, actions: Asking, hold: (Int, Int) -> Unit, narrow: Boolean = false, rows: Int = 0) {
+    if (rows in 1..2) return GroupLow(g, rows, actions, hold)
     val whole = when (g.kind) { Kind.GATE -> Op.HOLD; Kind.LOCK -> Op.A; else -> null }
     val shape = RoundedCornerShape(16.dp)
     val open = { hold(P.SUBJECT_GROUP, g.id) }
@@ -145,6 +148,54 @@ internal fun GroupTile(g: GroupView, actions: Asking, hold: (Int, Int) -> Unit, 
                 }
             }
         }
+    }
+}
+
+/** Niska grupa: w jednym rzedzie nazwa i przyciski obok siebie, w dwoch przyciski pod nazwa. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GroupLow(g: GroupView, rows: Int, actions: Asking, hold: (Int, Int) -> Unit) {
+    val one = rows == 1
+    val whole = when (g.kind) { Kind.GATE -> Op.HOLD; Kind.LOCK -> Op.A; else -> null }
+    val shape = RoundedCornerShape(if (one) 12.dp else 16.dp)
+    val open = { hold(P.SUBJECT_GROUP, g.id) }
+    val small = T.s16.copy(fontSize = T.s16.fontSize * 0.82f)
+    val name: @Composable (Modifier) -> Unit = { m ->
+        Row(if (whole != null) m else m.holds(g.id, open), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(26.dp).drawWithContent { drawContent(); if (!g.online) drawOffline() }, contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(20.dp).widthIn(max = 26.dp), tint = if (g.active) C.Yellow else C.Mut) }
+            Column(Modifier.weight(1f)) {
+                Txt(g.name, T.s16, lines = 1)
+                if (g.state.isNotEmpty()) Txt(g.state, small, if (g.active) C.Yellow else C.Mut, lines = 1)
+            }
+        }
+    }
+    val high = if (one) 38.dp else 44.dp
+    val keys: @Composable (Modifier) -> Unit = { m ->
+        fun send(op: Op) = actions.group(op, g.id)
+        @Composable
+        fun B(text: String, label: String, op: Op) = Btn({ send(op) }, m.height(high), text, label = "$label: ${g.name}", style = if (one) small else T.s16, enabled = g.online, pad = PaddingValues(horizontal = 2.dp))
+        @Composable
+        fun I(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, op: Op) = Btn({ send(op) }, m.height(high), icon = icon, label = "$label: ${g.name}", enabled = g.online, pad = PaddingValues(0.dp))
+        when (g.kind) {
+            Kind.SWITCH -> { B(if (one) "Wł." else "Włącz", "włącz", Op.A); B(if (one) "Wył." else "Wyłącz", "wyłącz", Op.B) }
+            Kind.SHUTTER -> { I(Icons.Up, "otwórz", Op.A); I(Icons.Stop, "stop", Op.STOP); I(Icons.Down, "zamknij", Op.B) }
+            Kind.VALVE -> { B(if (one) "Otw." else "Otwórz", "otwórz", Op.A); B(if (one) "Zam." else "Zamknij", "zamknij", Op.B) }
+            Kind.HVAC -> { B(if (one) "Prog." else "Program", "program", Op.PROGRAM); B(if (one) "Ręcz." else "Ręcznie", "ręcznie", Op.MANUAL); B(if (one) "Wył." else "Wyłącz", "wyłącz", Op.B) }
+            else -> {}
+        }
+    }
+    val color = if (!g.active) null else if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange
+    val base = Modifier.fillMaxWidth()
+        .then(if (whole == null) Modifier else Modifier.ring(shape).clip(shape).combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${g.name}", onLongClick = open) { actions.group(whole, g.id) })
+        .background(C.Tile, shape).then(if (color == null) Modifier else Modifier.border(2.dp, color, shape))
+    val buttons = g.kind != Kind.READONLY && whole == null
+    if (one) Row(base.padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        name(Modifier.weight(1f))
+        if (buttons) keys(Modifier.width(if (g.kind == Kind.SWITCH || g.kind == Kind.VALVE) 48.dp else 42.dp))
+    }
+    else Column(base.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = if (buttons) Arrangement.SpaceBetween else Arrangement.Center) {
+        name(Modifier.fillMaxWidth())
+        if (buttons) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { keys(Modifier.weight(1f)) }
     }
 }
 

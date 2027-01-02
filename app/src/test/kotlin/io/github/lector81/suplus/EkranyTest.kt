@@ -1884,6 +1884,40 @@ class EkranyTest {
         assertEquals(emptyList<String>(), sent)
     }
 
+    /** Kazdy kafelek moze miec dowolna wysokosc: od jednego rzedu w gore. */
+    @Test
+    fun siatkaWysokosci() {
+        val g = { id: Int -> BoxItem(ItemKind.GROUP, id) }
+        val items = listOf(c(2), c(3), c(5), c(15), c(13), c(17), g(1), g(2), g(3), g(4), BoxItem(ItemKind.SCENE, 1), QUIET_ITEM)
+        fun layout(w: Int, h: Int): UiState {
+            val columns = 4 / w
+            val spots = items.withIndex().associate { (i, x) -> x to Spot(i % columns * w, i / columns * h, w, h) }
+            return state.copy(
+                scenes = listOf(Scene(1, "Dobranoc")),
+                groups = listOf(Group(1, 140, "Światła na parterze", setOf(14, 15)), Group(2, 110, "Rolety", setOf(5, 6, 7, 8)), Group(3, 420, "Ogrzewanie", setOf(3, 4)), Group(4, 20, "Bramy", setOf(1))),
+                settings = state.settings.copy(boxes = listOf(HomeBox(1, "WYSOKOŚĆ", 0, 0, 4, 12, items, spots = spots)), quietTile = true),
+            )
+        }
+        open(layout(1, 1))
+        for ((w, h) in listOf(1 to 1, 1 to 2, 1 to 3, 1 to 4, 2 to 1, 2 to 2, 2 to 3)) {
+            ui = layout(w, h)
+            rule.waitForIdle()
+            shot("wysokosc-$w-$h")
+        }
+        ui = layout(1, 1)
+        rule.waitForIdle()
+        rule.onNodeWithText("WYSOKOŚĆ").performTouchInput { longClick() }
+        rule.onNodeWithText("Ułóż kafelki").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("przesuń kafelek: Furtka").performClick()
+        repeat(4) { rule.onNodeWithContentDescription("wyższy").performClick(); rule.waitForIdle() }
+        assertEquals(5, spot("WYSOKOŚĆ", 2)!!.h)
+        rule.onNodeWithContentDescription("niższy").performClick()
+        rule.waitForIdle()
+        assertEquals(4, spot("WYSOKOŚĆ", 2)!!.h)
+        assertEquals(emptyList<String>(), sent)
+    }
+
     @Test
     fun siatkaPilotem() {
         ui = state.copy(settings = state.settings.copy(boxes = placed))

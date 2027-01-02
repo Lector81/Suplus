@@ -66,28 +66,34 @@ import kotlin.math.roundToInt
 
 private const val SPACE = 12
 private const val PITCH = Spots.ROW + Spots.GAP
+private const val TILE_ROWS = 8
 
 /** Kafelki boksu na siatce: tyle kolumn, ile cwiartek ekranu ma boks, a na mniejszym ekranie mniej. */
-internal class Grid(val list: List<Shown>, val inner: Int, private val s: Settings, private val page: BoxPage, private val box: HomeBox) {
+internal class Grid(val list: List<Shown>, val inner: Int, private val s: Settings, val page: BoxPage, private val box: HomeBox) {
     val columns = ((inner + SPACE) / 240).coerceIn(1, Boxes.COLUMNS)
     val one = (inner - (columns - 1) * SPACE) / columns.toFloat()
     fun wide(w: Int) = one * w + SPACE * (w - 1)
     fun tall(x: Shown) = box.sizeAt(x.item)?.let { it != TileSize.SMALL } ?: ((x.quiet || x.section in SIZED) && (box.big ?: s.bigTiles))
 
-    /** Kafelek niski i wysoki; pozostale maja jedna wysokosc. */
-    fun twoHeights(x: Shown) = x.quiet || x.section in SIZED || x.section in STIFF || x.large
+    /** Duzy licznik z fazami i roleta jako okno maja swoja wysokosc; licznik moze tez byc jednym wierszem. */
+    fun fixed(x: Shown): Int? = x.channel?.let { v ->
+        if (x.section == Section.SHUTTER && window) Spots.rowsFor(276)
+        else if (largeOf(v) != null && !simple(v)) Spots.rowsFor(tallOf(v, Look(s, Section.METER, inner, page.main, box = box), inner)) else null
+    }
+    fun shutter(x: Shown) = x.section == Section.SHUTTER && window
 
-    fun rows(x: Shown, tall: Boolean, w: Int): Int {
-        val v = x.channel
-        val cell = wide(w).toInt()
-        if (v == null) return if (x.quiet) (if (tall) 2 else 1) else if (x.group != null) 3 else 1
-        val large = if (page.compact) largeOf(v) else null
-        val section = (if (tall) large else null) ?: sectionOf(v, page.compact)
-        return when {
-            section in SIZED || section in STIFF -> if (tall) 2 else 1
-            large != null && simple(v) || section == Section.GATE -> 2
-            section == Section.SHUTTER && !window -> if (cell < 420) 2 else 1
-            else -> Spots.rowsFor(tallOf(v, Look(s, section, inner, page.main, box = box), inner))
+    /** Wysokosc wybrana przez uzytkownika, w rzedach. */
+    fun rows(x: Shown, h: Int): Int = fixed(x)?.let { if (h > 1 || shutter(x)) it else 1 } ?: h.coerceIn(1, TILE_ROWS)
+
+    /** Wysokosc na poczatek, zanim uzytkownik ja zmieni. */
+    private fun first(x: Shown, w: Int): Int {
+        val v = x.channel ?: return if (x.quiet) (if (tall(x)) 2 else 1) else if (x.group != null) 3 else 1
+        return when (x.section) {
+            Section.SHUTTER -> fixed(x) ?: if (wide(w) < 420) 2 else 1
+            Section.GATE -> 2
+            Section.HVAC -> Spots.rowsFor(tallOf(v, Look(s, x.section, inner, page.main, box = box), inner))
+            Section.TEMP, Section.METER -> fixed(x) ?: if (x.large) 2 else 3
+            else -> if (tall(x)) 2 else 1
         }
     }
     private val window = Look(s, Section.SHUTTER, inner, page.main, box = box).window
@@ -95,10 +101,10 @@ internal class Grid(val list: List<Shown>, val inner: Int, private val s: Settin
     /** Pasek rolety zajmuje dwa pola, zeby zostal suwak. */
     private fun start(x: Shown) = if (box.sizes[x.item] == TileSize.WIDE || x.section == Section.SHUTTER && !window) 2 else 1
 
-    val spots: Map<BoxItem, Spot> = Spots.place(list.map { x -> Want(x.item, box.spots[x.item], start(x)) { w -> rows(x, tall(x), w) } }, columns)
+    val spots: Map<BoxItem, Spot> = Spots.place(list.map { x -> Want(x.item, box.spots[x.item], start(x)) { w -> box.spots[x.item]?.let { rows(x, it.h) } ?: first(x, w) } }, columns)
     val high get() = Spots.rows(spots.values)
 
-    fun sized(x: Shown, to: Spot): Spot = to.w.coerceIn(1, columns - to.x).let { w -> to.copy(w = w, h = rows(x, twoHeights(x) && to.h > 1, w)) }
+    fun sized(x: Shown, to: Spot): Spot = to.w.coerceIn(1, columns - to.x).let { w -> to.copy(w = w, h = fixed(x)?.let { if (shutter(x) || to.h * 2 > it) it else 1 } ?: rows(x, to.h)) }
 }
 
 internal fun nameOf(x: Shown): String = x.channel?.name ?: x.scene?.let { it.name.ifBlank { "Scena ${it.id}" } } ?: x.group?.name ?: QUIET_NAME
@@ -112,13 +118,13 @@ internal fun heightFor(rows: Int) = Boxes.rowsFor(Spots.high(rows))
 @Composable
 private fun GridTile(x: Shown, spot: Spot, g: Grid, ui: UiState, env: TileEnv, box: HomeBox) {
     val cell = g.wide(spot.w).toInt()
-    val tall = spot.h > 1 && g.twoHeights(x)
+    val h = spot.h
     Box(Modifier.size(g.wide(spot.w).dp, Spots.high(spot.h).dp), propagateMinConstraints = true) {
         val v = x.channel
-        if (v != null) { if (x.large && simple(v)) ReadingTile(v, env.now, env.details) else ChannelCell(v, x.section!!, cell, tall, Look(env.settings, x.section, g.inner, env.main, box = box).window, env) }
-        x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold, slim = true) }
-        x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300) }
-        if (x.quiet) QuietTile(ui, env, tall, narrow = cell < 300)
+        if (v != null) { if (largeOf(v) != null) MeasureGrid(v, cell, h, !g.page.compact, env) else ChannelCell(v, x.section!!, cell, h > 1, Look(env.settings, x.section, g.inner, env.main, box = box).window, env, h) }
+        x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold, rows = h) }
+        x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300, rows = h) }
+        if (x.quiet) QuietTile(ui, env, h > 1, narrow = cell < 300)
     }
 }
 
@@ -227,10 +233,11 @@ internal fun TileBar(ui: UiState, page: BoxPage, actions: Actions, editor: HomeE
             Txt("Szer.", T.s16, C.Mut, Modifier.padding(start = 12.dp), lines = 1)
             Key(text = "−", label = "węższy", on = s.w > 1) { size(s.copy(w = s.w - 1)) }
             Key(text = "+", label = "szerszy", on = s.w < g.columns) { size(s.copy(x = minOf(s.x, g.columns - s.w - 1), w = s.w + 1)) }
-            val two = g.twoHeights(x)
+            val fixed = g.fixed(x)
+            val free = !g.shutter(x)
             Txt("Wys.", T.s16, C.Mut, Modifier.padding(start = 12.dp), lines = 1)
-            Key(text = "−", label = "niższy", on = two && s.h > 1) { size(s.copy(h = 1)) }
-            Key(text = "+", label = "wyższy", on = two && s.h == 1) { size(s.copy(h = 2)) }
+            Key(text = "−", label = "niższy", on = free && s.h > 1) { size(s.copy(h = if (fixed != null) 1 else s.h - 1)) }
+            Key(text = "+", label = "wyższy", on = free && s.h < (fixed ?: TILE_ROWS)) { size(s.copy(h = fixed ?: (s.h + 1))) }
         }
         Spacer(Modifier.width(8.dp))
         Btn(editor::stop, Modifier.size(140.dp, 56.dp), "Gotowe", bg = C.Acc, fg = C.OnAcc)
@@ -243,5 +250,5 @@ internal fun gridSized(ui: UiState, page: BoxPage, all: List<HomeBox>, b: HomeBo
     val x = g.list.firstOrNull { it.item == item } ?: return all
     val old = g.spots.getValue(item)
     val w = if (size == TileSize.WIDE) maxOf(2, old.w).coerceAtMost(g.columns) else 1
-    return arranged(all, b, Spots.put(g.spots, item, g.sized(x, Spot(minOf(old.x, g.columns - w), old.y, w, if (size == TileSize.SMALL) 1 else 2)), g.columns))
+    return arranged(all, b, Spots.put(g.spots, item, g.sized(x, Spot(minOf(old.x, g.columns - w), old.y, w, if (size == TileSize.SMALL) 1 else g.fixed(x) ?: 2)), g.columns))
 }
