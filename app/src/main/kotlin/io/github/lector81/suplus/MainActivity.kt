@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
             val link by panel.link.collectAsState()
             val channels by panel.channels.collectAsState()
             val warnings by panel.warnings.collectAsState()
+            val lit by panel.lit.collectAsState()
             val message by panel.message.collectAsState()
             val update by panel.updater.flow.collectAsState()
             val connecting by panel.connecting.collectAsState()
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
 
             PanelScreen(
                 UiState(
-                    mic = panel.mic, settings = settings, link = link, channels = channels, warnings = warnings, message = message, update = update,
+                    mic = panel.mic, settings = settings, link = link, channels = channels, warnings = warnings, lit = lit, message = message, update = update,
                     connecting = connecting, setupError = setupError, now = now, lastTouch = lastTouch,
                     blackout = dimmed && settings.dimLevel == 0, version = BuildConfig.VERSION_NAME, lastExit = panel.lastExit, battery = battery,
                     voice = voice, weather = weather, cities = cities, scenes = scenes, groups = groups, away = away, charts = charts, asleep = dimmed, speech = speech, notices = notices, popup = popup, usage = usage, icons = icons, share = share, canUndo = canUndo, quietUntil = quietUntil,
@@ -224,6 +225,7 @@ class MainActivity : ComponentActivity() {
         override fun erase() = panel.erase()
         override fun say(text: String) = panel.say(text)
         override fun muteWarning() = panel.mute()
+        override fun leaveOn() = panel.leaveOn()
         override fun quiet() = panel.quiet()
         override fun testSound() = panel.testSound()
         override fun checkUpdate() = panel.updater.check()

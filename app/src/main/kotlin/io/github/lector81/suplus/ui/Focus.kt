@@ -45,11 +45,11 @@ fun Modifier.ring(shape: Shape, color: Color = Color.White): Modifier {
 private val OK = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)
 
 /**
- * Ustawianie wartosci 0-100 pilotem: OK zaczyna (obwodka zielona), strzalki zmieniaja co 5, drugie OK wysyla, Wstecz rezygnuje.
+ * Ustawianie wartosci 0-[last] pilotem: OK zaczyna (obwodka zielona), strzalki zmieniaja co [by], drugie OK wysyla, Wstecz rezygnuje.
  * Bez tego strzalka przeszlaby do sasiedniego elementu albo przypadkiem ruszyla rolete.
  */
 @Composable
-fun Modifier.adjustable(shape: Shape, enabled: Boolean, vertical: Boolean, value: () -> Int, onMove: (Int?) -> Unit, onSet: (Int) -> Unit): Modifier {
+fun Modifier.adjustable(shape: Shape, enabled: Boolean, vertical: Boolean, value: () -> Int, onMove: (Int?) -> Unit, onSet: (Int) -> Unit, last: Int = 100, by: Int = 5): Modifier {
     var edit by remember { mutableStateOf<Int?>(null) }
     var from by remember { mutableStateOf(0) }               // wartosc sprzed zmiany: value() idzie juz za suwakiem
     val now by rememberUpdatedState(value)
@@ -81,8 +81,8 @@ fun Modifier.adjustable(shape: Shape, enabled: Boolean, vertical: Boolean, value
                 e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown -> {
                     val more = if (vertical) Key.DirectionDown else Key.DirectionRight
                     val less = if (vertical) Key.DirectionUp else Key.DirectionLeft
-                    val step = if (e.key == more) 5 else if (e.key == less) -5 else 0
-                    if (e.type == KeyEventType.KeyDown && step != 0) change((at + step).coerceIn(0, 100))
+                    val step = if (e.key == more) by else if (e.key == less) -by else 0
+                    if (e.type == KeyEventType.KeyDown && step != 0) change((at + step).coerceIn(0, last))
                     true
                 }
 

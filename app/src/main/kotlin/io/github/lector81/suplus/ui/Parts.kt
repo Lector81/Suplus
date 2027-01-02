@@ -301,7 +301,7 @@ private fun SizeChoice(v: ChannelView, ui: UiState, page: BoxPage, actions: Acti
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Rozmiar kafelka", T.s20)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for ((size, name) in listOf(null to "Jak w boksie", TileSize.SMALL to "Mały", TileSize.BIG to "Duży", TileSize.WIDE to "Szeroki")) Btn(
+            for ((size, name) in (if (v.kind == Kind.READONLY) listOf(null to "Mały") else listOf(null to "Jak w boksie", TileSize.SMALL to "Mały")) + listOf(TileSize.BIG to "Duży", TileSize.WIDE to "Szeroki")) Btn(
                 {
                     val save = { tileSized(ui, page, item, size, groups)?.let { l -> actions.change { it.withLayout(ui, page, l) } }; Unit }
                     if (size == now) Unit else if (page.main) save() else own(save)

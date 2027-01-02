@@ -193,6 +193,9 @@ fun isMeasure(func: Int): Boolean = func == 40 || func == 42 || func == 45
 /** Czy przy kanale mozna wlaczyc ostrzezenie o dlugim otwarciu. */
 fun canWarn(func: Int): Boolean = kindOf(func) == Kind.GATE || kindOf(func) == Kind.LOCK || (func in OPENING && func != 120)
 
+/** Czy przy kanale mozna wlaczyc ostrzezenie o zbyt dlugim wlaczeniu: swiatla, gniazdka i wlaczniki. */
+fun canWarnOn(func: Int): Boolean = kindOf(func) == Kind.SWITCH
+
 /** Czy kanal ma czujnik dwustanowy, ktorego logike mozna odwrocic. */
 fun canInvert(func: Int): Boolean = kindOf(func) == Kind.GATE || kindOf(func) == Kind.LOCK || func in OPENING || func in BINARY
 

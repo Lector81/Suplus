@@ -128,7 +128,7 @@ fun channelsIn(room: Int, all: List<ChannelView>, hidden: Set<Int>): List<Channe
 fun visibleTabs(all: List<ChannelView>, hidden: Set<Int>): Set<Tab> =
     all.filter { it.func != 0 && !it.child && it.id !in hidden }.mapTo(mutableSetOf(Tab.HOME, Tab.PANEL)) { tabOf(it) }
 
-/** Ostrzezenie o otwarciu: ktore kanaly sa otwarte dluzej niz ustawiony czas. */
+/** Ostrzezenie o otwarciu albo wlaczeniu: ktore kanaly sa otwarte (wlaczone) dluzej niz ustawiony czas. */
 class OpenWarn {
     private class Slot(var since: Long = 0, var open: Boolean = false, var known: Boolean = false, var muted: Boolean = false)
 
@@ -158,6 +158,18 @@ class OpenWarn {
 
 /** Cisza nocna w minutach od polnocy; moze przechodzic przez polnoc. Rowne godziny = brak ciszy. */
 fun inQuiet(now: Int, from: Int, to: Int): Boolean = if (from <= to) now in from until to else now >= from || now < to
+
+/** Czasy do wyboru na suwakach ostrzezen, w minutach. */
+val OPEN_TIMES = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+val ON_TIMES = listOf(15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720)
+
+/** Suwak ciszy nocnej: pol godziny na krok, od poludnia do poludnia. */
+const val NIGHT_STEPS = 48
+fun nightStep(minutes: Int, end: Boolean = false): Int = ((minutes - 720 + 1440) % 1440 / 30).let { if (end && it == 0) NIGHT_STEPS else it }
+fun nightMinutes(step: Int): Int = (step * 30 + 720) % 1440
+
+/** Duza postac czujnika tam, gdzie zwykle jest malym wierszem; null = ma tylko mala. */
+fun largeOf(v: ChannelView): Section? = if (v.kind != Kind.READONLY) null else sectionOf(v, false).takeIf { it == Section.TEMP || it == Section.METER }
 
 fun sinceText(minutes: Long): String = if (minutes < 60) "od $minutes min" else "od ${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')} min"
 

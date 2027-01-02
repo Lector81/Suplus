@@ -73,6 +73,7 @@ import io.github.lector81.suplus.core.valveWarning
 import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.isPower
+import io.github.lector81.suplus.core.isMeasure
 import io.github.lector81.suplus.core.phaseText
 import io.github.lector81.suplus.core.powerText
 import io.github.lector81.suplus.core.sectionOf
@@ -468,6 +469,47 @@ private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime, detail
         else if (power != null) two(powerText(power), v.state + tail(v), C.Fg)
         else if (v.online && measure.isNotEmpty()) Txt(measure, T.s16, lines = 1)
         else if (roomy || !sensor) Txt(state + tail(v), T.s16, tint, lines = 1)
+    }
+}
+
+/** Duzy odczyt na ekranie glownym i wlasnych: cyfry jak na termostacie, a wysokosc jak duze swiatlo. */
+@Composable
+internal fun ReadingTile(v: ChannelView, now: LocalDateTime, details: (Int) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val old = v.old
+    val t = v.temp ?: old?.temp
+    val h = v.hum ?: old?.hum
+    val power = v.meter?.power
+    val measure = isMeasure(v.func)
+    val main = when {
+        measure && t != null -> fmt("%.1f°", t)
+        measure && h != null -> fmt("%.0f%%", h)
+        power != null -> powerText(power)
+        v.online && !measure -> v.state.ifEmpty { "--" }
+        else -> old?.state ?: "--"
+    }
+    val small = when {
+        old != null -> "odczyt ${seenText(old, now)}"
+        measure && t != null && h != null -> fmt("wilgotność %.0f%%", h)
+        measure && t == null && h != null -> "wilgotność"
+        power != null -> listOf(v.state + tail(v), v.meter?.phases?.singleOrNull()?.let { phaseText(it, false) } ?: "").filter { it.isNotEmpty() }.joinToString(" · ")
+        v.span.isNotEmpty() -> "ostatnie ${v.span}"
+        !v.online -> "offline"
+        measure -> ""
+        else -> funcName(v.func)
+    }
+    val tint = if (!v.online) C.Mut else if (isPower(v.func) || power != null) C.Yellow else C.Blue
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 110.dp).ring(shape).clip(shape).combinedClickable(onLongClick = { details(v.id) }, onClick = { details(v.id) }).background(C.Tile, shape).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            KindIcon(v, tint, 18)
+            Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+            BatteryIcon(v.battery)
+        }
+        Txt(main, T.s36, if (old == null && v.online) C.Fg else C.Mut, lines = 1)
+        Txt(small, T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), C.Mut, lines = 1)
     }
 }
 

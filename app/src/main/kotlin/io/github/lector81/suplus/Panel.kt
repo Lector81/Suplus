@@ -56,6 +56,8 @@ import io.github.lector81.suplus.core.WakeUp
 import io.github.lector81.suplus.core.Charger
 import io.github.lector81.suplus.core.CloudToken
 import io.github.lector81.suplus.core.canWarn
+import io.github.lector81.suplus.core.lengthText
+import io.github.lector81.suplus.core.canWarnOn
 import io.github.lector81.suplus.core.cleanHost
 import io.github.lector81.suplus.core.hiddenAway
 import io.github.lector81.suplus.core.inQuiet
@@ -95,7 +97,7 @@ class SuplusApp : Application() {
 private data class Seen(val inverted: Set<Int>, val sensors: Set<Int>, val doors: Map<Int, DoorSensors>, val quiet: Int)
 
 /** Kanal z ostrzezeniem: nazwa i "od 12 min". */
-data class Warning(val name: String, val since: String)
+data class Warning(val name: String, val since: String, val id: Int = 0, val func: Int = 0)
 
 /** Stan aplikacji poza ekranem: ustawienia, polaczenie z SUPLA, ostrzezenia, aktualizacje. Metody wolac na glownym watku. */
 class Panel(private val app: Application) : SuplaClient.Listener {
@@ -137,6 +139,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     val popup: StateFlow<Pair<Int, Notice?>> get() = popupState
     private val writer = Executors.newSingleThreadExecutor()
     private var longOpen = emptySet<Int>()
+    private var longOn = emptySet<Int>()
 
     private fun rules() = settings.value.let { s -> NoticeRules({ c -> s.notifies(c.id, c.func) }, s.noticeBattery, s.noticeOffline, s.limits) }
 
@@ -169,6 +172,9 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     fun testNotice(kind: Int) { if (kind >= 0) sound.play(kind, settings.value.volume) else sound.stop() }
 
     val message: StateFlow<Pair<Int, String>> get() = messageState
+    private val litState = MutableStateFlow<List<Warning>>(emptyList())
+    /** Za dlugo wlaczone. */
+    val lit: StateFlow<List<Warning>> get() = litState
     private val warningState = MutableStateFlow<List<Warning>>(emptyList())
     val warnings: StateFlow<List<Warning>> get() = warningState
     val connecting = MutableStateFlow(false)                 // trwa szukanie serwera
@@ -521,6 +527,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     private var ticker: Job? = null
     private var stopping: Job? = null
     private val openWarn = OpenWarn()
+    private val onWarn = OpenWarn()
     private var warned = 0
     private var soundAt = 0L
 
@@ -547,6 +554,7 @@ class Panel(private val app: Application) : SuplaClient.Listener {
             while (true) {
                 quietTick()
                 warnTick()
+                litTick()
                 if (second++ % 5 == 0) chargeTick()
                 weather.tick()
                 if (link.value.link == Link.OK) settings.value.let { s ->
@@ -728,6 +736,33 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         openWarn.mute(SystemClock.elapsedRealtime() / 1000, settings.value.warnMin)
         sound.stop()
         warnTick()
+    }
+
+    // ---- za dlugo wlaczone: jeden lagodny sygnal, potem okno czeka na decyzje ----
+    fun leaveOn() {
+        onWarn.mute(SystemClock.elapsedRealtime() / 1000, settings.value.onWarnMin)
+        litTick()
+    }
+
+    private fun litTick() {
+        val s = settings.value
+        val now = SystemClock.elapsedRealtime() / 1000
+        val byId = channels.value.associateBy { it.id }
+        onWarn.feed(s.onWarn.associateWith { id ->
+            val v = byId[id]
+            if (link.value.link != Link.OK || v == null || !v.online || !canWarnOn(v.func)) Event.NONE else if (v.on) Event.ON else Event.OFF
+        }, now)
+        val active = onWarn.active(now, s.onWarnMin)
+        litState.value = active.mapNotNull { (id, min) -> byId[id]?.let { Warning(it.name, sinceText(min), id, it.func) } }
+        val ids = active.map { it.first }.toSet()
+        val fresh = (ids - longOn).mapNotNull { byId[it] }
+        longOn = ids
+        if (fresh.isEmpty()) return
+        announce(fresh.map { Notice(System.currentTimeMillis(), it.id, it.func, it.name, "Włączone dłużej niż ${lengthText(s.onWarnMin)}") }, quiet = true)
+        val t = LocalTime.now()
+        if (s.warnQuiet && inQuiet(t.hour * 60 + t.minute, s.warnFrom, s.warnTo)) return       // w nocy nie zapala nawet ekranu
+        wake.value++
+        if (s.soundOn && warned == 0 && !silent(alarm = false)) sound.play(0, s.volume)          // otwarta brama jest wazniejsza, nie zagluszamy jej
     }
 
     private fun warnTick() {

@@ -9,7 +9,7 @@ na jednym, dużym ekranie: na ścianie, na biurku albo na starym tablecie z szuf
 
 ![Najważniejsze ekrany Suplusa](grafiki/pokaz.gif)
 
-> **Status (0.8.1):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
+> **Status (0.8.2):** wymaga Androida 8.0 lub nowszego. Użytkownicy sprawdzili go między innymi na Androidzie 10, 12, 15 i 16, na panelu Dahua oraz na telewizorze z Androidem. Projekt szybko się rozwija, więc zdarzają się błędy.
 > Na tablet z Androidem 6 lub 7 jest osobna wersja próbna: [Suplus beta 0.7.0](https://github.com/Lector81/Suplus/releases/tag/v0.7.0-beta1).
 > Zgłaszaj je w [Issues](https://github.com/Lector81/Suplus/issues) albo w [wątku na forum](https://forum.supla.org/viewtopic.php?t=19324).
 
@@ -66,6 +66,7 @@ Przytrzymaj kafelek i wybierz **Wykres**. Zakresy: 24 godziny, 7, 30 i 90 dni or
 - **Dzwonek z historią** do 1000 wpisów, okienko na ekranie, dźwięk do wyboru i czytanie na głos.
 - Od razu włączone są zalanie, zawory i słaba bateria. Bramy, okna, ruch, światła i inne rodzaje włączysz jednym dotknięciem, a dla temperatury i mocy ustawisz próg.
 - **Ostrzeżenie o otwarciu:** okno na ekranie i sygnał co minutę, gdy brama lub okno są za długo otwarte. Z ciszą nocną.
+- **Ostrzeżenie o włączeniu:** okno z przyciskiem „Wyłącz”, gdy światło, gniazdko albo włącznik działa za długo.
 - **Cisza:** kafelek, który wycisza panel na 15 minut do 12 godzin, a potem sam przywraca dźwięk. Przez kanał SUPLA o nazwie „Cisza” wyciszysz wszystkie tablety naraz, także z telefonu albo sceną.
 
 Powiadomienia tworzy sam Suplus i tylko wtedy, gdy jest na ekranie. Powiadomienia ustawione w SUPLA Cloud na razie do niego nie przychodzą, więc zostaw je też w telefonie.

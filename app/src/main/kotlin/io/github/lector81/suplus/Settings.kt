@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
 import io.github.lector81.suplus.core.DoorSensors
+import io.github.lector81.suplus.core.ON_TIMES
 import io.github.lector81.suplus.core.Measure
 import io.github.lector81.suplus.core.readMeasures
 import io.github.lector81.suplus.core.BoxItem
@@ -72,6 +73,9 @@ data class Settings(
     val warn: Set<Int> = emptySet(),
     val warnMin: Int = 10,
     val warnSound: Int = 1,
+    /** Ostrzezenie o zbyt dlugim wlaczeniu swiatel, gniazdek i wlacznikow. */
+    val onWarn: Set<Int> = emptySet(),
+    val onWarnMin: Int = 120,
     val warnQuiet: Boolean = false,
     val warnFrom: Int = 22 * 60,
     val warnTo: Int = 6 * 60,
@@ -127,7 +131,7 @@ data class Settings(
     val checkUpdates: Boolean = true,
 ) {
     /** Kanaly, ktorych nie wolno ukryc, gdy sa offline: z ostrzezeniem albo powiadomieniem, w tym zalanie i zawory. */
-    fun watched(channels: List<ChannelView>): Set<Int> = warn + limits.keys + channels.filter { canNotify(it.func) && notifies(it.id, it.func) }.map { it.id }
+    fun watched(channels: List<ChannelView>): Set<Int> = warn + onWarn + limits.keys + channels.filter { canNotify(it.func) && notifies(it.id, it.func) }.map { it.id }
     fun notifies(id: Int, func: Int): Boolean = (noticeType(func) in notifyTypes) != (id in notifyFlip)
 
     /** Wlacza albo wylacza caly rodzaj; wyjatki ustawione dla pojedynczych kanalow tego rodzaju znikaja. */
@@ -221,6 +225,8 @@ class SettingsStore(context: Context) : PinStore {
             putString("warn", s.warn.joinToString(","))
             putInt("wmin", s.warnMin)
             putInt("wsnd", s.warnSound)
+            putString("onwarn", s.onWarn.joinToString(","))
+            putInt("onwmin", s.onWarnMin)
             putBoolean("wq", s.warnQuiet)
             putInt("wqf", s.warnFrom)
             putInt("wqt", s.warnTo)
@@ -378,6 +384,8 @@ class SettingsStore(context: Context) : PinStore {
             asSensor = ids("asens").toSet(),
             warn = ids("warn").toSet(),
             warnMin = prefs.getInt("wmin", d.warnMin).coerceIn(1, 120),
+            onWarn = ids("onwarn").toSet(),
+            onWarnMin = prefs.getInt("onwmin", d.onWarnMin).coerceIn(ON_TIMES.first(), ON_TIMES.last()),
             warnSound = prefs.getInt("wsnd", d.warnSound).coerceIn(0, 2),
             warnQuiet = prefs.getBoolean("wq", d.warnQuiet),
             warnFrom = prefs.getInt("wqf", d.warnFrom),
