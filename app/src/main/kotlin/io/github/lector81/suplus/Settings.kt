@@ -48,6 +48,8 @@ data class Settings(
     val sideIcons: Map<String, String> = emptyMap(),
     val rollMany: Boolean = false,                           // do 0.6.4 kazdy boks z roletami mial "Zamknij wszystkie": tam przyciski zostaja
     val layoutLock: Boolean = false,                         // przytrzymanie niczego nie zmienia
+    val pin: String = "",                                    // kod PIN do ustawien (Pins.make); pusty = bez kodu
+    val pinAsked: Boolean = false,                           // propozycja ustawienia kodu juz byla
     val logoSeen: Boolean = false,                           // uzytkownik wie, ze ustawienia sa pod logo
     val order: List<Int> = emptyList(),                      // kolejnosc w zakladkach; pusta lista = z serwera
     val hidden: Set<Int> = emptySet(),
@@ -202,6 +204,8 @@ class SettingsStore(context: Context) : PinStore {
             putString("sico", s.sideIcons.entries.joinToString(",") { (k, v) -> "$k=$v" })
             putBoolean("lock", s.layoutLock)
             putBoolean("logo", s.logoSeen)
+            putString("kodpin", s.pin)
+            putBoolean("kodpyt", s.pinAsked)
             putString("order", s.order.joinToString(","))
             putString("hid", s.hidden.joinToString(","))
             putString("wakeby", s.wakeBy.joinToString(","))
@@ -348,6 +352,8 @@ class SettingsStore(context: Context) : PinStore {
             sideIcons = (prefs.getString("sico", "") ?: "").split(',').mapNotNull { r -> r.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
             layoutLock = prefs.getBoolean("lock", false),
             logoSeen = prefs.getBoolean("logo", false),
+            pin = prefs.getString("kodpin", "") ?: "",
+            pinAsked = prefs.getBoolean("kodpyt", false),
             order = ids("order"),
             hidden = ids("hid").toSet(),
             wakeBy = ids("wakeby").toSet(),

@@ -97,6 +97,8 @@ import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.OwnCard
 import io.github.lector81.suplus.core.QUIET_ITEM
+import io.github.lector81.suplus.core.Access
+import io.github.lector81.suplus.core.Pins
 import io.github.lector81.suplus.core.Spot
 import io.github.lector81.suplus.core.TileSize
 import org.json.JSONObject
@@ -220,7 +222,7 @@ class EkranyTest {
     }
     private val state = UiState(
         settings = Settings(
-            server = "svr5.supla.org", email = "jan@example.com", setupDone = true, logoSeen = true, outdoor = 17, city = "Poznań", warn = setOf(1, 9),
+            server = "svr5.supla.org", email = "jan@example.com", setupDone = true, logoSeen = true, pinAsked = true, outdoor = 17, city = "Poznań", warn = setOf(1, 9),
             favourites = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
         ),
         link = LinkStatus(Link.OK), channels = views, now = LocalDateTime.of(2026, 12, 21, 18, 42), version = "0.1.0", weather = Weather(-1.2, 3, true),
@@ -1702,6 +1704,96 @@ class EkranyTest {
             rule.onAllNodesWithText(page).onFirst().performClick()
         }
         rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
+    }
+
+    // ---- kod PIN do ustawien ----
+    private fun pin(code: String) = code.forEach { rule.onNodeWithText(it.toString()).performClick() }
+
+    @Test
+    fun kodPinPropozycja() {
+        ui = set { copy(pinAsked = false) }
+        rule.setContent { PanelScreen(ui, live) }
+        rule.onNodeWithText("Bezpieczeństwo").assertDoesNotExist()                                   // dopiero przy wejsciu do ustawien
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        shot("pin-1-propozycja")
+        rule.onNodeWithText("Pomiń").performClick()
+        rule.onNodeWithText("Bezpieczeństwo").assertDoesNotExist()
+        assertEquals(true to "", ui.settings.pinAsked to ui.settings.pin)
+        rule.onNodeWithText("Kod PIN").performClick()
+        rule.onNodeWithText("Ustaw").performClick()
+        pin("04")
+        shot("pin-2-nowy")
+        pin("72"); pin("0473")
+        rule.onNodeWithText("Kody były różne. Wpisz nowy od początku.").assertIsDisplayed()
+        pin("0472"); pin("0472")
+        assertEquals(true, Pins.fits("0472", ui.settings.pin))
+        shot("pin-3-strona")
+        rule.onNodeWithText("Wyłącz").performClick()
+        assertEquals("", ui.settings.pin)
+    }
+
+    @Test
+    fun kodPinPyta() {
+        ui = set { copy(pin = Pins.make("1234")) }
+        rule.setContent { PanelScreen(ui, live) }
+        rule.onNodeWithText("Ogród").performClick()                                                  // swiatlo bez kodu
+        assertEquals(1, sent.size)
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        shot("pin-4-pytanie")
+        rule.onNodeWithText("Stan i aktualizacja").assertDoesNotExist()
+        pin("1111")
+        rule.onNodeWithText("Nieprawidłowy kod. Spróbuj jeszcze raz.").assertIsDisplayed()
+        pin("1234")
+        rule.onNodeWithText("Stan i aktualizacja").assertIsDisplayed()
+        // wyjscie zamyka ustawienia
+        rule.onNodeWithText("Dom").performClick()
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        rule.onNodeWithText("Podaj kod PIN").assertIsDisplayed()
+        repeat(5) { pin("9999") }
+        rule.onNodeWithText("Za dużo prób. Poczekaj 30 sekund.").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(31_000)
+        pin("1234")
+        rule.onNodeWithText("Stan i aktualizacja").assertIsDisplayed()
+    }
+
+    @Test
+    fun kodPinUkladIKafelek() {
+        ui = set { copy(pin = Pins.make("1234"), boxes = placed) }
+        rule.setContent { PanelScreen(ui, live) }
+        rule.onNodeWithText("WEJŚCIE").performTouchInput { longClick() }
+        rule.onNodeWithText("Ułóż kafelki").assertDoesNotExist()
+        shot("pin-5-uklad")
+        rule.onNodeWithText("Anuluj").performClick()
+        // zmiana w oknie kafelka czeka na kod, a potem sie wykonuje
+        rule.onNodeWithText("Podjazd").performTouchInput { longClick() }
+        rule.onNodeWithText("Duży").performScrollTo().performClick()
+        assertEquals(1, spot("WEJŚCIE", 16)!!.h)
+        pin("1234")
+        rule.waitForIdle()
+        assertEquals(2, spot("WEJŚCIE", 16)!!.h)
+    }
+
+    @Test
+    fun kodPinZapomniany() {
+        ui = set { copy(pin = Pins.make("1234")) }
+        val asked = ArrayList<Pair<Int, String>>()
+        var answer = Access.BAD
+        val own = object : Actions by live { override fun checkAccess(id: Int, password: String, done: (Access) -> Unit) { asked += id to password; done(answer) } }
+        rule.setContent { PanelScreen(ui, own, Tab.PANEL) }
+        rule.onNodeWithText("Nie pamiętam kodu").performClick()
+        rule.onNodeWithText("Sprawdź").performClick()
+        rule.onNodeWithText("Podaj numer i hasło identyfikatora dostępu.").assertIsDisplayed()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("1234")
+        rule.onAllNodes(hasSetTextAction())[1].performTextInput("tajne")
+        rule.onNodeWithText("Sprawdź").performClick()
+        shot("pin-6-zapomniany")
+        rule.onNodeWithText(Access.BAD.text).assertIsDisplayed()
+        answer = Access.OK
+        rule.onNodeWithText("Sprawdź").performClick()
+        pin("5678"); pin("5678")
+        assertEquals(listOf(1234 to "tajne", 1234 to "tajne"), asked)
+        assertEquals(true, Pins.fits("5678", ui.settings.pin))
+        rule.onNodeWithText("Stan i aktualizacja").assertIsDisplayed()
     }
 
     // ---- dowolne miejsca kafelkow ----

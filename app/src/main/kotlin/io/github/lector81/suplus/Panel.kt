@@ -20,7 +20,9 @@ import android.util.Log
 import io.github.lector81.suplus.core.Away
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Event
+import io.github.lector81.suplus.core.Access
 import io.github.lector81.suplus.core.Identity
+import io.github.lector81.suplus.core.checkAccess
 import io.github.lector81.suplus.core.DoorSensors
 import io.github.lector81.suplus.core.Link
 import io.github.lector81.suplus.core.LinkStatus
@@ -440,13 +442,16 @@ class Panel(private val app: Application) : SuplaClient.Listener {
         show(text, shown)
     }
 
+    private val connector = TlsConnector(store)
+    private fun identity(): Identity? {
+        val s = store.value
+        return if (!s.configured) null
+        else Identity(s.server, s.email, store.password, store.guid, store.authKey, "Suplus " + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
+    }
+
     private val client = SuplaClient(
-        connector = TlsConnector(store),
-        identity = {
-            val s = store.value
-            if (!s.configured) null
-            else Identity(s.server, s.email, store.password, store.guid, store.authKey, "Suplus " + Build.MODEL, "Suplus " + BuildConfig.VERSION_NAME)
-        },
+        connector = connector,
+        identity = ::identity,
         inverted = { it in store.value.inverted },
         listener = this,
     )
@@ -718,6 +723,13 @@ class Panel(private val app: Application) : SuplaClient.Listener {
     } catch (e: Exception) {
         Log.w("Suplus", "autodiscover", e)
         ""
+    }
+
+    /** Zapomniany PIN: potwierdzenie numerem i haslem identyfikatora dostepu. */
+    fun checkAccess(id: Int, password: String, done: (Access) -> Unit) {
+        val who = identity()
+        val channel = channels.value.firstOrNull { it.id > 0 }?.id ?: 0
+        scope.launch { done(if (who == null) Access.NET else withContext(Dispatchers.IO) { runCatching { checkAccess(connector, who, id, password, channel) }.getOrDefault(Access.NET) }) }
     }
 
     fun acceptCertificate() {

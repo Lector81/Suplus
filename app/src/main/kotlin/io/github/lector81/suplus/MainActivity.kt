@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
         override fun connect(email: String, server: String, password: String) = panel.connect(email, server, password)
         override fun acceptCertificate() = panel.acceptCertificate()
         override fun erase() = panel.erase()
+        override fun checkAccess(id: Int, password: String, done: (io.github.lector81.suplus.core.Access) -> Unit) = panel.checkAccess(id, password, done)
         override fun say(text: String) = panel.say(text)
         override fun muteWarning() = panel.mute()
         override fun leaveOn() = panel.leaveOn()

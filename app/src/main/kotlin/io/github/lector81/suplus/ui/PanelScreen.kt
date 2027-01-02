@@ -87,6 +87,7 @@ import io.github.lector81.suplus.UpdateState
 import io.github.lector81.suplus.VoiceState
 import io.github.lector81.suplus.Warning
 import io.github.lector81.suplus.core.isPower
+import io.github.lector81.suplus.core.Access
 import io.github.lector81.suplus.core.Away
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Ask
@@ -172,6 +173,7 @@ interface Actions {
     fun connect(email: String, server: String, password: String)
     fun acceptCertificate()
     fun erase()
+    fun checkAccess(id: Int, password: String, done: (Access) -> Unit) = Unit   // numer i haslo identyfikatora dostepu z SUPLA Cloud
     fun say(text: String)
     fun muteWarning()
     fun leaveOn()
@@ -219,6 +221,10 @@ internal val MONTHS = listOf("stycznia", "lutego", "marca", "kwietnia", "maja", 
 @Composable
 fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, startPage: Page = Page.STATUS, startRoom: Int = 0) {
     val ui = remember(full) { full.forTiles() }
+    val gate = remember { PinGate() }
+    gate.code = ui.settings.pin
+    val raw = actions                                         // zmiany, o ktore nie trzeba pytac: odczytane wskazowki i powiadomienia
+    @Suppress("NAME_SHADOWING") val actions = remember(raw) { Locked(raw, gate) }
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var room by rememberSaveable { mutableStateOf(startRoom) }
     var lamp by remember { mutableStateOf<Int?>(null) }     // otwarte okno swiatla: ID kanalu
@@ -239,7 +245,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val d = LocalDensity.current
         val k = (maxWidth.value / 1280f).coerceIn(0.6f, 1.6f)
-        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui), LocalTileIcons provides ui.settings.tileIcons) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale.coerceIn(1f, 1.15f)), LocalOwnIcons provides ownIcons(ui), LocalTileIcons provides ui.settings.tileIcons, LocalPin provides gate::run) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned { home.root = it; side.root = it }) {
                 val hidden = ui.hidden
                 val items = remember(ui.channels, ui.scenes, ui.groups, ui.settings, hidden) { sideItems(ui) }
@@ -250,8 +256,8 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 LaunchedEffect(ui.settings.moving, ui.link.link, ui.channels.size, ui.scenes.size) {
                     if (!ui.settings.moving || ui.link.link != Link.OK || ui.channels.isEmpty()) return@LaunchedEffect
                     delay(3000)
-                    actions.keepLook()
-                    actions.change { if (it.moving) it.copied(ui) else it }
+                    raw.keepLook()
+                    raw.change { if (it.moving) it.copied(ui) else it }
                 }
                 // zmiana kart wlacza „Własne”; gdy taki uklad juz jest, najpierw trzeba zgody na jego zastapienie
                 val own: (() -> Unit) -> Unit = { run ->
@@ -271,6 +277,17 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 LaunchedEffect(here?.key) { home.leave() }
                 LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
+                // PIN: wyjscie z ustawien zamyka je od razu, chyba ze prowadzi do ukladania; poza tym po chwili bez dotyku
+                var before by remember { mutableStateOf(tab) }
+                LaunchedEffect(tab) {
+                    if (before == Tab.PANEL && tab != Tab.PANEL && !home.later && !home.editing && side.icon == null) gate.open = false
+                    before = tab
+                }
+                LaunchedEffect(ui.lastTouch, gate.open, tab == Tab.PANEL) {
+                    if (gate.open) { delay(if (tab == Tab.PANEL) 300_000 else 60_000); gate.open = false }
+                }
+                LaunchedEffect(ui.asleep) { if (ui.asleep) { gate.open = false; gate.waiting = emptyList(); gate.forgot = false } }
+                LaunchedEffect(gate.blocked) { if (gate.blocked) { delay(30_000); gate.wrong = 0 } }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
                 LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.busy) {
                     if (!home.busy && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
@@ -282,7 +299,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 else Row(Modifier.fillMaxSize()) {
                     SideBar(ui, tab, room, items, side, actions) { t, r ->
                         side.sorting = false
-                        if (t == Tab.PANEL && !ui.settings.logoSeen) actions.change { it.copy(logoSeen = true) }
+                        if (t == Tab.PANEL && !ui.settings.logoSeen) raw.change { it.copy(logoSeen = true) }
                         tab = t; room = r; page = Page.STATUS
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
@@ -295,14 +312,15 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                                 "Polecenie nagrywa się dopiero, gdy widać „Słucham”. Mowę zamienia na tekst usługa rozpoznawania z tabletu, zwykle Google, która może wysłać nagranie na swoje serwery.",
                                 "Dalej",
                             ) {
-                                actions.change { it.copy(voiceInfo = true) }
+                                raw.change { it.copy(voiceInfo = true) }
                                 actions.listen()
                             }
                         }
                         val boxed = here != null && !here.rest && (here.main || home.busy || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
-                            if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook, { own { side.adding = true } }) { question = it } }
+                            if (tab == Tab.PANEL && gate.code.isNotEmpty() && !gate.open) Box(Modifier.fillMaxSize().padding(bottom = 24.dp), contentAlignment = Alignment.Center) { PinAsk(gate, null) }
+                            else if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook, { own { side.adding = true } }, { gate.making = true }) { question = it } }
                             else if (tab == Tab.SCENES) ScenesPage(ui, asking, hold)
                             else if (tab == Tab.GROUPS) GroupsPage(ui, asking, hold)
                             else if (boxed) BoxesPage(ui, here!!, env, home)
@@ -326,7 +344,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 if (here != null) HomeDialogs(ui, here, env, home, own)
                 NoticePopup(ui, openBell)
                 Toast(ui.message)
-                bell?.let { seen -> NoticeBox(ui, seen, actions, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
+                bell?.let { seen -> NoticeBox(ui, seen, raw, { bell = null; page = Page.NOTICES; tab = Tab.PANEL }) { bell = null; actions.readNotices() } }
                 if (ui.voice != VoiceState.Off) VoiceBox(ui.voice, actions)
                 if (picking) TempBox(ui, actions) { picking = false }
                 thermostat?.let { id ->
@@ -355,6 +373,10 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 if (ui.share != ShareState.Off) ShareBox(ui.share, actions)
                 if (ui.lit.isNotEmpty() && ui.warnings.isEmpty()) LitBox(ui.lit, asking, actions::leaveOn)        // pytanie „Na pewno?” ma stanac nad nim
                 question?.let { q -> QuestionBox(q) { question = null } }
+                if (gate.waiting.isNotEmpty()) Shade({ gate.waiting = emptyList() }) { PinAsk(gate) { gate.waiting = emptyList() } }
+                if (gate.forgot) PinForgot(raw, { gate.forgot = false; gate.pass(); gate.making = true }) { gate.forgot = false }
+                if (tab == Tab.PANEL && ui.settings.setupDone && gate.code.isEmpty() && !ui.settings.pinAsked && !gate.making) PinOffer({ gate.making = true }) { raw.change { it.copy(pinAsked = true) } }
+                if (gate.making) PinMake({ code -> gate.making = false; gate.open = true; raw.change { it.copy(pin = code, pinAsked = true) } }) { gate.making = false }
                 if (ui.warnings.isNotEmpty()) WarningBox(ui.warnings, actions::muteWarning)
             }
             if (ui.asleep && ui.settings.saver > 0 && ui.warnings.isEmpty() && ui.lit.isEmpty()) Saver(ui)

@@ -41,10 +41,14 @@ object P {
     const val GET_CHANNEL_CONFIG = 1200
     const val CHANNEL_CONFIG = 1210
     const val ACTION_RESULT = 1020
+    const val GET_VALUE_WITH_AUTH = 1030
+    const val GET_VALUE_RESULT = 1040
 
     // rozmiary
     const val EMAIL = 256
     const val PASSWORD = 64
+    const val ACCESS_PASSWORD = 33
+    const val VALUE_WITH_AUTH = 4 + 33 + 256 + 16 + 16 + 65 + 4   // TCS_GetChannelValueWithAuth
     const val KEY = 16
     const val CLIENT_NAME = 201
     const val SOFTVER = 21
