@@ -1715,7 +1715,7 @@ class EkranyTest {
         open(state.copy(settings = state.settings.copy(boxes = boxes)))
         shot("duze-odczyty")
         rule.onAllNodesWithText("-2,4°").onFirst().assertExists()
-        rule.onNodeWithText("L3", substring = true).assertExists()
+        rule.onAllNodesWithText("L3").onFirst().assertExists()
         rule.onNodeWithText("Piwnica").performTouchInput { longClick() }
         rule.onNodeWithText("Rozmiar kafelka").performScrollTo()
         rule.onNodeWithText("Jak w boksie").assertDoesNotExist()
