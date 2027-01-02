@@ -60,6 +60,7 @@ import io.github.lector81.suplus.core.HomeBox
 import io.github.lector81.suplus.core.ItemKind
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
@@ -1707,9 +1708,9 @@ class EkranyTest {
     @Test
     fun duzeOdczyty() {
         fun items(vararg ids: Int) = ids.map { BoxItem(ItemKind.CHANNEL, it) }
-        val sizes = items(17, 12, 24, 36, 37, 15, 20).associateWith { TileSize.BIG }
+        val sizes = items(17, 12, 24, 36, 37, 15).associateWith { TileSize.BIG }
         val boxes = listOf(
-            HomeBox(1, "POGODA I WODA", 0, 0, 4, 4, items(17, 12, 24, 36, 22, 9)), HomeBox(2, "PRĄD I ŚWIATŁO", 0, 4, 4, 4, items(3, 15, 20, 37, 2)),
+            HomeBox(1, "POGODA I WODA", 0, 0, 4, 4, items(17, 12, 24, 36, 22, 9)), HomeBox(2, "PRĄD I ŚWIATŁO", 0, 4, 4, 4, items(37, 3, 15)),
         ).map { b -> b.copy(sizes = sizes.filterKeys { it in b.items }) }
         open(state.copy(settings = state.settings.copy(boxes = boxes)))
         shot("duze-odczyty")
@@ -1752,6 +1753,8 @@ class EkranyTest {
         rule.onNodeWithText("Brama wjazdowa").assertDoesNotExist()                                    // bramy maja swoja liste
         rule.onNodeWithText("Gotowe").performClick()
         rule.onNodeWithContentDescription("cisza od 22:00").performScrollTo()
+        rule.onRoot().performTouchInput { swipeUp() }
+        rule.waitForIdle()
         shot("panel-cisza-nocna")
         rule.onNodeWithContentDescription("cisza do 6:00").assertExists()
     }

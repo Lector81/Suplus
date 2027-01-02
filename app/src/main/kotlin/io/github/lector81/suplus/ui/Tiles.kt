@@ -495,7 +495,8 @@ internal fun ReadingTile(v: ChannelView, now: LocalDateTime, details: (Int) -> U
         power != null -> listOf(v.state + tail(v), v.meter?.phases?.singleOrNull()?.let { phaseText(it, false) } ?: "").filter { it.isNotEmpty() }.joinToString(" · ")
         v.span.isNotEmpty() -> "ostatnie ${v.span}"
         !v.online -> "offline"
-        else -> ""
+        measure -> ""
+        else -> funcName(v.func)
     }
     val tint = if (!v.online) C.Mut else if (isPower(v.func) || power != null) C.Yellow else C.Blue
     Column(
@@ -508,7 +509,7 @@ internal fun ReadingTile(v: ChannelView, now: LocalDateTime, details: (Int) -> U
             BatteryIcon(v.battery)
         }
         Txt(main, T.s36, if (old == null && v.online) C.Fg else C.Mut, lines = 1)
-        if (small.isNotEmpty()) Txt(small, T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), C.Mut, lines = 1)
+        Txt(small, T.s16.copy(fontSize = 14.sp, lineHeight = 17.sp), C.Mut, lines = 1)
     }
 }
 

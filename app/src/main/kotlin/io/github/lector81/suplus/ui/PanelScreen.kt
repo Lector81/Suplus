@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -518,7 +519,7 @@ private fun LitBox(list: List<Warning>, actions: Actions, leave: () -> Unit) = S
             Icon(Icons.of(w.func), null, Modifier.size(26.dp), tint = if (isPower(w.func)) C.Green else C.Yellow)
             Txt(w.name, T.s24, modifier = Modifier.weight(1f), lines = 1)
             Txt(w.since, T.s24, C.Yellow, lines = 1)
-            Btn({ actions.send(Op.B, w.id) }, Modifier.height(52.dp), "Wyłącz", label = "wyłącz: ${w.name}", bg = C.Acc, fg = C.OnAcc)
+            Btn({ actions.send(Op.B, w.id) }, Modifier.height(52.dp), "Wyłącz", describe = "wyłącz: ${w.name}", bg = C.Acc, fg = C.OnAcc, pad = PaddingValues(horizontal = 22.dp))
         }
         if (list.size > 4) Txt("i jeszcze ${list.size - 4}", T.s20, C.Mut)
         Btn(leave, Modifier.fillMaxWidth().height(60.dp), if (list.size == 1) "Zostaw włączone" else "Zostaw wszystkie włączone")
