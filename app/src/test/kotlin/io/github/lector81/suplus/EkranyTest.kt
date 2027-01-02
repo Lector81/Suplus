@@ -1765,12 +1765,12 @@ class EkranyTest {
         shot("pin-5-uklad")
         rule.onNodeWithText("Anuluj").performClick()
         // zmiana w oknie kafelka czeka na kod, a potem sie wykonuje
-        rule.onNodeWithText("Podjazd").performTouchInput { longClick() }
-        rule.onNodeWithText("Duży").performScrollTo().performClick()
-        assertEquals(1, spot("WEJŚCIE", 16)!!.h)
+        rule.onNodeWithText("Ogród").performTouchInput { longClick() }
+        rule.onNodeWithText("Mały").performScrollTo().performClick()
+        assertEquals(2, spot("WEJŚCIE", 15)!!.h)
         pin("1234")
         rule.waitForIdle()
-        assertEquals(2, spot("WEJŚCIE", 16)!!.h)
+        assertEquals(1, spot("WEJŚCIE", 15)!!.h)
     }
 
     @Test
