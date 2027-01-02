@@ -1,5 +1,12 @@
 # Co się zmieniło
 
+## 0.8.2
+- **Duże cyfry temperatury** na ekranie głównym i własnych ekranach, takie jak na termostacie. Przytrzymaj termometr i w „Rozmiar kafelka” wybierz „Duży” albo „Szeroki”.
+- **Duży licznik** na ekranie głównym i własnych ekranach, z każdą fazą osobno. Ustawiasz go tak samo jak termometr.
+- **Ostrzeżenie o zbyt długim włączeniu:** Suplus przypomni, że światło, gniazdko albo włącznik działa dłużej niż ustawiony czas. W oknie jest od razu przycisk „Wyłącz”. Kanały wybierzesz w **Panel → Alarmy → Ostrzeżenia**.
+- **Czasy ustawiasz suwakami:** ostrzeżenia, przygaszanie ekranu i cisza nocna, która ma jeden pasek z dwiema kropkami „od” i „do”. Kanały do ostrzeżeń wybierasz od razu obok czasu.
+- **Duże kafelki mają wszędzie tę samą wysokość**, także obok wyższego termostatu.
+
 ## 0.8.1
 - **Rozmiar pojedynczego kafelka:** światło, gniazdko, włącznik albo zawór może być mały, duży lub szeroki, niezależnie od reszty boksu. Przytrzymaj kafelek i wybierz **Rozmiar kafelka**. Zmiana dotyczy tylko tego boksu.
 - **Duży kafelek staje obok furtki albo bramy**, a dwa małe mieszczą się obok niego jeden pod drugim.

@@ -115,4 +115,18 @@ class PanelTest {
 
     @Test
     fun adresSerwera() = assertEquals("svr5.supla.org", cleanHost(" HTTPS://svr5.supla.org:2016/x "))
+
+    @Test
+    fun suwakCiszyNocnej() {
+        assertEquals(20 to 36, nightStep(22 * 60) to nightStep(6 * 60, end = true))
+        assertEquals(0 to NIGHT_STEPS, nightStep(720) to nightStep(720, end = true))
+        for (m in 0 until 1440 step 30) {
+            assertEquals(m, nightMinutes(nightStep(m)))
+            assertEquals(m, nightMinutes(nightStep(m, end = true)))
+        }
+        assertEquals(true, canWarnOn(140) && canWarnOn(130) && canWarnOn(960) && !canWarnOn(20) && !canWarnOn(230) && !canWarnOn(500) && !canWarnOn(110))
+        for (f in 0..1100) assertEquals(false, canWarn(f) && canWarnOn(f))                          // kanal trafia najwyzej na jedna liste
+        assertEquals(OPEN_TIMES.sorted(), OPEN_TIMES)
+        assertEquals(ON_TIMES.sorted(), ON_TIMES)
+    }
 }

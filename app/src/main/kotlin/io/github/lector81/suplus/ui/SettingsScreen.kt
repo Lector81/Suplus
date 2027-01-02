@@ -85,6 +85,9 @@ import io.github.lector81.suplus.core.hasLimit
 import io.github.lector81.suplus.core.isMeasure
 import io.github.lector81.suplus.core.canWake
 import io.github.lector81.suplus.core.canWarn
+import io.github.lector81.suplus.core.ON_TIMES
+import io.github.lector81.suplus.core.OPEN_TIMES
+import io.github.lector81.suplus.core.canWarnOn
 import io.github.lector81.suplus.core.fmt
 import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.groupOf
@@ -183,13 +186,6 @@ private fun Choice(title: String, hint: String, first: String, second: String, i
 @Composable
 private fun Pick(name: String, on: Boolean, click: () -> Unit) =
     Btn(click, Modifier.height(48.dp), name, style = T.s16, bg = if (on) C.Acc else C.Btn, fg = if (on) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 18.dp))
-
-@Composable
-private fun Stepper(title: String, value: String, hint: String = "", less: () -> Unit, more: () -> Unit) = Line(title, hint) {
-    Btn(less, Modifier.size(48.dp), "−", label = "$title: mniej", style = T.s24, pad = PaddingValues(0.dp))
-    Txt(value, T.s20, modifier = Modifier.width(110.dp), lines = 1, align = TextAlign.Center)
-    Btn(more, Modifier.size(48.dp), "+", label = "$title: więcej", style = T.s24, pad = PaddingValues(0.dp))
-}
 
 @Composable
 private fun Percent(title: String, value: Int, min: Int = 0, hint: String = "", set: (Int) -> Unit) {
@@ -315,11 +311,10 @@ private fun DisplayPage(ui: UiState, actions: Actions) {
     val s = ui.settings
     Card("PRZYGASZANIE") {
         val at = DIM.indexOfLast { it <= s.dimSec }.coerceAtLeast(0)
-        Stepper(
-            "Przygaś ekran po", dimText(s.dimSec), "Czas bez dotykania. Pierwszy dotyk tylko rozjaśnia ekran.",
-            less = { actions.change { it.copy(dimSec = DIM[(at - 1).coerceAtLeast(0)]) } },
-            more = { actions.change { it.copy(dimSec = DIM[(at + 1).coerceAtMost(DIM.size - 1)]) } },
-        )
+        var drag by remember { mutableStateOf<Int?>(null) }
+        val shown = drag?.let { DIM[it] } ?: s.dimSec
+        Line(if (shown == 0) "Nie przygaszaj ekranu" else "Przygaś ekran po ${dimText(shown)}", "Czas bez dotykania. Pierwszy dotyk tylko rozjaśnia ekran.") {}
+        StepBar("Przygaś ekran po", listOf("nigdy", "15 s", "30 s", "1 min", "2", "3", "5", "10", "15", "30", "1 godz."), at, { dimText(DIM[it]) }, { drag = it }) { i -> actions.change { it.copy(dimSec = DIM[i]) } }
         if (s.dimSec > 0) Percent("Jasność po przygaszeniu", s.dimLevel, hint = "0% = czarny ekran") { v -> actions.change { it.copy(dimLevel = v) } }
         Txt("Wygaszacz", T.s20)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,7 +371,7 @@ private fun QuietSettings(ui: UiState, actions: Actions) = Card("KANAŁ CISZY") 
     val s = ui.settings
     Switch("Utwórz kanał wyciszenia", s.quietTile, "Kafelek, który wycisza Suplusa na ustawiony czas. Znajdziesz go w „Pozostałe”.") { v -> actions.change { it.copy(quietTile = v) } }
     if (!s.quietTile) return@Card
-    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         val at = QUIET_TIMES.indexOfFirst { it >= s.quietMin }.coerceAtLeast(0)
         var drag by remember(at) { mutableStateOf(at.toFloat()) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -463,7 +458,7 @@ private fun ChargeRange(low: Int, high: Int, set: (Int, Int) -> Unit) {
     fun five(v: Float) = (v / 5).roundToInt() * 5
     val from = five(drag.start)
     val to = five(drag.endInclusive)
-    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             Txt("Włącz przy $from%", T.s20, modifier = Modifier.weight(1f), lines = 1)
             Txt("Wyłącz przy $to%", T.s20, lines = 1)
@@ -674,29 +669,47 @@ private fun ConfirmPage(ui: UiState, actions: Actions, ask: (Question) -> Unit) 
 private fun WarningPage(ui: UiState, actions: Actions) {
     val s = ui.settings
     Card("OSTRZEŻENIE O OTWARCIU") {
-        Txt(
-            if (s.warn.isEmpty()) "Wybierz pilnowane bramy, drzwi i okna w Wygląd → Kanały (przycisk „Ostrzegaj”)." else "Pilnowane kanały: ${s.warn.size}. Zmienisz je w Wygląd → Kanały.",
-            T.s16, C.Mut,
-        )
-        Stepper(
-            "Ostrzegaj po", "${s.warnMin} min",
-            less = { actions.change { it.copy(warnMin = (it.warnMin - if (it.warnMin > 10) 5 else 1).coerceAtLeast(1)) } },
-            more = { actions.change { it.copy(warnMin = (it.warnMin + if (it.warnMin >= 10) 5 else 1).coerceAtMost(120)) } },
-        )
+        WarnTime(ui, OPEN_TIMES, listOf("1 min", "2", "3", "5", "10", "15", "20", "30", "45", "1 godz.", "1,5", "2"), s.warnMin, s.warn, { canWarn(it) }, "Bramy, drzwi i okna. Sygnał powtarza się co minutę.", { m -> actions.change { it.copy(warnMin = m) } }) { l -> actions.change { it.copy(warn = l) } }
         Line("Sygnał") {
             for ((i, name) in Signals.NAMES.withIndex()) Btn(
                 { actions.change { it.copy(warnSound = i) }; actions.testSound() }, Modifier.size(120.dp, 48.dp), name, style = T.s16,
                 bg = if (i == s.warnSound) C.Acc else C.Btn, fg = if (i == s.warnSound) C.OnAcc else C.Fg,
             )
         }
-        Switch("Cisza nocna", s.warnQuiet, "W tych godzinach ostrzeżenie jest tylko na ekranie.") { v -> actions.change { it.copy(warnQuiet = v) } }
-        if (s.warnQuiet) {
-            fun hour(m: Int) = "%02d:%02d".format(m / 60, m % 60)
-            fun move(m: Int, d: Int) = (m + d + 1440) % 1440
-            Stepper("Od", hour(s.warnFrom), less = { actions.change { it.copy(warnFrom = move(it.warnFrom, -30)) } }, more = { actions.change { it.copy(warnFrom = move(it.warnFrom, 30)) } })
-            Stepper("Do", hour(s.warnTo), less = { actions.change { it.copy(warnTo = move(it.warnTo, -30)) } }, more = { actions.change { it.copy(warnTo = move(it.warnTo, 30)) } })
+    }
+    Card("OSTRZEŻENIE O WŁĄCZENIU") {
+        WarnTime(ui, ON_TIMES, listOf("15 min", "30", "45", "1 godz.", "1,5", "2", "3", "4", "6", "8", "12"), s.onWarnMin, s.onWarn, { canWarnOn(it) }, "Światła, gniazdka i włączniki. Gra raz, a w oknie jest przycisk „Wyłącz”.", { m -> actions.change { it.copy(onWarnMin = m) } }) { l -> actions.change { it.copy(onWarn = l) } }
+    }
+    Card("CISZA NOCNA") {
+        var drag by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val (from, to) = drag ?: (s.warnFrom to s.warnTo)
+        fun hour(m: Int) = "${m / 60}:%02d".format(m % 60)
+        Switch(if (s.warnQuiet) "Od ${hour(from)} do ${hour(to)}" else "Cisza nocna", s.warnQuiet, "W tych godzinach ostrzeżenia są tylko na ekranie." + if (s.warnQuiet) " Razem ${lengthText((to - from + 1440) % 1440)}" else "") { v -> actions.change { it.copy(warnQuiet = v) } }
+        if (s.warnQuiet) NightBar(s.warnFrom, s.warnTo, { drag = it }) { a, b -> actions.change { it.copy(warnFrom = a, warnTo = b) } }
+    }
+}
+
+/** Czas jednego ostrzezenia i od razu pod reka lista kanalow, ktorych ono pilnuje. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WarnTime(ui: UiState, times: List<Int>, marks: List<String>, min: Int, chosen: Set<Int>, fits: (Int) -> Boolean, hint: String, set: (Int) -> Unit, pick: (Set<Int>) -> Unit) {
+    var drag by remember { mutableStateOf<Int?>(null) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val list = remember(ui.channels) { ui.channels.filter { it.func != 0 && fits(it.func) }.sortedBy { it.name.lowercase() } }
+    Line("Ostrzegaj po ${lengthText(drag?.let { times[it] } ?: min)}", hint) {
+        val count = list.count { it.id in chosen }
+        Btn({ open = !open }, Modifier.height(48.dp), if (open) "Gotowe" else if (count == 0) "Wybierz kanały" else "Wybierz kanały: $count", style = T.s16, bg = if (open) C.Acc else C.Btn, fg = if (open) C.OnAcc else C.Fg, pad = PaddingValues(horizontal = 18.dp))
+    }
+    if (open) {
+        if (list.isEmpty()) Txt("Na tym koncie nie ma takich kanałów.", T.s16, C.Mut)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (v in list) {
+                val same = list.count { it.name == v.name } > 1                          // dwa „Salony”: dopisujemy, ktory to
+                Option(v.name + if (same) " · " + (v.room?.name ?: funcName(v.func)) else "", v.id in chosen) { pick(if (v.id in chosen) chosen - v.id else chosen + v.id) }
+            }
         }
     }
+    StepBar("Ostrzegaj po", marks, times.indexOfLast { it <= min }.coerceAtLeast(0), { lengthText(times[it]) }, { drag = it }) { set(times[it]) }
 }
 
 @Composable
@@ -954,6 +967,7 @@ internal fun ChannelSwitches(v: ChannelView, ui: UiState, actions: Actions) = Co
         if (!v.child) Option("Ekran główny", s.onHome(item)) { actions.change { it.flipHome(item, sectionOf(v, true).title) } }
         if (!v.child) Option("Ukryj", v.id in s.hidden) { actions.change { it.copy(hidden = flip(it.hidden)) } }
         if (canWarn(v.func)) Option("Ostrzegaj", v.id in s.warn) { actions.change { it.copy(warn = flip(it.warn)) } }
+        if (canWarnOn(v.func)) Option("Ostrzegaj", v.id in s.onWarn) { actions.change { it.copy(onWarn = flip(it.onWarn)) } }
         if (canNotify(v.func)) Option("Powiadamiaj", s.notifies(v.id, v.func)) { actions.change { it.copy(notifyFlip = flip(it.notifyFlip)) } }
         if (hasLimit(v.func)) Option("Powiadamiaj", v.id in s.limits) {
             actions.change { it.copy(limits = if (v.id in it.limits) it.limits - v.id else it.limits + (v.id to if (isMeasure(v.func)) Limit(high = 30) else Limit(high = 3000))) }

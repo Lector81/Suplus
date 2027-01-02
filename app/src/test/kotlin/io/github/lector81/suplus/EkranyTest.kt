@@ -184,6 +184,7 @@ class EkranyTest {
         override fun erase() = Unit
         override fun say(text: String) = Unit
         override fun muteWarning() { sent += "mute" }
+        override fun leaveOn() { sent += "zostaw" }
         override fun quiet() { sent += "cisza" }
         override fun testSound() = Unit
         override fun checkUpdate() = Unit
@@ -1001,7 +1002,6 @@ class EkranyTest {
     }
 
     @Test fun panelKanaly() { show(tab = Tab.PANEL, page = Page.CHANNELS); shot("panel-kanaly") }
-    @Test fun panelOstrzezenia() { show(state.copy(settings = state.settings.copy(warnQuiet = true)), Tab.PANEL, Page.WARNING); shot("panel-ostrzezenia") }
     @Test fun start() { show(state.copy(settings = Settings(), link = LinkStatus(Link.NO_CONFIG), channels = emptyList())); shot("pierwsze-uruchomienie") }
     @Test @Config(qualifiers = "w960dp-h600dp-land-mdpi") fun malyTablet() { show(); shot("ekran-8-cali") }
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun pionowo() { show(); shot("ekran-pionowo") }
@@ -1700,6 +1700,70 @@ class EkranyTest {
             rule.onAllNodesWithText(page).onFirst().performClick()
         }
         rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
+    }
+
+    // ---- 0.8.2 ----
+    /** andras, tomekgawronn, bokk: duze cyfry i duzy licznik na ekranie glownym, a duze kafelki wszedzie tej samej wysokosci. */
+    @Test
+    fun duzeOdczyty() {
+        fun items(vararg ids: Int) = ids.map { BoxItem(ItemKind.CHANNEL, it) }
+        val sizes = items(17, 12, 24, 36, 37, 15, 20).associateWith { TileSize.BIG }
+        val boxes = listOf(
+            HomeBox(1, "POGODA I WODA", 0, 0, 4, 4, items(17, 12, 24, 36, 22, 9)), HomeBox(2, "PRĄD I ŚWIATŁO", 0, 4, 4, 4, items(3, 15, 20, 37, 2)),
+        ).map { b -> b.copy(sizes = sizes.filterKeys { it in b.items }) }
+        open(state.copy(settings = state.settings.copy(boxes = boxes)))
+        shot("duze-odczyty")
+        rule.onAllNodesWithText("-2,4°").onFirst().assertExists()
+        rule.onNodeWithText("L3", substring = true).assertExists()
+        rule.onNodeWithText("Piwnica").performTouchInput { longClick() }
+        rule.onNodeWithText("Rozmiar kafelka").performScrollTo()
+        rule.onNodeWithText("Jak w boksie").assertDoesNotExist()
+        shot("rozmiar-termometru")
+        rule.onNodeWithText("Duży").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitForIdle()
+        assertEquals(TileSize.BIG, saved.named("POGODA I WODA").sizes[BoxItem(ItemKind.CHANNEL, 22)])
+    }
+
+    @Test
+    fun zaDlugoWlaczone() {
+        var ui by mutableStateOf(state.copy(lit = listOf(Warning("Światło garaż", "od 2 h 00 min", 14, 140), Warning("Gniazdko biurko", "od 2 h 15 min", 19, 130))))
+        rule.setContent { PanelScreen(ui, actions) }
+        shot("ostrzezenie-wlaczone")
+        rule.onNodeWithContentDescription("wyłącz: Gniazdko biurko").performClick()
+        rule.onNodeWithText("Zostaw wszystkie włączone").performClick()
+        assertEquals(listOf("B 19 0", "zostaw"), sent)
+        ui = ui.copy(warnings = listOf(Warning("Furtka", "od 14 min")))
+        rule.onNodeWithText("Za długo włączone").assertDoesNotExist()                                 // otwarcie ma pierwszenstwo
+        rule.onNodeWithText("Za długo otwarte").assertIsDisplayed()
+    }
+
+    @Test
+    fun suwakiOstrzezen() {
+        open(state.copy(settings = state.settings.copy(warn = setOf(2), warnQuiet = true)), Tab.PANEL, Page.WARNING)
+        shot("panel-ostrzezenia")
+        rule.onNodeWithContentDescription("Ostrzegaj po, 2 godz.").assertExists()
+        rule.onAllNodesWithText("Wybierz kanały").onFirst().performScrollTo().performClick()
+        rule.onNodeWithText("Ogród").performScrollTo().performClick()
+        rule.waitForIdle()
+        shot("panel-ostrzezenia-wybor")
+        assertEquals(setOf(15), ui.settings.onWarn)
+        assertEquals(setOf(2), ui.settings.warn)
+        rule.onNodeWithText("Brama wjazdowa").assertDoesNotExist()                                    // bramy maja swoja liste
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.onNodeWithContentDescription("cisza od 22:00").performScrollTo()
+        shot("panel-cisza-nocna")
+        rule.onNodeWithContentDescription("cisza do 6:00").assertExists()
+    }
+
+    @Test
+    fun suwakiPilotem() {
+        ui = state.copy(settings = state.settings.copy(warnQuiet = true))
+        rule.setContent { CompositionLocalProvider(LocalInputModeManager provides Keys) { PanelScreen(ui, live, Tab.PANEL, Page.WARNING) } }
+        val end = rule.onNodeWithContentDescription("cisza do", substring = true)
+        end.performScrollTo().requestFocus()
+        press(listOf(Key.DirectionCenter, Key.DirectionRight, Key.DirectionRight, Key.DirectionCenter))
+        assertEquals(22 * 60 to 7 * 60, ui.settings.warnFrom to ui.settings.warnTo)
     }
 
     // ---- 0.8.1 ----

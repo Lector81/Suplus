@@ -85,6 +85,7 @@ import io.github.lector81.suplus.TabletBattery
 import io.github.lector81.suplus.UpdateState
 import io.github.lector81.suplus.VoiceState
 import io.github.lector81.suplus.Warning
+import io.github.lector81.suplus.core.isPower
 import io.github.lector81.suplus.core.Away
 import io.github.lector81.suplus.core.ChannelView
 import io.github.lector81.suplus.core.Ask
@@ -120,6 +121,8 @@ data class UiState(
     val link: LinkStatus,
     val channels: List<ChannelView>,
     val warnings: List<Warning> = emptyList(),
+    /** Za dlugo wlaczone. */
+    val lit: List<Warning> = emptyList(),
     val message: Pair<Int, String> = 0 to "",
     val update: UpdateState = UpdateState.Idle,
     val connecting: Boolean = false,
@@ -170,6 +173,7 @@ interface Actions {
     fun erase()
     fun say(text: String)
     fun muteWarning()
+    fun leaveOn()
     fun quiet()                                              // wlacza albo konczy cisze
     fun testSound()
     fun listen()
@@ -347,10 +351,11 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     if (v?.light != null) LampBox(v, asking, { lamp = null; hold(P.SUBJECT_CHANNEL, id) }) { lamp = null } else lamp = null
                 }
                 if (ui.share != ShareState.Off) ShareBox(ui.share, actions)
+                if (ui.lit.isNotEmpty() && ui.warnings.isEmpty()) LitBox(ui.lit, asking, actions::leaveOn)        // pytanie „Na pewno?” ma stanac nad nim
                 question?.let { q -> QuestionBox(q) { question = null } }
                 if (ui.warnings.isNotEmpty()) WarningBox(ui.warnings, actions::muteWarning)
             }
-            if (ui.asleep && ui.settings.saver > 0 && ui.warnings.isEmpty()) Saver(ui)
+            if (ui.asleep && ui.settings.saver > 0 && ui.warnings.isEmpty() && ui.lit.isEmpty()) Saver(ui)
             if (ui.blackout) Box(Modifier.fillMaxSize().background(Color.Black))
         }
     }
@@ -494,6 +499,29 @@ private fun WarningBox(list: List<Warning>, mute: () -> Unit) = Shade(mute) {
         }
         if (list.size > 3) Txt("i jeszcze ${list.size - 3}", T.s20, C.Mut)
         Txt("Dotknij ekranu, aby wyciszyć.", T.s20, C.Mut)
+    }
+}
+
+/** Za dlugo wlaczone: zolte jak zapalone swiatlo, z przyciskiem przy kazdym kanale. */
+@Composable
+private fun LitBox(list: List<Warning>, actions: Actions, leave: () -> Unit) = Shade(leave) {
+    Column(
+        Modifier.width(760.dp).background(C.Card, RoundedCornerShape(28.dp)).border(3.dp, C.Yellow, RoundedCornerShape(28.dp)).keepTaps().padding(36.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Warning, null, Modifier.size(42.dp), tint = C.Yellow)
+        Txt("Za długo włączone", T.s36)
+        for (w in list.take(4)) Row(
+            Modifier.fillMaxWidth().height(72.dp).background(C.Tile, RoundedCornerShape(16.dp)).padding(start = 22.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(Icons.of(w.func), null, Modifier.size(26.dp), tint = if (isPower(w.func)) C.Green else C.Yellow)
+            Txt(w.name, T.s24, modifier = Modifier.weight(1f), lines = 1)
+            Txt(w.since, T.s24, C.Yellow, lines = 1)
+            Btn({ actions.send(Op.B, w.id) }, Modifier.height(52.dp), "Wyłącz", label = "wyłącz: ${w.name}", bg = C.Acc, fg = C.OnAcc)
+        }
+        if (list.size > 4) Txt("i jeszcze ${list.size - 4}", T.s20, C.Mut)
+        Btn(leave, Modifier.fillMaxWidth().height(60.dp), if (list.size == 1) "Zostaw włączone" else "Zostaw wszystkie włączone")
     }
 }
 

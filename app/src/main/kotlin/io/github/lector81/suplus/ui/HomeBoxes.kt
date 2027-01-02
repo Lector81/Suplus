@@ -55,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.foundation.layout.IntrinsicSize
 import io.github.lector81.suplus.core.tileRows
 import io.github.lector81.suplus.core.TileSpec
 import io.github.lector81.suplus.core.TileSize
@@ -117,6 +116,7 @@ import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.matches
 import io.github.lector81.suplus.core.ordered
 import io.github.lector81.suplus.core.sectionOf
+import io.github.lector81.suplus.core.largeOf
 import kotlin.math.roundToInt
 
 private const val GAP = 16
@@ -214,7 +214,7 @@ private fun gridHigh(l: Line, ui: UiState, inner: Int, page: BoxPage, b: HomeBox
         val size = b.sizeOf(x, ui.settings)
         when {
             size != null -> if (size == TileSize.SMALL) 50 else 110
-            x.section == Section.GATE -> 84
+            x.section == Section.GATE || reading(x, b) -> 110
             else -> tallOf(x.channel!!, Look(ui.settings, x.section, inner, page.main, box = b), inner)
         }
     } + (c.items.size - 1) * 10
@@ -229,7 +229,11 @@ internal fun tileSized(ui: UiState, page: BoxPage, item: BoxItem, size: TileSize
 }
 
 private val SIZED = setOf(Section.SWITCH, Section.POWER, Section.VALVE)
-internal fun canSize(v: ChannelView, page: BoxPage) = sectionOf(v, page.compact) in SIZED
+internal fun canSize(v: ChannelView, page: BoxPage) = sectionOf(v, page.compact) in SIZED || page.compact && largeOf(v) != null
+
+/** Czujnik powiekszony na ekranie glownym albo wlasnym. Licznik z kilkoma fazami albo oddawaniem potrzebuje wiekszego kafelka. */
+private fun enlarged(x: Shown, b: HomeBox) = (x.section == Section.TEMP || x.section == Section.METER) && b.sizes[x.item].let { it != null && it != TileSize.SMALL }
+private fun reading(x: Shown, b: HomeBox) = enlarged(x, b) && x.channel!!.meter.let { m -> m?.power == null || m.phases.size < 2 && (m.given ?: 0.0) <= 0 }
 
 /** Rozmiar kafelka po uwzglednieniu ustawien boksu; null = ten rodzaj ma jeden rozmiar. */
 private fun HomeBox.sizeOf(x: Shown, s: Settings): TileSize? = if (x.section !in SIZED) null else sizes[x.item] ?: if (big ?: s.bigTiles) TileSize.BIG else TileSize.SMALL
@@ -251,7 +255,10 @@ private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean
 
 private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>, compact: Boolean): List<Shown> = box.items.mapNotNull { i ->
     when (i.kind) {
-        ItemKind.CHANNEL -> ui.channels.firstOrNull { it.id == i.id && it.func != 0 && it.id !in ui.hidden }?.let { Shown(i, sectionOf(it, compact), channel = it) }
+        ItemKind.CHANNEL -> ui.channels.firstOrNull { it.id == i.id && it.func != 0 && it.id !in ui.hidden }?.let { v ->
+            val big = box.sizes[i].let { it != null && it != TileSize.SMALL }
+            Shown(i, (if (big && compact) largeOf(v) else null) ?: sectionOf(v, compact), channel = v)
+        }
         ItemKind.SCENE -> ui.scenes.firstOrNull { it.id == i.id }?.let { Shown(i, null, scene = it) }
         ItemKind.GROUP -> groups.firstOrNull { it.id == i.id }?.let { Shown(i, null, group = it) }
         ItemKind.OWN -> if (i == QUIET_ITEM && ui.settings.quietTile) Shown(i, null) else null
@@ -263,7 +270,7 @@ private class Line(val items: List<Shown>, val columns: Int, val gap: Int, val c
 
 /** Boks, w ktorym ktos zmienil rozmiar choc jednego kafelka, uklada sie na wspolnej siatce. Pozostale wygladaja tak jak dotad. */
 private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
-    if (list.none { it.item in box.sizes && it.section in SIZED }) return plainLines(list, inner, s, main, box)
+    if (list.none { it.item in box.sizes && (it.section in SIZED || enlarged(it, box)) }) return plainLines(list, inner, s, main, box)
     fun own(x: Shown) = x.section == null || x.section == Section.SHUTTER        // sceny, grupy, cisza i rolety maja wlasne kolumny
     val out = ArrayList<Line>()
     var i = 0
@@ -274,7 +281,7 @@ private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, b
         val columns = Look(s, if (part.all { it.section in SIZED }) part[0].section else Section.GATE, inner, main, box = box).columns
         val tiles = part.map { x ->
             val size = box.sizeOf(x, s)
-            TileSpec(x, if (size == TileSize.WIDE) 2 else 1, tall = if (size != null) size != TileSize.SMALL else x.section !in SMALL, stack = size == TileSize.SMALL)
+            TileSpec(x, if (size == TileSize.WIDE || enlarged(x, box) && box.sizes[x.item] == TileSize.WIDE) 2 else 1, tall = if (size != null) size != TileSize.SMALL else x.section !in SMALL, stack = size == TileSize.SMALL)
         }
         for (r in tileRows(tiles, columns)) out += Line(r.flatMap { it.items }, columns, 10, r)
     }
@@ -315,20 +322,20 @@ private fun LineRow(line: Line, inner: Int, ui: UiState, env: TileEnv, box: Home
     }
 }
 
-/** Wiersz, w ktorym male, duze i szerokie kafelki stoja obok siebie. Wysokie wyrownuja sie do najwyzszego. */
+/** Wiersz, w ktorym male, duze i szerokie kafelki stoja obok siebie. Duzy ma wszedzie te sama wysokosc, tyle co dwa male z odstepem. */
 @Composable
 private fun GridRow(line: Line, cells: List<TileCell<Shown>>, inner: Int, ui: UiState, env: TileEnv, box: HomeBox) {
     val one = (inner - (line.columns - 1) * 12) / line.columns.toFloat()
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (c in cells) {
             val w = one * c.span + 12 * (c.span - 1)
             @Composable
             fun Tile(x: Shown) = key(x.item) {
                 val v = x.channel!!
-                ChannelCell(v, x.section!!, w.toInt(), box.sizeOf(x, ui.settings).let { it != null && it != TileSize.SMALL }, false, env)
+                if (reading(x, box)) ReadingTile(v, env.now, env.details) else ChannelCell(v, x.section!!, w.toInt(), box.sizeOf(x, ui.settings).let { it != null && it != TileSize.SMALL }, false, env)
             }
             val x = c.items[0]
-            if (c.items.size == 1 && box.sizeOf(x, ui.settings) != TileSize.SMALL && x.section !in STIFF) Box(Modifier.width(w.dp).fillMaxHeight(), propagateMinConstraints = true) { Tile(x) }
+            if (c.items.size == 1 && box.sizeOf(x, ui.settings) != TileSize.SMALL && x.section !in STIFF) Box(Modifier.width(w.dp).heightIn(min = 110.dp), propagateMinConstraints = true) { Tile(x) }
             else Column(Modifier.width(w.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (i in c.items) Tile(i) }
         }
     }
