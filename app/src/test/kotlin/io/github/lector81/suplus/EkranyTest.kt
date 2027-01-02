@@ -97,6 +97,7 @@ import io.github.lector81.suplus.core.SuplaChannel
 import io.github.lector81.suplus.core.Tab
 import io.github.lector81.suplus.core.OwnCard
 import io.github.lector81.suplus.core.QUIET_ITEM
+import io.github.lector81.suplus.core.Spot
 import io.github.lector81.suplus.core.TileSize
 import org.json.JSONObject
 import io.github.lector81.suplus.core.Ask
@@ -1701,6 +1702,124 @@ class EkranyTest {
             rule.onAllNodesWithText(page).onFirst().performClick()
         }
         rule.onNodeWithText("POGODA NA GÓRZE EKRANU").assertIsDisplayed()
+    }
+
+    // ---- dowolne miejsca kafelkow ----
+    private fun c(id: Int) = BoxItem(ItemKind.CHANNEL, id)
+    private val placed = listOf(
+        HomeBox(
+            1, "WEJŚCIE", 0, 0, 3, 6, listOf(2, 9, 13, 15, 16, 3, 5, 10, 17, 20).map(::c),
+            spots = mapOf(c(2) to Spot(0, 0, 1, 2), c(9) to Spot(0, 2), c(13) to Spot(0, 4, 1, 2), c(15) to Spot(1, 0, 1, 2), c(16) to Spot(1, 2), c(10) to Spot(1, 4, 1, 2), c(3) to Spot(2, 0, 1, 3), c(5) to Spot(2, 3, 1, 2), c(20) to Spot(2, 5)),
+        ),
+        HomeBox(2, "OGRÓD", 3, 0, 1, 6, listOf(c(17), c(14), c(11), QUIET_ITEM), spots = mapOf(c(17) to Spot(0, 0, 1, 2), c(14) to Spot(0, 2), c(11) to Spot(0, 5), QUIET_ITEM to Spot(0, 3, 1, 2))),
+    )
+    private fun spot(box: String, id: Int) = saved.named(box).spots[c(id)]
+
+    @Test
+    fun siatkaKafelkow() {
+        open(state.copy(settings = state.settings.copy(boxes = placed, quietTile = true)))
+        shot("siatka-1")
+        fun top(n: String) = rule.onAllNodesWithText(n).onFirst().fetchSemanticsNode().boundsInRoot
+        assertEquals(true, top("Okno – kuchnia").bottom < top("Drzwi wejściowe").top && kotlin.math.abs(top("Ogród").left - top("Podjazd").left) < 12f)
+        rule.onNodeWithText("WEJŚCIE").performTouchInput { longClick() }
+        shot("siatka-2-menu")
+        rule.onNodeWithText("Ułóż kafelki").performClick()
+        rule.waitForIdle()
+        // przeciagniecie o dwa rzedy w dol, na puste pole w sasiedniej kolumnie
+        rule.onNodeWithContentDescription("przesuń kafelek: Okno – kuchnia").performTouchInput { down(center); repeat(10) { moveBy(Offset(29f, 7f)) } }
+        shot("siatka-3-przenoszenie")
+        assertEquals(Spot(0, 2), spot("WEJŚCIE", 9))                                                  // zapis dopiero po puszczeniu
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(Spot(1, 3), spot("WEJŚCIE", 9))
+        assertEquals(Spot(0, 4, 1, 2), spot("WEJŚCIE", 13))
+        shot("siatka-4")
+        // zajete pole tej samej wielkosci: zamiana
+        rule.onNodeWithContentDescription("przesuń kafelek: Podjazd").performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 7f)) } }
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(Spot(1, 3) to Spot(1, 2), spot("WEJŚCIE", 16) to spot("WEJŚCIE", 9))
+        // wielkosc: kropka w rogu i przyciski
+        rule.onNodeWithContentDescription("zmień wielkość: Podjazd").performTouchInput { down(center); repeat(10) { moveBy(Offset(-29f, 0f)) } }
+        rule.onRoot().performTouchInput { up() }
+        rule.onNodeWithContentDescription("przesuń kafelek: Gniazdko TV").performClick()
+        rule.onNodeWithContentDescription("wyższy").performClick()
+        rule.waitForIdle()
+        assertEquals(2, spot("WEJŚCIE", 20)!!.h)
+        rule.onNodeWithContentDescription("przesuń kafelek: Drzwi wejściowe").performClick()
+        rule.onNodeWithContentDescription("szerszy").performClick()
+        rule.waitForIdle()
+        assertEquals(Spot(0, 4, 2, 2), spot("WEJŚCIE", 13))
+        assertEquals(6, spot("WEJŚCIE", 10)!!.y)                                                      // sasiad zszedl nizej
+        shot("siatka-5-szeroki")
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitForIdle()
+        shot("siatka-6-gotowe")
+        assertEquals(emptyList<String>(), sent)
+        assertEquals(false, saved.any { a -> saved.any { it.hits(a) } })
+        // wezszy boks uklada sie po kolei, a zapis miejsc zostaje
+        ui = ui.copy(settings = ui.settings.copy(boxes = Boxes.put(saved, saved.named("WEJŚCIE").copy(w = 1))))
+        rule.waitForIdle()
+        shot("siatka-7-waski")
+        rule.onAllNodesWithText("jeszcze", substring = true).onFirst().performClick()
+        shot("siatka-8-okno")
+        rule.onNodeWithText("Zamknij").performClick()
+        assertEquals(Spot(0, 4, 2, 2), spot("WEJŚCIE", 13))
+        rule.onNodeWithText("WEJŚCIE").performTouchInput { longClick() }
+        rule.onNodeWithText("Ułóż automatycznie").performClick()
+        rule.waitForIdle()
+        assertEquals(emptyMap<BoxItem, Spot>(), saved.named("WEJŚCIE").spots)
+    }
+
+    /** Boks, ktory dotad ukladal sie sam: wszystkie rodzaje kafelkow na siatce. */
+    @Test
+    fun siatkaZAutomatycznego() {
+        val items = listOf(1, 2, 3, 5, 6, 14, 15, 33, 18, 37, 12, 22, 24, 28).map(::c) + QUIET_ITEM + BoxItem(ItemKind.SCENE, 1)
+        open(state.copy(scenes = listOf(Scene(1, "Dobranoc")), settings = state.settings.copy(boxes = listOf(HomeBox(1, "WSZYSTKO", 0, 0, 4, 6, items)), quietTile = true, bigTiles = true)))
+        shot("siatka-auto-przed")
+        rule.onNodeWithText("WSZYSTKO").performTouchInput { longClick() }
+        rule.onNodeWithText("Ułóż kafelki").performClick()
+        rule.waitForIdle()
+        shot("siatka-auto-pola")
+        assertEquals(emptyMap<BoxItem, Spot>(), (ui.settings.boxes ?: emptyList()).named("WSZYSTKO").spots)
+        rule.onNodeWithContentDescription("przesuń kafelek: Dobranoc").performClick()
+        rule.onNodeWithContentDescription("w dół").performClick()
+        rule.waitForIdle()
+        assertEquals(items.toSet(), saved.named("WSZYSTKO").spots.keys)
+        rule.onNodeWithContentDescription("przesuń kafelek: Wilgotność – salon").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("wyższy").performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitForIdle()
+        shot("siatka-auto-po")
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun siatkaPilotem() {
+        ui = state.copy(settings = state.settings.copy(boxes = placed))
+        rule.setContent { CompositionLocalProvider(LocalInputModeManager provides Keys) { PanelScreen(ui, live) } }
+        rule.onNodeWithText("WEJŚCIE").performTouchInput { longClick() }
+        rule.onNodeWithText("Ułóż kafelki").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("przesuń kafelek: Podjazd").requestFocus()
+        press(listOf(Key.DirectionCenter))
+        rule.onNodeWithContentDescription("w dół").requestFocus()
+        press(listOf(Key.DirectionCenter))
+        assertEquals(Spot(1, 3), spot("WEJŚCIE", 16))
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    /** bokk: duze czujniki takze w boksie, ktory uklada sie sam. */
+    @Test
+    fun duzyCzujnik() {
+        val sizes = listOf(13, 10, 9, 28).map(::c).associateWith { TileSize.BIG }
+        open(state.copy(settings = state.settings.copy(boxes = listOf(HomeBox(1, "CZUJNIKI", 0, 0, 4, 4, listOf(13, 10, 9, 28, 11, 12).map(::c), sizes = sizes)))))
+        shot("duze-czujniki")
+        rule.onNodeWithText("Ruch – garaż").performTouchInput { longClick() }
+        rule.onNodeWithText("Duży").performScrollTo().performClick()
+        rule.onNodeWithText("Gotowe").performClick()
+        rule.waitForIdle()
+        assertEquals(TileSize.BIG, saved.named("CZUJNIKI").sizes[c(11)])
     }
 
     // ---- 0.8.2 ----

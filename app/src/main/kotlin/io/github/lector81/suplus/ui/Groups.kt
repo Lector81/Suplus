@@ -121,7 +121,7 @@ internal fun GroupTile(g: GroupView, actions: Asking, hold: (Int, Int) -> Unit, 
     val whole = when (g.kind) { Kind.GATE -> Op.HOLD; Kind.LOCK -> Op.A; else -> null }
     val shape = RoundedCornerShape(16.dp)
     val open = { hold(P.SUBJECT_GROUP, g.id) }
-    Box(if (whole == null) Modifier else Modifier.ring(shape).clip(shape).combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${g.name}", onLongClick = open) { actions.group(whole, g.id) }) {
+    Box(if (whole == null) Modifier else Modifier.ring(shape).clip(shape).combinedClickable(role = Role.Button, onLongClickLabel = "ustawienia: ${g.name}", onLongClick = open) { actions.group(whole, g.id) }, propagateMinConstraints = true) {
         TileBox(if (g.active) (if (g.kind == Kind.SWITCH) C.Yellow else if (g.kind == Kind.HVAC) C.Heat else C.Orange) else null) {
             Box(if (whole != null) Modifier else Modifier.holds(g.id, open)) {
                 Head({ Box(Modifier.size(30.dp).drawWithContent { drawContent(); if (!g.online) drawOffline() }, contentAlignment = Alignment.Center) { Icon(Icons.of(g.func), null, Modifier.height(24.dp).widthIn(max = 30.dp), tint = if (g.active) C.Yellow else C.Mut) } }, g.name, g.state, g.active)

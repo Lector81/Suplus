@@ -181,14 +181,14 @@ internal fun ChannelCell(v: ChannelView, s: Section, cell: Int, big: Boolean, wi
             Section.SWITCH, Section.POWER, Section.VALVE -> SwitchTile(v, big, cell < 260, env)
             Section.METER -> if (v.meter?.power != null) MeterTile(v, env.details) else MediaTile(v, env.now, env.details)
             Section.TEMP -> TempTile(v, env.now, env.details)
-            Section.SENSOR, Section.COUNTER -> SensorRow(v, cell >= 300, env.now, env.details)
+            Section.SENSOR, Section.COUNTER -> if (big) SensorTile(v, env.now, env.details) else SensorRow(v, cell >= 300, env.now, env.details)
         }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TileBox(frame: Color? = null, tap: (() -> Unit)? = null, content: @Composable () -> Unit) =
-    Column(Modifier.fillMaxWidth().then(if (tap == null) Modifier else RoundedCornerShape(16.dp).let { s -> Modifier.ring(s).clip(s).combinedClickable(onLongClick = tap, onClick = tap) }).background(C.Tile, RoundedCornerShape(16.dp)).frame(frame, 16).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    Column(Modifier.fillMaxWidth().then(if (tap == null) Modifier else RoundedCornerShape(16.dp).let { s -> Modifier.ring(s).clip(s).combinedClickable(onLongClick = tap, onClick = tap) }).background(C.Tile, RoundedCornerShape(16.dp)).frame(frame, 16).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) { content() }
 
 /** Kolorowa ramka: urzadzenie wlasnie dziala albo wymaga uwagi. */
 private fun Modifier.frame(color: Color?, radius: Int) = if (color == null) this else border(2.dp, color, RoundedCornerShape(radius.dp))
@@ -469,6 +469,36 @@ private fun SensorRow(v: ChannelView, roomy: Boolean, now: LocalDateTime, detail
         else if (power != null) two(powerText(power), v.state + tail(v), C.Fg)
         else if (v.online && measure.isNotEmpty()) Txt(measure, T.s16, lines = 1)
         else if (roomy || !sensor) Txt(state + tail(v), T.s16, tint, lines = 1)
+    }
+}
+
+/** Duzy czujnik: stan wielkimi literami, wysokosc jak duze swiatlo. */
+@Composable
+private fun SensorTile(v: ChannelView, now: LocalDateTime, details: (Int) -> Unit) {
+    val old = v.old
+    val power = v.meter?.power
+    val measure = measureText(v)
+    val active = v.online && v.event == Event.ON
+    val color = if (active) (if (v.func == 1000) C.Red else C.Orange) else null
+    val main = if (old != null) old.state else if (power != null) powerText(power) else if (v.online && measure.isNotEmpty()) measure else v.state.ifEmpty { "--" }
+    val small = if (old != null) "odczyt ${seenText(old, now)}" else if (power != null) v.state + tail(v) else v.span.let { if (it.isEmpty()) "" else "ostatnie $it" }
+    val tint = color ?: if (!v.online || v.event == Event.OFF) C.Mut else colorOf(v.tone)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 110.dp).ring(shape).clip(shape).combinedClickable(onLongClick = { details(v.id) }, onClick = { details(v.id) })
+            .background(if (!active) C.Tile else if (v.func == 1000) C.LitAlert else C.Lit, shape).frame(color, 16).padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            KindIcon(v, tint, 22)
+            Txt(v.name, T.s16, if (v.online) C.Fg else C.Mut, Modifier.weight(1f), lines = 1)
+            PartIcons(v, details)
+            BatteryIcon(v.battery)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(main, T.s24, if (old != null) C.Mut else if (power != null || measure.isNotEmpty()) C.Fg else tint, Modifier.weight(1f), lines = 1)
+            if (small.isNotEmpty()) Txt(small, T.s16.copy(fontSize = 13.sp, lineHeight = 15.sp), C.Mut, lines = 1)
+        }
     }
 }
 

@@ -272,8 +272,8 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                 LaunchedEffect(ui.settings.layoutLock) { if (ui.settings.layoutLock) home.stop() }
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 // po ustawionym czasie bez dotyku wracamy na ekran glowny
-                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.editing) {
-                    if (!home.editing && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
+                LaunchedEffect(ui.lastTouch, tab, room, ui.settings.homeAfter, home.busy) {
+                    if (!home.busy && tab != Tab.HOME && tab != Tab.PANEL && ui.settings.homeAfter > 0) {
                         delay(ui.settings.homeAfter * 60_000L)
                         tab = Tab.HOME
                     }
@@ -287,6 +287,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
                         if (home.editing && here != null) EditBar(ui, here, actions, home)
+                        else if (home.tiles != 0 && here != null) TileBar(ui, here, actions, home)
                         else Header(ui, { page = Page.BATTERY; visit++; tab = Tab.PANEL }, { tab = Tab.PANEL }, openBell) {
                             if (ui.settings.voiceInfo) actions.listen()
                             else question = Question(
@@ -298,7 +299,7 @@ fun PanelScreen(full: UiState, actions: Actions, startTab: Tab = Tab.HOME, start
                                 actions.listen()
                             }
                         }
-                        val boxed = here != null && !here.rest && (here.main || home.editing || ui.settings.layout(here) != null)
+                        val boxed = here != null && !here.rest && (here.main || home.busy || ui.settings.layout(here) != null)
                         Spacer(Modifier.height((if (boxed) 18 - TOP else 18).dp))
                         key(tab, room, page) {
                             if (tab == Tab.PANEL) key(visit) { SettingsScreen(ui, actions, page, { picking = true }, { tab = Tab.HOME; home.later = true }, actions::shareLook, { own { side.adding = true } }) { question = it } }

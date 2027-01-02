@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,9 @@ fun Modifier.ring(shape: Shape, color: Color = Color.White): Modifier {
 }
 
 private val OK = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)
+
+/** Podczas ukladania pilot nie moze niczego wlaczyc ani otworzyc. */
+fun Modifier.inert() = onPreviewKeyEvent { it.key in OK }.focusProperties { canFocus = false }
 
 /**
  * Ustawianie wartosci 0-[last] pilotem: OK zaczyna (obwodka zielona), strzalki zmieniaja co [by], drugie OK wysyla, Wstecz rezygnuje.

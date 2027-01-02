@@ -112,6 +112,8 @@ import io.github.lector81.suplus.core.Op
 import io.github.lector81.suplus.core.PartRole
 import io.github.lector81.suplus.core.Scene
 import io.github.lector81.suplus.core.Section
+import io.github.lector81.suplus.core.Spot
+import io.github.lector81.suplus.core.Spots
 import io.github.lector81.suplus.core.funcName
 import io.github.lector81.suplus.core.matches
 import io.github.lector81.suplus.core.ordered
@@ -121,6 +123,10 @@ import kotlin.math.roundToInt
 
 private const val GAP = 16
 private const val PAD = 16
+internal const val UNIT = (1136 + GAP) / Boxes.COLUMNS.toFloat()
+internal fun unitOf(width: Float) = (width + GAP) / Boxes.COLUMNS
+/** Szerokosc miejsca na kafelki w boksie. */
+internal fun innerOf(b: HomeBox, unit: Float) = (b.w * unit).toInt() - GAP - 2 * PAD
 internal const val TOP = 14
 
 /** Pozycja menu na liscie. */
@@ -138,7 +144,14 @@ internal class HomeEditor {
     var full by mutableStateOf<Int?>(null)                   // caly boks w oknie, gdy na ekranie nie miesci sie wszystko
     var root: LayoutCoordinates? = null
 
-    fun stop() { editing = false; selected = 0 }
+    var tiles by mutableStateOf(0)                           // boks, w ktorym ukladaja sie kafelki
+    var tile by mutableStateOf<BoxItem?>(null)               // wybrany kafelek
+    var draft by mutableStateOf<Map<BoxItem, Spot>?>(null)   // uklad podczas przeciagania, jeszcze niezapisany
+    var wide = 0                                             // szerokosc boksu otwartego w oknie
+    val busy get() = editing || tiles != 0
+
+    fun lay(id: Int) { stop(); tiles = id }
+    fun stop() { editing = false; selected = 0; tiles = 0; tile = null; draft = null }
 
     var later = false                                        // ukladanie ma sie zaczac po przejsciu na karte
 
@@ -150,7 +163,8 @@ internal class HomeEditor {
     }
 }
 
-private class Shown(val item: BoxItem, val section: Section?, val channel: ChannelView? = null, val scene: Scene? = null, val group: GroupView? = null) { val quiet get() = item == QUIET_ITEM }
+/** [large] = czujnik w duzej postaci tam, gdzie zwykle jest malym wierszem. */
+internal class Shown(val item: BoxItem, val section: Section?, val channel: ChannelView? = null, val scene: Scene? = null, val group: GroupView? = null, val large: Boolean = false) { val quiet get() = item == QUIET_ITEM }
 
 /** Boksy na karcie: wlasne albo ulozone same, tak jak przed wprowadzeniem boksow. */
 internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
@@ -189,7 +203,7 @@ internal fun boxesOf(ui: UiState, page: BoxPage): List<HomeBox> {
 }
 
 /** Przyblizona wysokosc kafelka, do dobrania wysokosci boksu. */
-private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.section) {
+internal fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.section) {
     Section.GATE -> if (v.kind == Kind.GATE && v.gate == Gate.UNKNOWN) 168 else 138
     Section.HVAC -> 136 + if (v.parts.any { it.role != PartRole.MAIN }) 44 else 0
     Section.SHUTTER -> if (look.window) 276 else if (inner / look.columns < 420) 92 else 60
@@ -200,6 +214,7 @@ private fun tallOf(v: ChannelView, look: Look, inner: Int): Int = when (look.sec
 
 /** Zmienia wyglad kafelkow w boksie. Boks rosnie, gdy po zmianie by sie nie zmiescily. */
 private fun resized(ui: UiState, page: BoxPage, all: List<HomeBox>, b: HomeBox, groups: List<GroupView>): List<HomeBox> {
+    if (b.spots.isNotEmpty()) return arranged(all, b, Grid(shownItems(ui, b, groups, page.compact), innerOf(b, UNIT), ui.settings, page, b).spots)
     val inner = b.w * (1136 + GAP) / Boxes.COLUMNS - GAP - 2 * PAD
     val lines = linesOf(shownItems(ui, b, groups, page.compact), inner, ui.settings, page.main, b)
     val high = lines.withIndex().sumOf { (i, l) ->
@@ -214,7 +229,7 @@ private fun gridHigh(l: Line, ui: UiState, inner: Int, page: BoxPage, b: HomeBox
         val size = b.sizeOf(x, ui.settings)
         when {
             size != null -> if (size == TileSize.SMALL) 50 else 110
-            x.section == Section.GATE || reading(x, b) -> 110
+            x.section == Section.GATE || reading(x) -> 110
             else -> tallOf(x.channel!!, Look(ui.settings, x.section, inner, page.main, box = b), inner)
         }
     } + (c.items.size - 1) * 10
@@ -224,22 +239,24 @@ private fun gridHigh(l: Line, ui: UiState, inner: Int, page: BoxPage, b: HomeBox
 internal fun tileSized(ui: UiState, page: BoxPage, item: BoxItem, size: TileSize?, groups: List<GroupView>): List<HomeBox>? {
     val all = boxesOf(ui, page)
     val b = all.firstOrNull { item in it.items } ?: return null
+    if (b.spots.isNotEmpty()) return gridSized(ui, page, all, b, item, size ?: TileSize.SMALL, groups)
     val next = Boxes.size(all, b.id, item, size)
     return resized(ui, page, next, next.first { it.id == b.id }, groups)
 }
 
-private val SIZED = setOf(Section.SWITCH, Section.POWER, Section.VALVE)
-internal fun canSize(v: ChannelView, page: BoxPage) = sectionOf(v, page.compact) in SIZED || page.compact && largeOf(v) != null
+internal val SIZED = setOf(Section.SWITCH, Section.POWER, Section.VALVE)
+internal fun canSize(v: ChannelView, page: BoxPage) = sectionOf(v, page.compact).let { it in SIZED || it in STIFF } || page.compact && largeOf(v) != null
 
 /** Czujnik powiekszony na ekranie glownym albo wlasnym. Licznik z kilkoma fazami albo oddawaniem potrzebuje wiekszego kafelka. */
-private fun enlarged(x: Shown, b: HomeBox) = (x.section == Section.TEMP || x.section == Section.METER) && b.sizes[x.item].let { it != null && it != TileSize.SMALL }
-private fun reading(x: Shown, b: HomeBox) = enlarged(x, b) && x.channel!!.meter.let { m -> m?.power == null || m.phases.size < 2 && (m.given ?: 0.0) <= 0 }
+private fun enlarged(x: Shown) = x.large
+internal fun simple(v: ChannelView) = v.meter.let { m -> m?.power == null || m.phases.size < 2 && (m.given ?: 0.0) <= 0 }
+private fun reading(x: Shown) = x.large && simple(x.channel!!)
 
 /** Rozmiar kafelka po uwzglednieniu ustawien boksu; null = ten rodzaj ma jeden rozmiar. */
-private fun HomeBox.sizeOf(x: Shown, s: Settings): TileSize? = if (x.section !in SIZED) null else sizes[x.item] ?: if (big ?: s.bigTiles) TileSize.BIG else TileSize.SMALL
+private fun HomeBox.sizeOf(x: Shown, s: Settings): TileSize? = if (x.section in STIFF) sizes[x.item]?.takeIf { it != TileSize.SMALL } else if (x.section !in SIZED) null else sizes[x.item] ?: if (big ?: s.bigTiles) TileSize.BIG else TileSize.SMALL
 
 /** Ile kolumn i jakie odstepy maja kafelki w boksie o tej szerokosci. */
-private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, box: HomeBox? = null, quiet: Boolean = false) {
+internal class Look(s: Settings, val section: Section?, inner: Int, main: Boolean, group: Boolean = false, box: HomeBox? = null, quiet: Boolean = false) {
     val window = section == Section.SHUTTER && (box?.window ?: (s.shutterWindow && (s.shutterHome || !main)))
     val big = (box?.big ?: s.bigTiles) && (section == Section.SWITCH || section == Section.POWER || section == Section.VALVE || quiet)
     val columns = when {
@@ -253,11 +270,11 @@ private class Look(s: Settings, val section: Section?, inner: Int, main: Boolean
     val gap = if (section in SMALL || section == Section.SHUTTER && !window) 10 else 12
 }
 
-private fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>, compact: Boolean): List<Shown> = box.items.mapNotNull { i ->
+internal fun shownItems(ui: UiState, box: HomeBox, groups: List<GroupView>, compact: Boolean): List<Shown> = box.items.mapNotNull { i ->
     when (i.kind) {
         ItemKind.CHANNEL -> ui.channels.firstOrNull { it.id == i.id && it.func != 0 && it.id !in ui.hidden }?.let { v ->
-            val big = box.sizes[i].let { it != null && it != TileSize.SMALL }
-            Shown(i, (if (big && compact) largeOf(v) else null) ?: sectionOf(v, compact), channel = v)
+            val large = if (compact && box.sizeAt(i).let { it != null && it != TileSize.SMALL }) largeOf(v) else null
+            Shown(i, large ?: sectionOf(v, compact), channel = v, large = large != null)
         }
         ItemKind.SCENE -> ui.scenes.firstOrNull { it.id == i.id }?.let { Shown(i, null, scene = it) }
         ItemKind.GROUP -> groups.firstOrNull { it.id == i.id }?.let { Shown(i, null, group = it) }
@@ -270,7 +287,7 @@ private class Line(val items: List<Shown>, val columns: Int, val gap: Int, val c
 
 /** Boks, w ktorym ktos zmienil rozmiar choc jednego kafelka, uklada sie na wspolnej siatce. Pozostale wygladaja tak jak dotad. */
 private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, box: HomeBox): List<Line> {
-    if (list.none { it.item in box.sizes && (it.section in SIZED || enlarged(it, box)) }) return plainLines(list, inner, s, main, box)
+    if (list.none { it.item in box.sizes && (it.section in SIZED || it.section in STIFF || enlarged(it)) }) return plainLines(list, inner, s, main, box)
     fun own(x: Shown) = x.section == null || x.section == Section.SHUTTER        // sceny, grupy, cisza i rolety maja wlasne kolumny
     val out = ArrayList<Line>()
     var i = 0
@@ -281,7 +298,7 @@ private fun linesOf(list: List<Shown>, inner: Int, s: Settings, main: Boolean, b
         val columns = Look(s, if (part.all { it.section in SIZED }) part[0].section else Section.GATE, inner, main, box = box).columns
         val tiles = part.map { x ->
             val size = box.sizeOf(x, s)
-            TileSpec(x, if (size == TileSize.WIDE || enlarged(x, box) && box.sizes[x.item] == TileSize.WIDE) 2 else 1, tall = if (size != null) size != TileSize.SMALL else x.section !in SMALL, stack = size == TileSize.SMALL)
+            TileSpec(x, if (size == TileSize.WIDE || enlarged(x) && box.sizes[x.item] == TileSize.WIDE) 2 else 1, tall = if (size != null) size != TileSize.SMALL else x.section !in SMALL, stack = size == TileSize.SMALL)
         }
         for (r in tileRows(tiles, columns)) out += Line(r.flatMap { it.items }, columns, 10, r)
     }
@@ -332,17 +349,17 @@ private fun GridRow(line: Line, cells: List<TileCell<Shown>>, inner: Int, ui: Ui
             @Composable
             fun Tile(x: Shown) = key(x.item) {
                 val v = x.channel!!
-                if (reading(x, box)) ReadingTile(v, env.now, env.details) else ChannelCell(v, x.section!!, w.toInt(), box.sizeOf(x, ui.settings).let { it != null && it != TileSize.SMALL }, false, env)
+                if (reading(x)) ReadingTile(v, env.now, env.details) else ChannelCell(v, x.section!!, w.toInt(), box.sizeOf(x, ui.settings).let { it != null && it != TileSize.SMALL }, false, env)
             }
             val x = c.items[0]
-            if (c.items.size == 1 && box.sizeOf(x, ui.settings) != TileSize.SMALL && x.section !in STIFF) Box(Modifier.width(w.dp).heightIn(min = 110.dp), propagateMinConstraints = true) { Tile(x) }
+            if (c.items.size == 1 && box.sizeOf(x, ui.settings).let { if (it == null) x.section !in STIFF else it != TileSize.SMALL }) Box(Modifier.width(w.dp).heightIn(min = 110.dp), propagateMinConstraints = true) { Tile(x) }
             else Column(Modifier.width(w.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (i in c.items) Tile(i) }
         }
     }
 }
 
 /** Wiersze tekstu: nie rozciagaja sie razem z wysokim sasiadem. */
-private val STIFF = setOf(Section.SENSOR, Section.COUNTER)
+internal val STIFF = setOf(Section.SENSOR, Section.COUNTER)
 
 /** Obcina to, co wystaje z boksu, ale zostawia miejsce na obwodke pilota, ktora siega poza kafelek. */
 private fun Modifier.clipAround() = drawWithContent {
@@ -382,7 +399,7 @@ private fun FitLines(lines: List<Line>, inner: Int, ui: UiState, env: TileEnv, b
 /** Boks z tytulem i kafelkami. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, page: BoxPage, env: TileEnv, editor: HomeEditor) {
+private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, page: BoxPage, env: TileEnv, editor: HomeEditor, save: (Map<BoxItem, Spot>) -> Unit) {
     val locked = ui.settings.layoutLock
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val list = shownItems(ui, b, groups, page.compact)
@@ -392,7 +409,7 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
     val shape = RoundedCornerShape(10.dp)
     Column(Modifier.fillMaxSize().background(C.Card, RoundedCornerShape(20.dp)).padding(start = PAD.dp, end = PAD.dp, top = 12.dp, bottom = 14.dp)) {
         Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            val hold = if (locked || editor.editing) Modifier else Modifier.combinedClickable(
+            val hold = if (locked || editor.busy) Modifier else Modifier.combinedClickable(
                 remember { MutableInteractionSource() }, null, onLongClickLabel = "menu boksu ${b.title}", onLongClick = { menu() }, onClick = { if (keys) menu() },
             )
             Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { at = it }.ring(shape).clip(shape).then(hold), contentAlignment = Alignment.CenterStart) {
@@ -402,8 +419,10 @@ private fun BoxCard(b: HomeBox, w: Int, ui: UiState, groups: List<GroupView>, pa
             manyIn(list, b, ui.settings)?.let { ManyButtons(it, all, env.actions, w < 400, b.asks(it)) }
         }
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().clipAround()) {
-            if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b), inner, ui, env, b) { editor.full = b.id }
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (editor.tiles == b.id) Modifier else Modifier.clipAround())) {
+            if (list.isNotEmpty() && editor.tiles == b.id) LayTiles(Grid(list, inner, env.settings, page, b), ui, env, b, editor, save)
+            else if (list.isNotEmpty() && b.spots.isNotEmpty()) ArrangedTiles(Grid(list, inner, env.settings, page, b), ui, env, b, false) { editor.wide = inner; editor.full = b.id }
+            else if (list.isNotEmpty()) FitLines(linesOf(list, inner, env.settings, env.main, b), inner, ui, env, b) { editor.full = b.id }
             else if (b.items.isNotEmpty()) Txt(if (ui.link.link == Link.OK) "Kanały z tego boksu są ukryte albo zniknęły z konta." else "Czekam na połączenie...", T.s16, C.Mut)
         }
     }
@@ -438,10 +457,10 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
     var finger by remember { mutableStateOf(Offset.Zero) }           // czytane dopiero przy ukladaniu, zeby nie rysowac wszystkiego od nowa
     val scroll = rememberScrollState()
     val ready = own || ui.channels.isNotEmpty()
-    val hold by rememberUpdatedState(ready && !ui.settings.layoutLock)
+    val hold by rememberUpdatedState(ready && !ui.settings.layoutLock && editor.tiles == 0)
     var grid by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun save(list: List<HomeBox>) = env.actions.change { it.withLayout(ui, page, list) }
-    BackHandler(editor.editing) { editor.stop() }
+    BackHandler(editor.busy) { editor.stop() }
 
     if (boxes.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(20.dp).pointerInput(Unit) { detectTapGestures(onLongPress = { if (hold) { editor.cell = 0 to 0; editor.menu = null to 0 } }) }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -450,7 +469,17 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
         }
         return@BoxWithConstraints
     }
-    val shown = drag?.now ?: boxes
+    // boks z ukladanymi kafelkami ma na dole wolny rzad, dlatego na ten czas rosnie
+    val laid = boxes.firstOrNull { it.id == editor.tiles }
+    val laidRows = laid?.let { b -> Spots.rows((editor.draft ?: Grid(shownItems(ui, b, groups, page.compact), innerOf(b, unit), ui.settings, page, b).spots).values) } ?: 0
+    val shown = drag?.now ?: if (laid == null) boxes else Boxes.put(boxes, laid.copy(h = maxOf(laid.h, heightFor(laidRows + 1))))
+    LaunchedEffect(editor.tiles, laid == null) { if (editor.tiles != 0 && laid == null) editor.stop() }
+    LaunchedEffect(editor.tile, laid?.spots) {
+        val s = laid?.spots?.get(editor.tile ?: return@LaunchedEffect) ?: return@LaunchedEffect
+        val (top, bottom) = with(density) { (laid.y * Boxes.PITCH + 58 + s.y * 60).let { (it - 60).dp.toPx() to (it + Spots.high(s.h) + 30).dp.toPx() } }
+        val high = with(density) { view.toPx() }
+        if (bottom > scroll.value + high) scroll.animateScrollTo((bottom - high).toInt()) else if (top < scroll.value) scroll.animateScrollTo(maxOf(0, top.toInt()))
+    }
     // wybrany boks ma byc widoczny takze wtedy, gdy przesuwaja go przyciski
     LaunchedEffect(editor.selected, boxes) {
         val b = boxes.firstOrNull { it.id == editor.selected } ?: return@LaunchedEffect
@@ -487,7 +516,7 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
             fun top(b: HomeBox) = (b.y * Boxes.PITCH).dp
             fun wide(b: HomeBox) = (b.w * unit - GAP).dp
             fun high(b: HomeBox) = (b.h * Boxes.PITCH - GAP).dp
-            val spec: AnimationSpec<Dp> = if (editor.editing) tween(180) else snap()
+            val spec: AnimationSpec<Dp> = if (editor.busy) tween(180) else snap()
             drag?.takeIf { it.side == Side.MOVE }?.let { d ->
                 val b = d.now.first { it.id == d.id }
                 Box(Modifier.offset(left(b), top(b)).size(wide(b), high(b)).background(C.Acc.copy(alpha = 0.18f), RoundedCornerShape(20.dp)).border(2.dp, C.Acc, RoundedCornerShape(20.dp)))
@@ -518,7 +547,11 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
                     ) { ch, by -> ch.consume(); drag?.let { moved(side, finger + by, it.base) } }
                 }
                 Box(place.zIndex(if (lift) 5f else if (on) 2f else 1f).graphicsLayer { val k = if (lift) 1.02f else 1f; scaleX = k; scaleY = k }.then(if (lift) Modifier.shadow(18.dp, RoundedCornerShape(20.dp)) else Modifier)) {
-                    BoxCard(b, (b.w * unit).toInt() - GAP, ui, groups, page, env, editor)
+                    Box(if (editor.busy && b.id != editor.tiles) Modifier.fillMaxSize().inert() else Modifier.fillMaxSize()) { BoxCard(b, (b.w * unit).toInt() - GAP, ui, groups, page, env, editor) { spots -> boxes.firstOrNull { it.id == b.id }?.let { save(arranged(boxes, it, spots)) } } }
+                    if (laid != null) {
+                        if (b.id == laid.id) Box(Modifier.fillMaxSize().border(3.dp, C.Blue, RoundedCornerShape(20.dp)))
+                        else Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.65f), RoundedCornerShape(20.dp)).semantics { contentDescription = "układaj kafelki: ${b.title}" }.pointerInput(b.id) { detectTapGestures { editor.lay(b.id) } })
+                    }
                     if (editor.editing) {
                         // przezroczysta warstwa: podczas ukladania kafelki niczego nie wysylaja
                         Box(
@@ -526,7 +559,7 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
                                 .pointerInput(b.id) { detectTapGestures { editor.selected = b.id } }.drags(Side.MOVE),
                         )
                     }
-                    if (b.items.isEmpty() && !lift && !ui.settings.layoutLock) Btn({ editor.pick = b.id }, Modifier.align(Alignment.Center).padding(top = 30.dp).height(48.dp), "Dodaj kanały", style = T.s16)
+                    if (b.items.isEmpty() && laid == null && !lift && !ui.settings.layoutLock) Btn({ editor.pick = b.id }, Modifier.align(Alignment.Center).padding(top = 30.dp).height(48.dp), "Dodaj kanały", style = T.s16)
                 }
                 if (on && !lift) for (s in Side.entries) if (s != Side.MOVE) {
                     val px = if (s.dx < 0) x else if (s.dx > 0) x + w else x + w / 2
@@ -540,7 +573,7 @@ internal fun BoxesPage(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeEdi
         }
     }
     // podczas ukladania palec przesuwa boksy, wiec do przewijania sa osobne przyciski
-    if (editor.editing && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
+    if (editor.busy && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
         val scope = rememberCoroutineScope()
         val step = with(density) { (view * 0.7f).toPx() }
         Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 16.dp, end = 4.dp).zIndex(9f).background(Color(0xE6223039), RoundedCornerShape(18.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -616,8 +649,10 @@ internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeE
         val list = if (b == null) listOf(add) + (if (boxes.isNotEmpty() && !editor.editing) listOf(Entry(Icons.Resize, "Zmień układ") { editor.selected = 0; editor.editing = true }) else emptyList()) else listOfNotNull(
             Entry(Icons.Pen, "Zmień nazwę") { editor.rename = b.id },
             Entry(Icons.Resize, "Zmień wielkość i miejsce") { editor.selected = b.id; editor.editing = true },
+            Entry(Icons.Window, "Ułóż kafelki") { editor.lay(b.id) }.takeIf { inside.isNotEmpty() },
+            Entry(Icons.UpDown, "Ułóż automatycznie") { save(resized(ui, page, boxes, b.copy(spots = emptyMap()), groups)) }.takeIf { b.spots.isNotEmpty() },
             Entry(Icons.Sliders, "Kanały i kolejność") { editor.pick = b.id },
-            (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, page, boxes, b.copy(big = !big), groups)) } }
+            (b.big ?: ui.settings.bigTiles).let { big -> Entry(Icons.Bulb, if (big) "Małe kafelki" else "Duże kafelki") { save(resized(ui, page, boxes, b.copy(big = !big, spots = b.spots.mapValues { (i, s) -> if (inside.any { it.item == i && (it.quiet || it.section in SIZED) }) s.copy(h = if (big) 1 else 2) else s }), groups)) } }
                 .takeIf { inside.any { it.quiet || it.section == Section.SWITCH || it.section == Section.POWER || it.section == Section.VALVE } },
             Look(ui.settings, Section.SHUTTER, 600, page.main, box = b).window.let { w -> Entry(Icons.Blind, if (w) "Rolety jako pasek" else "Rolety jako okno") { save(resized(ui, page, boxes, b.copy(window = !w), groups)) } }
                 .takeIf { inside.any { it.section == Section.SHUTTER } },
@@ -653,10 +688,12 @@ internal fun HomeDialogs(ui: UiState, page: BoxPage, env: TileEnv, editor: HomeE
         val list = b?.let { shownItems(ui, it, groups, page.compact) } ?: emptyList()
         if (b == null || list.isEmpty()) editor.full = null
         else Shade({ editor.full = null }) {
-            Column(Modifier.width(880.dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val grid = if (b.spots.isEmpty() || editor.wide == 0) null else Grid(list, editor.wide, env.settings, page, b)
+            Column(Modifier.width(if (grid == null) 880.dp else maxOf(480, grid.inner + 56).dp).background(C.Card, RoundedCornerShape(28.dp)).keepTaps().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Txt(b.title.ifEmpty { "Boks" }, T.s24, lines = 1)
-                Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                    for ((i, l) in linesOf(list, 824, env.settings, env.main, b).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b) }
+                Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (grid != null) ArrangedTiles(grid, ui, env, b, true) {}
+                    else for ((i, l) in linesOf(list, 824, env.settings, env.main, b).withIndex()) { if (i > 0) Spacer(Modifier.height(l.gap.dp)); LineRow(l, 824, ui, env, b) }
                 }
                 Btn({ editor.full = null }, Modifier.fillMaxWidth().height(52.dp), "Zamknij", style = T.s20)
             }
