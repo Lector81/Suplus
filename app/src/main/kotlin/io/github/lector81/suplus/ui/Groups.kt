@@ -82,7 +82,7 @@ internal fun ScenesPage(ui: UiState, actions: Asking, hold: (Int, Int) -> Unit) 
 
 /** Mala scena na ekran glowny. */
 @Composable
-internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit) {
+internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) -> Unit, slim: Boolean = false) {
     val runs = left > 0
     Row(
         Modifier.fillMaxWidth().height(64.dp).background(C.Tile, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 8.dp),
@@ -92,7 +92,7 @@ internal fun SceneRow(s: Scene, left: Long, actions: Asking, hold: (Int, Int) ->
             Txt(s.name.ifBlank { "Scena ${s.id}" }, T.s16, lines = if (runs) 1 else 2)
             if (runs) Txt("jeszcze ${leftText(left)}", T.s16, C.Green, lines = 1)
         }
-        Btn({ actions.scene(s.id, !runs) }, Modifier.size(48.dp), icon = if (runs) Icons.Stop else Icons.Play, iconSize = 24,
+        Btn({ actions.scene(s.id, !runs) }, Modifier.size(48.dp, if (slim) 38.dp else 48.dp), icon = if (runs) Icons.Stop else Icons.Play, iconSize = 24,
             label = (if (runs) "przerwij: " else "uruchom: ") + s.name, fg = if (runs) C.Red else C.Green)
     }
 }

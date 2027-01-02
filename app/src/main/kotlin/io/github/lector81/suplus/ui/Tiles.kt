@@ -341,7 +341,7 @@ private fun ShutterRow(v: ChannelView, actions: Actions, details: (Int) -> Unit 
 /** Roleta w waskim boksie: nazwa nad przyciskami. */
 @Composable
 private fun ShutterSmall(v: ChannelView, actions: Actions, details: (Int) -> Unit = {}) = Column(
-    Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    Modifier.fillMaxWidth().background(C.Tile, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!v.online) OfflineMark()

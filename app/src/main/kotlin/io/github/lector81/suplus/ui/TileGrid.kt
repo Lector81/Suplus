@@ -116,7 +116,7 @@ private fun GridTile(x: Shown, spot: Spot, g: Grid, ui: UiState, env: TileEnv, b
     Box(Modifier.size(g.wide(spot.w).dp, Spots.high(spot.h).dp), propagateMinConstraints = true) {
         val v = x.channel
         if (v != null) { if (x.large && simple(v)) ReadingTile(v, env.now, env.details) else ChannelCell(v, x.section!!, cell, tall, Look(env.settings, x.section, g.inner, env.main, box = box).window, env) }
-        x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold) }
+        x.scene?.let { SceneRow(it, secondsLeft(it, ui), env.actions, env.hold, slim = true) }
         x.group?.let { GroupTile(it, env.actions, env.hold, narrow = cell < 300) }
         if (x.quiet) QuietTile(ui, env, tall, narrow = cell < 300)
     }
@@ -149,7 +149,7 @@ internal fun LayTiles(g: Grid, ui: UiState, env: TileEnv, box: HomeBox, editor: 
     Box(
         Modifier.fillMaxSize().drawBehind {
             val dash = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())))
-            for (y in 0 until ((size.height + 12.dp.toPx()) / PITCH.dp.toPx()).toInt()) for (x in 0 until g.columns)
+            for (y in 0 until ((size.height + 12.dp.toPx()) / PITCH.dp.toPx()).toInt()) for (x in 0 until g.columns) if (Spot(x, y).let { c -> now.values.none { it.hits(c) } })
                 drawRoundRect(Color(0xFF3E505C), Offset((x * (g.one + SPACE)).dp.toPx(), (y * PITCH).dp.toPx()), Size(g.one.dp.toPx(), Spots.ROW.dp.toPx()), CornerRadius(12.dp.toPx()), style = dash)
         },
     ) {
