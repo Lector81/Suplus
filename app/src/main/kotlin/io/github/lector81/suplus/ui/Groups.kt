@@ -173,7 +173,7 @@ private fun GroupLow(g: GroupView, rows: Int, actions: Asking, hold: (Int, Int) 
     val keys: @Composable (Modifier) -> Unit = { m ->
         fun send(op: Op) = actions.group(op, g.id)
         @Composable
-        fun B(text: String, label: String, op: Op) = Btn({ send(op) }, m.height(high), text, label = "$label: ${g.name}", style = if (one) small else T.s16, enabled = g.online, pad = PaddingValues(horizontal = 2.dp))
+        fun B(text: String, label: String, op: Op) = Btn({ send(op) }, m.height(high), text, label = "$label: ${g.name}", style = if (one || g.kind == Kind.HVAC) small else T.s16, enabled = g.online, pad = PaddingValues(horizontal = 2.dp))
         @Composable
         fun I(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, op: Op) = Btn({ send(op) }, m.height(high), icon = icon, label = "$label: ${g.name}", enabled = g.online, pad = PaddingValues(0.dp))
         when (g.kind) {
